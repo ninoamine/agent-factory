@@ -110,6 +110,10 @@ type job struct {
 	all    []string
 	fp     string
 	status bool // `status`: list results, no model call (SDD-73)
+	// refp recomputes fp from the current files when the run completes (SDD-78).
+	refp func() string
+	// allPassed marks the SDD-72 status-only proposal, which takes no redo (SDD-77).
+	allPassed bool
 }
 
 type part struct {
@@ -344,9 +348,15 @@ func (s *Service) prepFeature(j *job, rest string, rows []IndexRow) error {
 	j.id = id
 	if j.sub != "implement" { // SDD-66, SDD-67
 		rules := ruleIDs(fp[0].text, f.ID)
+		if j.sub == "spec-review" && len(tokens) > 0 && len(rules) == 0 { // SDD-75
+			return fmt.Errorf("%s has no rule ids in its ## Rules section, so partial runs and status are not available. Run the whole /sdd spec-review %s", id, id)
+		}
 		j.items, j.status, err = parsePartialArgs(j.sub, id, tokens, rules)
 		if err != nil {
 			return err
+		}
+		if j.sub == "spec-review" && !j.status && f.Status != "ready" && f.Status != "implemented" { // SDD-76, after SDD-67
+			return fmt.Errorf("%s has status %q: only a ready or implemented feature can be spec-reviewed. Run /sdd spec-validate %s", id, f.Status, id)
 		}
 		j.all = allItems(j.sub, rules)
 		if j.items != nil {
@@ -358,7 +368,8 @@ func (s *Service) prepFeature(j *job, rest string, rows []IndexRow) error {
 	case "spec-validate":
 		j.parts = append(fp, s.parts("specs/index.md", "specs/roadmap.md", "specs/decisions.md")...)
 		j.parts = append(j.parts, s.common()...)
-		j.fp = fingerprint(fp[:1]) // the feature file (SDD-71)
+		j.fp = fingerprint(fp[:1])                                                 // the feature file (SDD-71)
+		j.refp = func() string { return s.inputFingerprint(row.File, false, nil) } // SDD-78
 		j.build = func(files []File, pass bool) ([]File, error) {
 			return s.buildStatus(row, files, pass, "ready", allowFeature)
 		}
@@ -377,6 +388,8 @@ func (s *Service) prepFeature(j *job, rest string, rows []IndexRow) error {
 	j.parts = append(j.parts, src...)
 	if j.sub == "spec-review" {
 		j.fp = fingerprint(append(fp[:1:1], src...)) // feature file and source files (SDD-71)
+		mods := f.Modules
+		j.refp = func() string { return s.inputFingerprint(row.File, true, mods) } // SDD-78
 		j.build = func(files []File, pass bool) ([]File, error) {
 			return s.buildStatus(row, files, true, "implemented", allowFeature)
 		}
@@ -391,6 +404,26 @@ func (s *Service) prepFeature(j *job, rest string, rows []IndexRow) error {
 		return out, err
 	}
 	return nil
+}
+
+// inputFingerprint fingerprints the current feature file and, when
+// withSource is set (spec-review), the module source files, exactly as at
+// run start (SDD-71, SDD-78). A read error returns "", which never matches
+// and so counts as changed.
+func (s *Service) inputFingerprint(file string, withSource bool, modules []string) string {
+	text, ok := s.read(file)
+	if !ok {
+		return ""
+	}
+	in := []part{{label: file, text: text}}
+	if withSource {
+		src, err := s.sourceParts(modules)
+		if err != nil {
+			return ""
+		}
+		in = append(in, src...)
+	}
+	return fingerprint(in)
 }
 
 func checkReady(f Feature, id string) error {
