@@ -1,6 +1,6 @@
 ---
 id: TUI
-status: draft
+status: implemented
 version: V1 (+V2 amendments)
 depends_on: [CFG, META, STRAT, ROUTE, EXEC, HIST, REFRESH]
 modules: [cmd/agent-factory, internal/cli]
@@ -98,12 +98,14 @@ Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchan
 
 ### Working indicator (issue #16, D-047)
 
-- TUI-29 While a routing request (ROUTE) or an SDD model run is in progress, MUST show a status line directly above the input box with an animated frame, the word `working`, the elapsed whole seconds since submission and the cancel hint, e.g. `⠹ working... 12s (Ctrl+C to cancel)`. The word `working` MUST be present, so animation or color is not the only signal (like TUI-6).
+- TUI-29 While a routing request (ROUTE) or an SDD model run is in progress, MUST show a status line directly above the input box with an animated frame, the word `working`, the elapsed whole seconds since submission (rounded down) and the cancel hint, e.g. `⠹ working... 12s (Ctrl+C to cancel)`. The word `working` MUST be present, so animation or color is not the only signal (like TUI-6).
 - TUI-30 The indicator MUST appear as soon as the line is submitted, before the first chunk, and MUST stay visible while chunks stream, until the run ends (TUI-31).
 - TUI-31 The indicator MUST disappear when the run succeeds, fails, is cancelled (TUI-16), or stops to wait for an SDD approval (TUI-25). It MUST appear again, with elapsed time restarted at 0, when `redo` starts a new model run.
 - TUI-32 The indicator MUST NOT be written to the output area or history; streamed output and copied output stay unchanged (TUI-23).
 - TUI-33 The input box MUST stay editable (TUI-13) and scrolling MUST keep working (TUI-20, TUI-21) while the indicator is shown. The output area MUST be one row shorter while the status line is shown, and PgUp/PgDn page size MUST use that height.
 - TUI-34 Elapsed time MUST come from an injectable clock, and the frame MUST advance on a tick message, so tests control both.
+- TUI-35 An SDD model run is a model-using `/sdd` subcommand (SDD-40) or a `redo` approval answer (SDD-49). Approval answers `yes`, `no`, `edit` and invalid answers MUST NOT show the indicator (D-048).
+- TUI-36 The status line MUST be cut to the window width, so the screen never exceeds the window height at any width (keeps TUI-33 true). In a window under 3 rows the status line MUST be left out, because output, status and input rows cannot all fit.
 
 - AC21 (TUI-29,30): a fake provider that has sent no chunk: the rendered screen shows a line containing `working` above the input box; after one tick message the frame character changes.
 - AC22 (TUI-29,34): after advancing the fake clock by 12 s, the status line shows `12s`.
@@ -111,8 +113,12 @@ Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchan
 - AC24 (TUI-31): while a fake SDD proposal waits for approval, no indicator is shown; answering `redo` shows it again starting at `0s`.
 - AC25 (TUI-32): after a full fake stream with several ticks, the output area text (and history record) never contains `working` or a spinner frame.
 - AC26 (TUI-33): with 100 lines of output and the indicator shown at 80x24, the screen still fits 24 rows, PgUp scrolls by the reduced page, and text typed in the input box is kept.
+- AC27 (TUI-35): at a fake approval prompt, answering `yes`, `no`, `edit` or `maybe` shows no line containing `working` while the answer is handled; answering `redo` shows it.
+- AC28 (TUI-36): with the indicator shown in a 20x24 window, the screen is 24 rows and the status line is at most 20 columns wide.
+- AC29 (TUI-29): after 12.9 s on the fake clock, the status line shows `12s`.
+- AC30 (TUI-36): with the indicator active in 20x2 and 20x1 windows, no status line is drawn and the screen has no more rows than at idle.
 
-Out of scope for TUI-29..34: showing model reasoning text, progress percentages, timeout changes.
+Out of scope for TUI-29..36: showing model reasoning text, progress percentages, timeout changes.
 
 Open question (proposed answer): the OpenAI-compatible adapter reads only `delta.content`, so reasoning-only phases send no chunk. Unconfirmed; proposed: track as a separate PROV issue, not part of this change.
 

@@ -101,6 +101,7 @@ Optional smaller runs of `spec-validate` and `spec-review` for models or provide
 - SDD-76 `spec-review` (whole or partial, but not `status`) MUST be refused, after the SDD-67 argument checks and before any EXEC call, unless the feature status is `ready` or `implemented`. On `draft` the message MUST point to `/sdd spec-validate <id>`. No HIST record is written (D-046).
 - SDD-77 The SDD-72 status-only proposal MUST accept `yes`, `no` and `edit` only (SDD-49). `redo` on it MUST show the valid answers and keep waiting.
 - SDD-78 A partial run MUST compare the SDD-71 fingerprint taken at run start with the current files again when the run completes. If they differ, it MUST record no partial result (the SDD-57 HIST record is still written), warn that the files changed during the run, and MUST NOT propose SDD-72.
+- SDD-79 The service MUST tell the screen whether an approval answer calls a model: true only for `redo` (first word, any case) on a proposal that accepts it, false for `yes`, `no`, `edit`, invalid answers and the SDD-77 status-only proposal (used by TUI-35, D-048).
 
 ## Out of scope
 
@@ -155,6 +156,7 @@ Tests use a temp project dir, a fake provider, a fake editor and a fake git (TES
 - AC32 (SDD-76): with FASTAPI `draft`, `/sdd spec-review FASTAPI` and `/sdd spec-review FASTAPI FASTAPI-1` are refused, pointing to `/sdd spec-validate FASTAPI`; no provider call, no history line. With FASTAPI `ready`, both call the provider. With FASTAPI `draft`, `/sdd spec-review FASTAPI FASTAPI-9` is refused as an unknown rule id (SDD-67 checks come first).
 - AC33 (SDD-77): on the SDD-72 proposal, `redo` shows `yes`, `no`, `edit` and keeps waiting with no provider call; `yes` writes the status.
 - AC34 (SDD-78): the fake provider edits the FASTAPI file while streaming a `pass` for the last missing part; the run shows a "files changed" warning, `status` shows that part `not run`, and no status change is proposed.
+- AC35 (SDD-79): on a whole-run proposal `redo` and `REDO more` call a model, `yes`, `no`, `edit` and `maybe` do not; on the SDD-77 status-only proposal `redo please` does not.
 
 ## Open questions
 

@@ -25,8 +25,8 @@ Interactive Linux TUI that routes each request to exactly one configured model v
 
 Not buildable until V1 is released as `v1.0.0` (D-022). The SDD spec is `implemented`, including partial runs (D-044, D-045). Scope (D-042): SDD only, plus the TUI working indicator (D-047).
 
-- **SDD workflow** (SDD): `/sdd` scaffolds spec-driven development in the user's project (`init`) and drives it: `roadmap`, `spec`, `spec-validate`, `implement`, `spec-review`, `review`. Optional partial runs of `spec-validate` and `spec-review` (SDD-66..74, D-044, issue #19). Each subcommand runs on its mapped model (D-034); file changes are written only after the user approves the diff (D-033, D-035).
-- **Working indicator** (TUI-29..34, D-047, issue #16): animated `working... Ns` status line above the input box while a model run is in progress.
+- **SDD workflow** (SDD): `/sdd` scaffolds spec-driven development in the user's project (`init`) and drives it: `roadmap`, `spec`, `spec-validate`, `implement`, `spec-review`, `review`. Optional partial runs of `spec-validate` and `spec-review` (SDD-66..74, D-044, issue #19). The service tells the screen whether an approval answer calls a model (SDD-79, D-048). Each subcommand runs on its mapped model (D-034); file changes are written only after the user approves the diff (D-033, D-035).
+- **Working indicator** (TUI-29..36, D-047, D-048, issue #16): animated `working... Ns` status line above the input box while a model run is in progress.
 
 Still out of V2: fallback/retry to another model, agentic tool-calling loops, running tests or other commands (except git for `/sdd review` and the user's editor for `edit`, D-037, D-043), agent teams, free-form multi-turn chat, automatic strategy adaptation, writing `models.json`/`strategies.json`, GUI, hosted backend, telemetry, database, encryption at rest.
 
