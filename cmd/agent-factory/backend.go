@@ -108,6 +108,12 @@ func (b *backend) SDD(ctx context.Context, args string, out execution.Output) (c
 	return b.sdd.Run(ctx, args, out)
 }
 
+// SDDAnswerRunsModel reports whether an approval answer calls a model (SDD-79,
+// TUI-35). The prompt exists only when the sdd service is set.
+func (b *backend) SDDAnswerRunsModel(line string) bool {
+	return b.sdd != nil && b.sdd.AnswerRunsModel(line)
+}
+
 func (b *backend) SDDAnswer(ctx context.Context, line string, out execution.Output) (cli.SDDReply, error) {
 	return b.sdd.Answer(ctx, line, out)
 }

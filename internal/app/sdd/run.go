@@ -169,6 +169,16 @@ func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 	return Reply{Lines: []string{strings.Join(lines, "\n")}, Waiting: true}, nil
 }
 
+// AnswerRunsModel reports whether answering the waiting proposal with line
+// calls a model: only `redo`, and not on the SDD-77 status-only proposal (SDD-79).
+func (s *Service) AnswerRunsModel(line string) bool {
+	s.mu.Lock()
+	p := s.pend
+	s.mu.Unlock()
+	word, _ := splitFirst(strings.TrimSpace(line))
+	return p != nil && strings.ToLower(word) == "redo" && !p.j.allPassed
+}
+
 // Answer handles the approval prompt (SDD-49). Ctrl+C at the prompt is "no".
 func (s *Service) Answer(ctx context.Context, line string, out execution.Output) (Reply, error) {
 	s.mu.Lock()

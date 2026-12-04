@@ -93,6 +93,38 @@ func TestSDD77NoRedoOnAllPassed(t *testing.T) {
 	})
 }
 
+func TestSDD79AnswerRunsModel(t *testing.T) { // AC35
+	t.Run("SDD-79 whole-run proposal: only redo calls a model", func(t *testing.T) {
+		e := newEnv(t)
+		e.partialProject("draft")
+		if r, _ := e.run("spec-validate AUTH", "VERDICT: pass"); !r.Waiting {
+			t.Fatal(r.Lines)
+		}
+		for line, want := range map[string]bool{"redo": true, "REDO more": true, "yes": false, "no": false, "edit": false, "maybe": false} {
+			if got := e.svc.AnswerRunsModel(line); got != want {
+				t.Fatalf("AnswerRunsModel(%q) = %v, want %v", line, got, want)
+			}
+		}
+	})
+	t.Run("SDD-79 SDD-77 status-only proposal: redo calls no model", func(t *testing.T) {
+		e := newEnv(t)
+		e.partialProject("draft")
+		e.run("spec-validate AUTH rules", "VERDICT: pass")
+		e.run("spec-validate AUTH acceptance", "VERDICT: pass")
+		if r, _ := e.run("spec-validate AUTH consistency", "VERDICT: pass"); !r.Waiting {
+			t.Fatal(r.Lines)
+		}
+		if e.svc.AnswerRunsModel("redo please") {
+			t.Fatal("AnswerRunsModel must be false when redo is refused")
+		}
+	})
+	t.Run("SDD-79 nothing waiting", func(t *testing.T) {
+		if newEnv(t).svc.AnswerRunsModel("redo") {
+			t.Fatal("no proposal waiting: no model run")
+		}
+	})
+}
+
 func TestSDD78FingerprintRecheckedAtEnd(t *testing.T) {
 	e := newEnv(t)
 	e.partialProject("draft")
