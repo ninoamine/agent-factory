@@ -12,6 +12,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
 	"github.com/ninoamine/agent-factory/internal/app/execution"
@@ -84,6 +85,7 @@ type fakeBackend struct {
 	adapter  execution.Adapter
 
 	suggestText string
+	noRedo      bool // redo is refused at the prompt (SDD-77)
 
 	configCalls  atomic.Int32
 	refreshCalls atomic.Int32
@@ -201,6 +203,13 @@ func (b *fakeBackend) SDD(ctx context.Context, args string, out execution.Output
 	return SDDReply{Lines: []string{"new file: specs/features/x.md\n+ hello\nWrite these files? valid answers: yes | no | redo [feedback] | edit"}, Waiting: true}, nil
 }
 
+// SDDAnswerRunsModel mirrors the application: only redo calls a model, except
+// when the fake is set to refuse it (SDD-77).
+func (b *fakeBackend) SDDAnswerRunsModel(line string) bool {
+	first, _ := splitFirst(strings.TrimSpace(line))
+	return !b.noRedo && strings.EqualFold(first, "redo")
+}
+
 func (b *fakeBackend) SDDAnswer(ctx context.Context, line string, out execution.Output) (SDDReply, error) {
 	b.sddMu.Lock()
 	b.sddAnswers = append(b.sddAnswers, line)
@@ -245,7 +254,16 @@ func (h *harness) run(cmd tea.Cmd) {
 		return
 	}
 	go func() {
-		if msg := cmd(); msg != nil {
+		msg := cmd()
+		// A batch runs each part in its own goroutine, in no fixed order, as
+		// Bubble Tea does; no test relies on the order.
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			for _, c := range batch {
+				h.run(c)
+			}
+			return
+		}
+		if msg != nil {
 			h.msgs <- msg
 		}
 	}()
@@ -982,4 +1000,274 @@ func testTUI28(t *testing.T) {
 
 func TestSDD40_Label(t *testing.T) {
 	t.Run("SDD-40 one subcommand at a time; routing, refresh and history mutations refused", TestTUI27_BusyWhileSDDRunsOrWaits)
+}
+
+// ---- working indicator (TUI-29..34) ----
+
+type fakeClock struct{ t time.Time }
+
+func (c *fakeClock) now() time.Time { return c.t }
+
+func withClock(h *harness) *fakeClock {
+	c := &fakeClock{t: time.Unix(1000, 0)}
+	h.m.now = c.now
+	return c
+}
+
+func statusRow(h *harness) string {
+	rows := strings.Split(h.m.View(), "\n")
+	return rows[len(rows)-2]
+}
+
+// silentAdapter sends no chunk until released.
+type silentAdapter struct{ gate chan struct{} }
+
+func (a silentAdapter) Execute(context.Context, string, string) (execution.Response, error) {
+	return execution.Response{}, errors.New("not used")
+}
+
+func (a silentAdapter) Stream(ctx context.Context, m, p string, f func(string)) (execution.Response, error) {
+	select {
+	case <-a.gate:
+	case <-ctx.Done():
+		return execution.Response{}, ctx.Err()
+	}
+	return execution.Response{Text: ""}, nil
+}
+
+func (a silentAdapter) Cancel() error { return nil }
+
+func TestTUI29_TUI30_IndicatorBeforeFirstChunkAndFrameAdvances(t *testing.T) { // AC21
+	a := silentAdapter{gate: make(chan struct{})}
+	defer close(a.gate)
+	h := ready(t, newBackend(a))
+	withClock(h)
+	h.send("/code hi")
+	st := statusRow(h)
+	if !strings.Contains(st, "working...") || !strings.Contains(st, "(Ctrl+C to cancel)") {
+		t.Fatalf("TUI-29/30: indicator above the input before any chunk, got %q", st)
+	}
+	if rows := strings.Split(h.m.View(), "\n"); len(rows) != 24 || !strings.HasPrefix(rows[23], "> ") {
+		t.Fatalf("TUI-29: status line must sit directly above the input box:\n%s", h.m.View())
+	}
+	before := h.m.frame
+	h.feed(tickMsg{id: h.m.tickID})
+	if h.m.frame == before || statusRow(h) == st {
+		t.Fatalf("TUI-34: a tick must change the frame: %q -> %q", st, statusRow(h))
+	}
+	h.feed(tickMsg{id: h.m.tickID - 1}) // a stale tick loop is ignored
+}
+
+func TestTUI30_IndicatorStaysWhileStreaming(t *testing.T) {
+	a := newAdapter()
+	h := ready(t, newBackend(a))
+	h.send("/code hi")
+	h.waitScreen("Hel")
+	if !strings.Contains(statusRow(h), "working") {
+		t.Fatalf("TUI-30: indicator must stay while text streams, got %q", statusRow(h))
+	}
+	close(a.gate)
+	h.waitFor("run done", func() bool { return !h.m.running })
+}
+
+func TestTUI29_TUI34_ElapsedFromFakeClock(t *testing.T) { // AC22
+	a := silentAdapter{gate: make(chan struct{})}
+	defer close(a.gate)
+	h := ready(t, newBackend(a))
+	c := withClock(h)
+	h.send("/code hi")
+	if !strings.Contains(statusRow(h), " 0s ") {
+		t.Fatalf("want 0s at start, got %q", statusRow(h))
+	}
+	c.t = c.t.Add(12 * time.Second)
+	if !strings.Contains(statusRow(h), "working... 12s") {
+		t.Fatalf("TUI-29: want 12s, got %q", statusRow(h))
+	}
+}
+
+func TestTUI31_IndicatorGoneAfterSuccessFailureCancel(t *testing.T) { // AC23
+	gone := func(h *harness, what string) {
+		t.Helper()
+		if strings.Contains(h.m.View(), "working") {
+			t.Fatalf("TUI-31: indicator must be gone after %s:\n%s", what, h.m.View())
+		}
+	}
+	t.Run("success", func(t *testing.T) {
+		a := newAdapter()
+		close(a.gate)
+		h := ready(t, newBackend(a))
+		h.send("/code hi")
+		h.waitFor("done", func() bool { return !h.m.running })
+		h.settle()
+		gone(h, "success")
+	})
+	t.Run("provider_failure", func(t *testing.T) {
+		a := newAdapter()
+		a.err = errors.New("boom") // normalized to provider_failure
+		h := ready(t, newBackend(a))
+		h.send("/code hi")
+		h.waitFor("done", func() bool { return !h.m.running })
+		h.settle()
+		gone(h, "provider_failure")
+	})
+	t.Run("ctrl+c", func(t *testing.T) {
+		a := newAdapter()
+		h := ready(t, newBackend(a))
+		h.send("/code hi")
+		h.waitScreen("Hel")
+		h.key(tea.KeyCtrlC)
+		h.waitFor("done", func() bool { return !h.m.running })
+		h.settle()
+		gone(h, "Ctrl+C")
+	})
+}
+
+func TestTUI31_NoIndicatorWhileApprovalWaitsAndBackOnRedo(t *testing.T) { // AC24
+	b := newBackend(newAdapter())
+	h := ready(t, b)
+	c := withClock(h)
+	h.send("/sdd spec add x")
+	if !strings.Contains(statusRow(h), "working") {
+		t.Fatalf("TUI-29: SDD model run shows the indicator, got %q", statusRow(h))
+	}
+	h.waitFor("approval prompt", func() bool { return h.m.approval })
+	if strings.Contains(h.m.View(), "working") {
+		t.Fatalf("TUI-31: no indicator while waiting for approval:\n%s", h.m.View())
+	}
+	c.t = c.t.Add(30 * time.Second)
+	h.send("redo shorter")
+	if st := statusRow(h); !strings.Contains(st, "working... 0s") {
+		t.Fatalf("TUI-31: redo shows the indicator again from 0s, got %q", st)
+	}
+	h.waitFor("answered", func() bool { return !h.m.running })
+}
+
+func TestTUI32_IndicatorNeverInOutput(t *testing.T) { // AC25
+	a := newAdapter()
+	b := newBackend(a)
+	h := ready(t, b)
+	h.send("/code hi")
+	h.waitScreen("Hel")
+	for i := 0; i < 5; i++ {
+		h.feed(tickMsg{id: h.m.tickID})
+	}
+	close(a.gate)
+	h.waitFor("done", func() bool { return !h.m.running })
+	h.settle()
+	out := h.all()
+	if strings.Contains(out, "working") {
+		t.Fatalf("TUI-32: output area must not contain the indicator:\n%s", out)
+	}
+	for _, f := range indicatorFrames {
+		if strings.Contains(out, strings.TrimSpace(f)) {
+			t.Fatalf("TUI-32: output area contains spinner frame %q:\n%s", f, out)
+		}
+	}
+}
+
+func TestTUI33_InputAndScrollingWithIndicator(t *testing.T) { // AC26
+	a := silentAdapter{gate: make(chan struct{})}
+	defer close(a.gate)
+	h := ready(t, newBackend(a))
+	for i := 0; i < 100; i++ {
+		h.m.add(kindInfo, fmt.Sprintf("line %03d", i))
+	}
+	h.send("/code hi")
+	if rows := strings.Split(h.m.View(), "\n"); len(rows) != 24 {
+		t.Fatalf("TUI-33: screen must stay 24 rows, got %d", len(rows))
+	}
+	if h.m.pageSize() != 22 {
+		t.Fatalf("TUI-33: page size must be 22 with the indicator, got %d", h.m.pageSize())
+	}
+	h.key(tea.KeyPgUp)
+	if h.m.out.scroll != 22 {
+		t.Fatalf("TUI-33: PgUp must scroll by the reduced page, got %d", h.m.out.scroll)
+	}
+	h.feed(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("abc")})
+	if h.m.input.Value() != "abc" {
+		t.Fatalf("TUI-33: input must stay editable, got %q", h.m.input.Value())
+	}
+}
+
+func TestTUI35_ApprovalAnswersWithoutModelShowNoIndicator(t *testing.T) { // AC27
+	for _, ans := range []string{"yes", "no", "edit", "maybe"} {
+		t.Run("TUI-35 "+ans, func(t *testing.T) {
+			h := ready(t, newBackend(newAdapter()))
+			h.send("/sdd spec add x")
+			h.waitFor("approval prompt", func() bool { return h.m.approval })
+			h.send(ans)
+			if h.m.working || strings.Contains(h.m.View(), "working") {
+				t.Fatalf("TUI-35: %q must not show the indicator:\n%s", ans, h.m.View())
+			}
+			h.settle()
+		})
+	}
+	t.Run("TUI-35 redo", func(t *testing.T) {
+		h := ready(t, newBackend(newAdapter()))
+		h.send("/sdd spec add x")
+		h.waitFor("approval prompt", func() bool { return h.m.approval })
+		h.send("redo")
+		if !strings.Contains(statusRow(h), "working") {
+			t.Fatalf("TUI-35: redo must show the indicator, got %q", statusRow(h))
+		}
+		h.settle()
+	})
+}
+
+func TestTUI36_StatusLineCutToWidth(t *testing.T) { // AC28
+	a := silentAdapter{gate: make(chan struct{})}
+	defer close(a.gate)
+	h := ready(t, newBackend(a))
+	h.feed(tea.WindowSizeMsg{Width: 20, Height: 24})
+	h.send("/code hi")
+	rows := strings.Split(h.m.View(), "\n")
+	if len(rows) != 24 {
+		t.Fatalf("TUI-36: want 24 rows, got %d", len(rows))
+	}
+	if w := lipgloss.Width(statusRow(h)); w > 20 || !h.m.working {
+		t.Fatalf("TUI-36: status line must be at most 20 columns, got %d: %q", w, statusRow(h))
+	}
+}
+
+func TestTUI29_ElapsedRoundsDown(t *testing.T) { // AC29
+	a := silentAdapter{gate: make(chan struct{})}
+	defer close(a.gate)
+	h := ready(t, newBackend(a))
+	c := withClock(h)
+	h.send("/code hi")
+	c.t = c.t.Add(12900 * time.Millisecond)
+	if st := statusRow(h); !strings.Contains(st, "working... 12s") {
+		t.Fatalf("TUI-29: 12.9 s must show 12s, got %q", st)
+	}
+}
+
+func TestTUI35_RefusedRedoShowsNoIndicator(t *testing.T) {
+	b := newBackend(newAdapter())
+	b.noRedo = true // the SDD-77 status-only proposal
+	h := ready(t, b)
+	h.send("/sdd spec add x")
+	h.waitFor("approval prompt", func() bool { return h.m.approval })
+	h.send("redo")
+	if h.m.working || strings.Contains(h.m.View(), "working") {
+		t.Fatalf("TUI-35: a refused redo calls no model and shows no indicator:\n%s", h.m.View())
+	}
+	h.settle()
+}
+
+func TestTUI36_TinyWindowNeverExceedsHeight(t *testing.T) { // AC30
+	a := silentAdapter{gate: make(chan struct{})}
+	defer close(a.gate)
+	h := ready(t, newBackend(a))
+	h.send("/code hi")
+	// At height 1 the idle screen is already 2 rows (one output row plus the
+	// input box, V1 behavior); the indicator must add nothing on top of it.
+	for _, ht := range []int{1, 2, 3} {
+		h.feed(tea.WindowSizeMsg{Width: 20, Height: ht})
+		if rows := strings.Split(h.m.View(), "\n"); len(rows) > max(ht, 2) {
+			t.Fatalf("TUI-36: height %d gives %d rows", ht, len(rows))
+		}
+		if ht < 3 && strings.Contains(h.m.View(), "working") {
+			t.Fatalf("TUI-36: no status line below 3 rows (height %d)", ht)
+		}
+	}
 }

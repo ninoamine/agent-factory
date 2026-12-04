@@ -50,6 +50,8 @@ Short entries. Check here before asking the user again. Status: `decided` | `pro
 | D-044 | Issue #19: optional partial runs of `spec-validate <id> [part]` and `spec-review <id> [rule-id ...]`, plus `status`, are a V2 amendment to SDD (SDD-66..74). The whole run stays the default and is independent of partial results. | decided |
 | D-045 | Partial-run open questions resolved as proposed: results live in memory only; a failed part shows problems only and proposes no corrected spec; a file or folder as `spec-review` input is deferred to a separate change. SDD is `ready` (user reviewed) | decided |
 | D-046 | Issue #21: partial-run edge cases settled (SDD-75..78): `spec-review` partial/status refused when the feature has no rule ids; `spec-review` requires status `ready` or `implemented`; `redo` not offered on the SDD-72 status-only proposal; the fingerprint is re-checked when the run completes and a changed input keeps no partial result (the HIST record is still written) | decided |
+| D-047 | Issue #16: a working indicator (TUI-29..34) is added to V2 as a TUI amendment. Widens D-042 (V2 scope SDD only) for this one item. Reasoning text display stays out; the OpenAI-compatible `delta.content` gap is a separate issue | decided |
+| D-048 | Working-indicator edge cases (spec-check of #16): only model-using `/sdd` subcommands and `redo` show the indicator, not `yes`/`no`/`edit`/invalid answers (TUI-35); elapsed seconds round down (TUI-29); the status line is cut to the window width and left out below 3 rows (TUI-36); the sdd service tells the screen whether an answer calls a model (SDD-79). TUI stays `draft` until implemented | decided |
  
 ## Template for new entries
  

@@ -166,6 +166,9 @@ func (m *Model) View() string {
 	for len(rows) < h {
 		rows = append(rows, "")
 	}
+	if m.showStatus() { // TUI-29, TUI-32: status line, never part of the output area
+		rows = append(rows, dimStyle.Render(m.statusLine()))
+	}
 	return strings.Join(rows, "\n") + "\n" + m.input.View()
 }
 

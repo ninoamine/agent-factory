@@ -5,12 +5,16 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
+	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
 	"github.com/ninoamine/agent-factory/internal/app/execution"
@@ -55,6 +59,8 @@ type Backend interface {
 	SDDKind(args string) string
 	// SDD runs a /sdd command; out receives streamed model output.
 	SDD(ctx context.Context, args string, out execution.Output) (SDDReply, error)
+	// SDDAnswerRunsModel reports whether an approval answer calls a model (TUI-35).
+	SDDAnswerRunsModel(line string) bool
 	// SDDAnswer answers the approval prompt of a waiting proposal (SDD-49).
 	SDDAnswer(ctx context.Context, line string, out execution.Output) (SDDReply, error)
 }
@@ -81,14 +87,27 @@ type Model struct {
 
 	sdd      string // SDD subcommand running or waiting for approval (TUI-27)
 	approval bool   // the next submitted line answers the SDD approval prompt (TUI-25)
+
+	// Working indicator (TUI-29..36).
+	now      func() time.Time // injectable clock (TUI-34)
+	working  bool
+	runStart time.Time
+	frame    int
+	tickID   int
 }
+
+// indicatorFrames and indicatorTick drive the working indicator (TUI-29).
+var (
+	indicatorFrames = spinner.Dot.Frames
+	indicatorTick   = spinner.Dot.FPS
+)
 
 // New builds the screen. Call SetSender before the program starts.
 func New(b Backend) *Model {
 	in := textinput.New()
 	in.Prompt = "> "
 	in.Focus()
-	return &Model{backend: b, width: 80, height: 24, input: in}
+	return &Model{backend: b, width: 80, height: 24, input: in, now: time.Now}
 }
 
 // SetSender sets how background work delivers messages (Program.Send).
@@ -118,6 +137,7 @@ type (
 		text string
 	}
 	runDoneMsg struct{}
+	tickMsg    struct{ id int } // advances the working indicator (TUI-34)
 	toolMsg    struct{ lines []line }
 	confirmMsg struct{ c *Confirmation }
 	sddMsg     struct {
@@ -155,11 +175,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.onOut(msg)
 	case runDoneMsg:
 		m.running, m.runCancel = false, nil
+		m.working = false // TUI-31
 		m.out.closeLine()
 	case toolMsg:
 		m.addLines(msg.lines)
 	case sddMsg:
 		m.onSDD(msg)
+	case tickMsg:
+		return m, m.onTick(msg)
 	case confirmMsg:
 		m.confirm = msg.c
 		m.addLines(toLines(kindInfo, msg.c.Prompt))
@@ -217,7 +240,49 @@ func (m *Model) exit() (tea.Model, tea.Cmd) {
 	return m, tea.Quit
 }
 
-func (m *Model) pageSize() int { return max(1, m.height-1) }
+// pageSize is the output area height: one row less while the working
+// indicator is shown (TUI-33).
+func (m *Model) pageSize() int {
+	h := m.height - 1
+	if m.showStatus() {
+		h--
+	}
+	return max(1, h)
+}
+
+// showStatus reports whether the status line is drawn. A window too short for
+// output, status and input rows leaves it out, so the screen never exceeds the
+// window height (TUI-36).
+func (m *Model) showStatus() bool { return m.working && m.height >= 3 }
+
+// startWorking shows the working indicator from now on, with elapsed time at 0
+// (TUI-30, TUI-31). Older tick loops stop because their id no longer matches.
+func (m *Model) startWorking() tea.Cmd {
+	m.working, m.runStart, m.frame = true, m.now(), 0
+	m.tickID++
+	return m.tick()
+}
+
+func (m *Model) tick() tea.Cmd {
+	id := m.tickID
+	return tea.Tick(indicatorTick, func(time.Time) tea.Msg { return tickMsg{id: id} })
+}
+
+func (m *Model) onTick(t tickMsg) tea.Cmd {
+	if !m.working || t.id != m.tickID {
+		return nil
+	}
+	m.frame = (m.frame + 1) % len(indicatorFrames)
+	return m.tick()
+}
+
+// statusLine is the working indicator text (TUI-29). The word "working" keeps
+// the state readable without animation or color.
+func (m *Model) statusLine() string {
+	secs := int(m.now().Sub(m.runStart) / time.Second)
+	st := fmt.Sprintf("%s working... %ds (Ctrl+C to cancel)", strings.TrimSpace(indicatorFrames[m.frame]), max(0, secs))
+	return ansi.Truncate(st, max(0, m.width), "") // TUI-36: cut by display width, never wraps
+}
 
 func (m *Model) onLoaded(l loadedMsg) {
 	if l.err != nil {
@@ -324,11 +389,11 @@ func (m *Model) routed(line string) (tea.Model, tea.Cmd) {
 	m.add(kindInfo, string(d.Model)+":") // model label (TUI-3)
 	b, sink := m.backend, sink{post: m.post}
 	m.inflight.Add(1)
-	return m, func() tea.Msg {
+	return m, tea.Batch(func() tea.Msg {
 		defer m.inflight.Done()
 		b.Execute(ctx, d, sink)
 		return runDoneMsg{}
-	}
+	}, m.startWorking()) // TUI-30
 }
 
 func (m *Model) tool(name, args string) (tea.Model, tea.Cmd) {
@@ -430,7 +495,7 @@ func (m *Model) sddStart(args string) tea.Cmd {
 		m.add(kindError, "a request is already running")
 		return nil
 	}
-	return m.sddRun(kind, func(ctx context.Context, out execution.Output) (SDDReply, error) {
+	return m.sddRun(kind, kind != "", func(ctx context.Context, out execution.Output) (SDDReply, error) {
 		return m.backend.SDD(ctx, args, out)
 	})
 }
@@ -438,12 +503,14 @@ func (m *Model) sddStart(args string) tea.Cmd {
 // sddAnswer sends the approval answer (SDD-49). It may stream again for `redo`.
 func (m *Model) sddAnswer(line string) tea.Cmd {
 	m.approval = false
-	return m.sddRun(m.sdd, func(ctx context.Context, out execution.Output) (SDDReply, error) {
+	return m.sddRun(m.sdd, m.backend.SDDAnswerRunsModel(line), func(ctx context.Context, out execution.Output) (SDDReply, error) {
 		return m.backend.SDDAnswer(ctx, line, out)
 	})
 }
 
-func (m *Model) sddRun(kind string, run func(context.Context, execution.Output) (SDDReply, error)) tea.Cmd {
+// sddRun runs an SDD step. model reports whether it calls a model, which alone
+// shows the working indicator (TUI-35).
+func (m *Model) sddRun(kind string, model bool, run func(context.Context, execution.Output) (SDDReply, error)) tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	if kind != "" {
 		m.sdd = kind
@@ -451,15 +518,20 @@ func (m *Model) sddRun(kind string, run func(context.Context, execution.Output) 
 	m.running, m.runCancel = true, cancel
 	sk := sink{post: m.post}
 	m.inflight.Add(1)
-	return func() tea.Msg {
+	cmd := func() tea.Msg {
 		defer m.inflight.Done()
 		r, err := run(ctx, sk)
 		return sddMsg{r: r, err: err}
 	}
+	if !model { // TUI-35: yes, no, edit, invalid answers and non-model subcommands
+		return cmd
+	}
+	return tea.Batch(cmd, m.startWorking()) // TUI-30, TUI-31 (also on redo)
 }
 
 func (m *Model) onSDD(msg sddMsg) {
 	m.running, m.runCancel = false, nil
+	m.working = false // TUI-31: also while waiting for approval
 	m.out.closeLine()
 	for _, l := range msg.r.Lines {
 		m.addLines(toLines(kindInfo, l))
