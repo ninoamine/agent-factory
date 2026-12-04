@@ -36,7 +36,7 @@ var instructions = map[string]string{
 ` + verdictFormat,
 }
 
-var subList = []string{"init", "roadmap <input>", "spec <input>", "spec <id> <input>", "spec-validate <id>", "implement <id>", "spec-review <id>", "review"}
+var subList = []string{"init", "roadmap <input>", "spec <input>", "spec <id> <input>", "spec-validate <id> [rules|acceptance|consistency|status]", "implement <id>", "spec-review <id> [rule-id ...|status]", "review"}
 
 func subcommandList() string {
 	return "  /sdd " + strings.Join(subList, "\n  /sdd ")

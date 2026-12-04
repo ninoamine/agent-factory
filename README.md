@@ -62,9 +62,14 @@ Keys: Enter sends, PgUp/PgDn scroll, Ctrl+C cancels a running request (or exits 
 | `/sdd spec-validate <id>` | checks a spec; on `pass` proposes status `ready` |
 | `/sdd implement <id>` | writes code and tests under the feature's `modules` folders; only for a `ready` feature |
 | `/sdd spec-review <id>` | checks the code against the spec; on `pass` proposes status `implemented` |
+| `/sdd spec-validate <id> rules\|acceptance\|consistency` | checks one part only; writes nothing. When all three parts pass on the unchanged spec, proposes status `ready` |
+| `/sdd spec-review <id> <rule-id> ...` | checks the code for the listed rules only; writes nothing. When every rule passes on unchanged files, proposes status `implemented` |
+| `/sdd spec-validate <id> status`, `/sdd spec-review <id> status` | lists each part or rule as passed, failed or not run; no model call |
 | `/sdd review` | reviews the uncommitted changes (`git diff HEAD` plus untracked files); writes nothing |
 
 `<input>` is free text, or a single file path (read only). `<id>` is a feature id from `specs/index.md`.
+
+Partial runs are for models or providers that cannot finish a whole run (for example `stream failed: ended early`). Their results live in memory only and are cleared when the spec changes (for `spec-review`, also when a file in the feature's modules changes). A run that fails or is cancelled records nothing. The whole run (no extra argument) ignores partial results.
 
 Every file change needs your approval. The tool shows each proposed file with a diff, then you answer `yes`, `no`, `redo [feedback]` or `edit` (opens the proposal in `$VISUAL` or `$EDITOR`). Nothing is written before `yes`, files are written atomically, deletions and paths outside the allowed ones for that subcommand are rejected, and `models.json` and `strategies.json` are never written. Only one `/sdd` subcommand runs at a time. Each model run is one request on one model and one line in `history.jsonl` (with an `sdd` field and no text).
 
