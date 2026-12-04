@@ -1,6 +1,6 @@
 ---
 id: SDD
-status: implemented
+status: ready
 version: V2
 depends_on: [CFG, ROUTE, EXEC, HIST, TUI]
 modules: [internal/app/sdd, internal/cli, internal/infra/editor, internal/infra/gitcli, internal/infra/storage]
@@ -16,7 +16,7 @@ Rules SDD-1..29 (earlier pipeline design) are removed and their IDs are not reus
 ### Project and commands
 
 - SDD-30 The project dir MUST be the current working directory at launch. All SDD paths are relative to it.
-- SDD-31 Subcommands are `init`, `roadmap <input>`, `spec <input>`, `spec <id> <input>` (SDD-64), `spec-validate <id>`, `implement <id>`, `spec-review <id>`, `review`. `/sdd` with no argument MUST list them and say whether the project is initialized. An unknown subcommand MUST be refused with that list.
+- SDD-31 Subcommands are `init`, `roadmap <input>`, `spec <input>`, `spec <id> <input>` (SDD-64), `spec-validate <id> [part|status]` (SDD-66), `implement <id>`, `spec-review <id> [rule-id ...|status]` (SDD-66), `review`. `/sdd` with no argument MUST list them and say whether the project is initialized. An unknown subcommand MUST be refused with that list.
 - SDD-32 Every subcommand except `init` MUST be refused when `specs/index.md` does not exist, pointing to `/sdd init`.
 - SDD-33 `<input>` MUST be read as a file when it is a single token naming an existing regular file (relative to the project dir or absolute; read-only, may be outside the project). Otherwise it is free text. Empty input MUST be refused.
 - SDD-34 `<id>` MUST name a feature in `specs/index.md`. Unknown ids MUST be refused with the list of known ids.
@@ -84,9 +84,23 @@ Rules SDD-1..29 (earlier pipeline design) are removed and their IDs are not reus
 - SDD-64 `/sdd spec <id> <input>` MUST be treated as a change to an existing feature when the first token exactly matches (case-sensitive) an id in `specs/index.md` and input follows. It MUST send the feature file, its `depends_on` feature files, `specs/templates/change.md`, `specs/index.md`, `specs/decisions.md`, `specs/common/*.md` and the input. The proposal MUST keep the feature id and MUST NOT renumber or reuse rule IDs; the tool MUST reset the status to `draft` in the front matter and the index (SDD-52). A `specs/decisions.md` change MUST only append lines; any other edit to it rejects the proposal whole.
 - SDD-65 `implement` MUST NOT write tests or any file outside the feature's `modules` folders (SDD-46); tests live in those folders.
 
+### Partial runs (D-044)
+
+Optional smaller runs of `spec-validate` and `spec-review` for models or providers that cannot finish a whole run (for example `stream failed: ended early`). The whole run stays the default.
+
+- SDD-66 `spec-validate <id>` MAY take one more token: a part (`rules`, `acceptance`, `consistency`) or `status`. `spec-review <id>` MAY take one or more rule ids of that feature, or `status` alone. With no extra token, both MUST behave exactly as SDD-54 (whole run).
+- SDD-67 A feature's rule ids are the tokens of the form `<ID>-<number>` that start a list item (`- `) in the feature file's `## Rules` section. An unknown part, a rule id not in that set, `status` mixed with other tokens, or more than one token after `spec-validate <id>` MUST be refused before any model call, listing the valid parts or the feature's rule ids.
+- SDD-68 The parts check: `rules` — each rule is clear, testable, has a unique id and covers one behavior; `acceptance` — each rule has at least one concrete acceptance criterion; `consistency` — `depends_on`, `specs/index.md`, `specs/roadmap.md` and `specs/decisions.md` agree with the spec.
+- SDD-69 A partial run MUST be one EXEC call on one model (SDD-39), resolved like the whole run (SDD-37, SDD-38), with the same context (SDD-41, SDD-43) and an instruction limited to the part or the listed rule ids. The instruction MUST ask for problems and the SDD-54 verdict marker only, and MUST NOT ask for a copy or corrected version of the spec. It produces one HIST record with `sdd` set to the subcommand (SDD-57).
+- SDD-70 A partial run MUST NOT propose or write any file change, whether it passes or fails (except SDD-72). On `fail` it MUST show the problems or gaps.
+- SDD-71 Partial results MUST be kept in memory only, per feature and subcommand, as pass/fail for each part or rule id, together with a fingerprint of the inputs: the feature file content for `spec-validate`; the feature file content and the SDD-42 source files for `spec-review`. A result whose fingerprint no longer matches the current files MUST count as not run. A run that ends with an EXEC error or is cancelled (EXEC-3, EXEC-4) MUST record nothing and leave other results unchanged; a completed run with no readable marker records `fail` (SDD-54).
+- SDD-72 When a partial run leaves every part (`spec-validate`) or every rule id of the feature (`spec-review`) recorded as `pass` with a current fingerprint, the tool MUST propose the status change of a whole `pass` (`ready` or `implemented`, status lines only, SDD-52, SDD-54) for approval (SDD-48, SDD-49). A single partial pass alone MUST NOT change any status.
+- SDD-73 `spec-validate <id> status` and `spec-review <id> status` MUST NOT call a model or write a HIST record. They MUST list each part or rule id of the feature as `passed`, `failed` or `not run`.
+- SDD-74 A whole run (no extra token) MUST NOT read, use or change partial results.
+
 ## Out of scope
 
-Agentic tool-calling loops. Running tests, linters or builds. Deleting files. Git commit or stage. Diff or patch proposals. Multiple projects per session. Writing outside the allowed paths.
+Agentic tool-calling loops. A file or folder as `spec-review` input (D-045). Running tests, linters or builds. Deleting files. Git commit or stage. Diff or patch proposals. Multiple projects per session. Writing outside the allowed paths.
 
 ## Impacts (written as V2 amendments in each file, D-041)
 
@@ -126,7 +140,14 @@ Tests use a temp project dir, a fake provider, a fake editor and a fake git (TES
 - AC21 (SDD-55,63): `/sdd implement AUTH` on an `implemented` AUTH is refused with a message pointing to `/sdd spec AUTH <change>`.
 - AC22 (SDD-64): `/sdd spec AUTH add rate limit` sends the AUTH file and `change.md`. After `yes`, AUTH's status is `draft` in the front matter and the index, and existing rule IDs are unchanged. A proposal that renames the id, or edits an existing line of `decisions.md`, is rejected whole. `/sdd spec auth add rate limit` (lowercase) creates a new spec instead.
 - AC23 (SDD-65): an `implement` proposal for `test/auth_test.go` with `modules: [src/auth]` is rejected; `src/auth/auth_test.go` is accepted.
+- AC24 (SDD-66,69,70): `/sdd spec-validate FASTAPI rules` with verdict `pass` calls the provider once, proposes no file change, and the prompt does not ask for a corrected spec.
+- AC25 (SDD-71,72): after `rules`, `acceptance` and `consistency` each pass on an unchanged FASTAPI file, the third run proposes status `ready` in the front matter and the index. `no` writes nothing.
+- AC26 (SDD-71,73): after `rules` and `acceptance` pass, editing the FASTAPI file makes `/sdd spec-validate FASTAPI status` show all three parts `not run`, with no provider call and no history line.
+- AC27 (SDD-71): `acceptance` passes, then a `rules` run ends with `stream failed: ended early`; `status` shows `acceptance` `passed` and `rules` `not run`.
+- AC28 (SDD-67): `/sdd spec-review FASTAPI FASTAPI-9` (no such rule) and `/sdd spec-validate FASTAPI style` are refused with the valid list, and no provider is called.
+- AC29 (SDD-71,72): `spec-review FASTAPI FASTAPI-1 FASTAPI-2` passes, then a file under FASTAPI's modules changes; `status` shows both `not run`.
+- AC30 (SDD-66,74): after some partial runs, `/sdd spec-validate FASTAPI` and `/sdd spec-review FASTAPI` behave as before (AC12, AC13), and `status` still shows the earlier partial results.
 
 ## Open questions
 
-None.
+None (resolved by D-045).
