@@ -15,6 +15,16 @@ import (
 
 const validAnswers = "valid answers: yes | no | redo [feedback] | edit"
 
+// statusOnlyAnswers are the answers for the SDD-72 proposal (SDD-77).
+const statusOnlyAnswers = "valid answers: yes | no | edit"
+
+func (j *job) answers() string {
+	if j.allPassed {
+		return statusOnlyAnswers
+	}
+	return validAnswers
+}
+
 // collector forwards output to the screen and keeps the model text.
 type collector struct {
 	out execution.Output
@@ -152,7 +162,7 @@ func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 	if len(changed) == 0 {
 		return Reply{Lines: []string{"the proposal changes nothing; nothing was written"}}, nil
 	}
-	lines = append(lines, "Write these files? "+validAnswers)
+	lines = append(lines, "Write these files? "+j.answers())
 	s.mu.Lock()
 	s.pend = &pending{j: j, files: changed, raw: raw}
 	s.mu.Unlock()
@@ -174,6 +184,9 @@ func (s *Service) Answer(ctx context.Context, line string, out execution.Output)
 	case "no", "n":
 		return s.settle(Reply{Lines: []string{"discarded; nothing was written"}}, nil)
 	case "redo":
+		if p.j.allPassed { // SDD-77
+			return Reply{Lines: []string{"redo is not available for this status change. " + p.j.answers()}, Waiting: true}, nil
+		}
 		s.mu.Lock()
 		s.pend = nil
 		s.mu.Unlock()
@@ -182,7 +195,7 @@ func (s *Service) Answer(ctx context.Context, line string, out execution.Output)
 	case "edit":
 		return s.edit(ctx, p)
 	}
-	return Reply{Lines: []string{validAnswers}, Waiting: true}, nil
+	return Reply{Lines: []string{p.j.answers()}, Waiting: true}, nil
 }
 
 func (s *Service) edit(ctx context.Context, p *pending) (Reply, error) {
@@ -192,14 +205,14 @@ func (s *Service) edit(ctx context.Context, p *pending) (Reply, error) {
 	}
 	wait := func(lines ...string) Reply { return Reply{Lines: lines, Waiting: true} }
 	if strings.TrimSpace(command) == "" {
-		return wait("no editor is set: set $VISUAL or $EDITOR to use edit. " + validAnswers), nil // SDD-50
+		return wait("no editor is set: set $VISUAL or $EDITOR to use edit. " + p.j.answers()), nil // SDD-50
 	}
 	text, err := s.Editor.Edit(ctx, command, formatProposal(p.files))
 	if err != nil {
-		return wait("the editor failed: "+err.Error(), "the proposal is unchanged. "+validAnswers), nil
+		return wait("the editor failed: "+err.Error(), "the proposal is unchanged. "+p.j.answers()), nil
 	}
 	if strings.TrimSpace(text) == "" {
-		return wait("the edited file is empty; the proposal is unchanged. " + validAnswers), nil
+		return wait("the edited file is empty; the proposal is unchanged. " + p.j.answers()), nil
 	}
 	files, deletes, perr := parseProposal(text)
 	if perr == nil && len(deletes) > 0 {
@@ -210,7 +223,7 @@ func (s *Service) edit(ctx context.Context, p *pending) (Reply, error) {
 		final, perr = p.j.build(files, p.j.pass) // SDD-46 re-check
 	}
 	if perr != nil {
-		return Reply{Lines: []string{"the edited proposal was rejected and the previous one is kept. " + validAnswers}, Waiting: true},
+		return Reply{Lines: []string{"the edited proposal was rejected and the previous one is kept. " + p.j.answers()}, Waiting: true},
 			fmt.Errorf("edited proposal rejected: %w", perr)
 	}
 	r, err := s.present(p.j, final, formatProposal(final))

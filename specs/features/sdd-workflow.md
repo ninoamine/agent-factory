@@ -1,6 +1,6 @@
 ---
 id: SDD
-status: draft
+status: implemented
 version: V2
 depends_on: [CFG, ROUTE, EXEC, HIST, TUI]
 modules: [internal/app/sdd, internal/cli, internal/infra/editor, internal/infra/gitcli, internal/infra/storage]
@@ -98,9 +98,9 @@ Optional smaller runs of `spec-validate` and `spec-review` for models or provide
 - SDD-73 `spec-validate <id> status` and `spec-review <id> status` MUST NOT call a model or write a HIST record. They MUST list each part or rule id of the feature as `passed`, `failed` or `not run`.
 - SDD-74 A whole run (no extra token) MUST NOT read, use or change partial results.
 - SDD-75 When the feature has no rule ids (SDD-67), `spec-review <id> <rule ids...>` and `spec-review <id> status` MUST be refused before any EXEC call, with a message telling the user to run the whole `spec-review <id>`. No HIST record is written (D-046).
-- SDD-76 `spec-review` (whole or partial, but not `status`) MUST be refused before any EXEC call unless the feature status is `ready` or `implemented`. On `draft` the message MUST point to `/sdd spec-validate <id>`. No HIST record is written (D-046).
+- SDD-76 `spec-review` (whole or partial, but not `status`) MUST be refused, after the SDD-67 argument checks and before any EXEC call, unless the feature status is `ready` or `implemented`. On `draft` the message MUST point to `/sdd spec-validate <id>`. No HIST record is written (D-046).
 - SDD-77 The SDD-72 status-only proposal MUST accept `yes`, `no` and `edit` only (SDD-49). `redo` on it MUST show the valid answers and keep waiting.
-- SDD-78 A partial run MUST compare the SDD-71 fingerprint taken at run start with the current files again when the run completes. If they differ, it MUST record nothing, warn that the files changed during the run, and MUST NOT propose SDD-72.
+- SDD-78 A partial run MUST compare the SDD-71 fingerprint taken at run start with the current files again when the run completes. If they differ, it MUST record no partial result (the SDD-57 HIST record is still written), warn that the files changed during the run, and MUST NOT propose SDD-72.
 
 ## Out of scope
 
@@ -152,7 +152,7 @@ Tests use a temp project dir, a fake provider, a fake editor and a fake git (TES
 - AC29 (SDD-71,72): `spec-review FASTAPI FASTAPI-1 FASTAPI-2` passes, then a file under FASTAPI's modules changes; `status` shows both `not run`.
 - AC30 (SDD-66,74): after some partial runs, `/sdd spec-validate FASTAPI` and `/sdd spec-review FASTAPI` behave as before (AC12, AC13), and `status` still shows the earlier partial results.
 - AC31 (SDD-75): on a feature whose `## Rules` has no `<ID>-<n>` items, `/sdd spec-review NORULES NORULES-1` and `/sdd spec-review NORULES status` are refused with a message naming `/sdd spec-review NORULES`; no provider call, no history line.
-- AC32 (SDD-76): with FASTAPI `draft`, `/sdd spec-review FASTAPI` and `/sdd spec-review FASTAPI FASTAPI-1` are refused, pointing to `/sdd spec-validate FASTAPI`; no provider call, no history line. With FASTAPI `ready`, both call the provider.
+- AC32 (SDD-76): with FASTAPI `draft`, `/sdd spec-review FASTAPI` and `/sdd spec-review FASTAPI FASTAPI-1` are refused, pointing to `/sdd spec-validate FASTAPI`; no provider call, no history line. With FASTAPI `ready`, both call the provider. With FASTAPI `draft`, `/sdd spec-review FASTAPI FASTAPI-9` is refused as an unknown rule id (SDD-67 checks come first).
 - AC33 (SDD-77): on the SDD-72 proposal, `redo` shows `yes`, `no`, `edit` and keeps waiting with no provider call; `yes` writes the status.
 - AC34 (SDD-78): the fake provider edits the FASTAPI file while streaming a `pass` for the last missing part; the run shows a "files changed" warning, `status` shows that part `not run`, and no status change is proposed.
 

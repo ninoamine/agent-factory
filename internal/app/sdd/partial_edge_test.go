@@ -1,0 +1,127 @@
+package sdd
+
+import (
+	"strings"
+	"testing"
+)
+
+// Partial-run edge cases from issue #21 (SDD-75..78, D-046).
+
+func TestSDD75NoRuleIDsRefused(t *testing.T) {
+	e := newEnv(t)
+	e.partialProject("ready")
+	e.write("specs/features/auth.md", "---\nid: AUTH\nstatus: ready\nversion: V1\ndepends_on: []\nmodules: [src/auth]\n---\n# AUTH\n\n## Rules\n\nNo ids here.\n")
+	for _, args := range []string{"spec-review AUTH AUTH-1", "spec-review AUTH status"} {
+		t.Run("SDD-75 "+args+" is refused (AC31)", func(t *testing.T) {
+			hist := len(e.hist.data)
+			_, err := e.run(args)
+			if err == nil || !strings.Contains(errText(err), "/sdd spec-review AUTH") {
+				t.Fatalf("err=%v", err)
+			}
+			if e.adapter.calls() != 0 || len(e.hist.data) != hist {
+				t.Fatal("provider called or history written")
+			}
+		})
+	}
+}
+
+func TestSDD76SpecReviewNeedsReady(t *testing.T) {
+	for _, args := range []string{"spec-review AUTH", "spec-review AUTH AUTH-1"} {
+		t.Run("SDD-76 "+args+" on draft is refused (AC32)", func(t *testing.T) {
+			e := newEnv(t)
+			e.partialProject("draft")
+			_, err := e.run(args)
+			if err == nil || !strings.Contains(errText(err), "/sdd spec-validate AUTH") {
+				t.Fatalf("err=%v", err)
+			}
+			if e.adapter.calls() != 0 || len(e.hist.data) != 0 {
+				t.Fatal("provider called or history written")
+			}
+		})
+	}
+	for _, st := range []string{"ready", "implemented"} {
+		t.Run("SDD-76 "+st+" calls the provider", func(t *testing.T) {
+			e := newEnv(t)
+			e.partialProject(st)
+			if _, err := e.run("spec-review AUTH AUTH-1", "VERDICT: fail"); err != nil || e.adapter.calls() != 1 {
+				t.Fatalf("err=%v calls=%d", err, e.adapter.calls())
+			}
+		})
+	}
+	t.Run("SDD-76 argument checks come before the status refusal (AC32)", func(t *testing.T) {
+		e := newEnv(t)
+		e.partialProject("draft")
+		if _, err := e.run("spec-review AUTH AUTH-9"); err == nil || !strings.Contains(errText(err), "AUTH-1, AUTH-2") {
+			t.Fatalf("err=%v", err)
+		}
+	})
+	t.Run("SDD-76 status still works on draft", func(t *testing.T) {
+		e := newEnv(t)
+		e.partialProject("draft")
+		if s := e.status("spec-review AUTH status"); !strings.Contains(s, "AUTH-1: not run") {
+			t.Fatal(s)
+		}
+	})
+}
+
+func TestSDD77NoRedoOnAllPassed(t *testing.T) {
+	e := newEnv(t)
+	e.partialProject("draft")
+	e.run("spec-validate AUTH rules", "VERDICT: pass")
+	e.run("spec-validate AUTH acceptance", "VERDICT: pass")
+	r, _ := e.run("spec-validate AUTH consistency", "VERDICT: pass")
+	if !r.Waiting || strings.Contains(joined(r), "redo") {
+		t.Fatalf("prompt offers redo: %v", r.Lines)
+	}
+	t.Run("SDD-77 redo keeps waiting with no provider call (AC33)", func(t *testing.T) {
+		calls := e.adapter.calls()
+		r, err := e.answer("redo please")
+		if err != nil || !r.Waiting || !strings.Contains(joined(r), "yes | no | edit") || e.adapter.calls() != calls {
+			t.Fatalf("err=%v r=%v", err, r.Lines)
+		}
+		if _, err := e.answer("yes"); err != nil || !strings.Contains(e.read("specs/index.md"), "| ready |") {
+			t.Fatalf("yes did not write: %v", err)
+		}
+	})
+	t.Run("SDD-77 a whole-run proposal still accepts redo", func(t *testing.T) {
+		e := newEnv(t)
+		e.partialProject("draft")
+		r, _ := e.run("spec-validate AUTH", "VERDICT: pass")
+		if !r.Waiting || !strings.Contains(joined(r), "redo") {
+			t.Fatal(r.Lines)
+		}
+	})
+}
+
+func TestSDD78FingerprintRecheckedAtEnd(t *testing.T) {
+	e := newEnv(t)
+	e.partialProject("draft")
+	e.run("spec-validate AUTH rules", "VERDICT: pass")
+	e.run("spec-validate AUTH acceptance", "VERDICT: pass")
+	e.adapter.during = func() {
+		e.write("specs/features/auth.md", e.read("specs/features/auth.md")+"- changed\n")
+	}
+	r, err := e.run("spec-validate AUTH consistency", "VERDICT: pass")
+	e.adapter.during = nil
+	t.Run("SDD-78 a file changed during the run keeps no partial result (AC34)", func(t *testing.T) {
+		if err != nil || r.Waiting || !strings.Contains(joined(r), "files changed") {
+			t.Fatalf("err=%v r=%v", err, r.Lines)
+		}
+		if s := e.status("spec-validate AUTH status"); !strings.Contains(s, "consistency: not run") {
+			t.Fatal(s)
+		}
+	})
+	t.Run("SDD-78 a module file changed during spec-review keeps no partial result", func(t *testing.T) {
+		e := newEnv(t)
+		e.partialProject("ready")
+		e.adapter.during = func() { e.write("src/auth/x.go", "package auth\n\nfunc Y() {}\n") }
+		r, err := e.run("spec-review AUTH AUTH-1", "VERDICT: pass")
+		e.adapter.during = nil
+		if err != nil || r.Waiting || !strings.Contains(joined(r), "files changed") {
+			t.Fatalf("err=%v r=%v", err, r.Lines)
+		}
+		if s := e.status("spec-review AUTH status"); !strings.Contains(s, "AUTH-1: not run") {
+			t.Fatal(s)
+		}
+	})
+}

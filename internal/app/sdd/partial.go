@@ -186,6 +186,9 @@ func (s *Service) afterPartial(j *job, text string) (Reply, error) {
 		note += " (no VERDICT marker found; counted as fail)"
 	}
 	note += " for " + strings.Join(j.items, ", ")
+	if j.refp != nil && j.refp() != j.fp { // SDD-78
+		return Reply{Lines: []string{note, "warning: the files changed during the run; the result was not kept and nothing was written. Run it again"}}, nil
+	}
 	if !s.record(partialKey(j.sub, j.id), j.fp, j.items, pass, j.all) {
 		msg := "partial run: nothing was written. See /sdd " + j.sub + " " + j.id + " status"
 		if !pass {
@@ -193,7 +196,8 @@ func (s *Service) afterPartial(j *job, text string) (Reply, error) {
 		}
 		return Reply{Lines: []string{note, msg}}, nil
 	}
-	j.pass = true // an `edit` re-check keeps the status-only proposal (SDD-72, SDD-49)
+	j.allPassed = true // no redo on this proposal (SDD-77)
+	j.pass = true      // an `edit` re-check keeps the status-only proposal (SDD-72, SDD-49)
 	final, err := j.build(nil, true)
 	if err != nil {
 		return Reply{}, err

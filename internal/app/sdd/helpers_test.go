@@ -24,6 +24,7 @@ type fakeAdapter struct {
 	models  []string
 	gate    chan struct{} // when set, Stream blocks until closed
 	err     error         // when set, Stream fails with it
+	during  func()        // when set, runs while streaming (after gate, before the reply)
 }
 
 func (a *fakeAdapter) Execute(ctx context.Context, model, prompt string) (execution.Response, error) {
@@ -38,10 +39,13 @@ func (a *fakeAdapter) Stream(ctx context.Context, model, prompt string, on func(
 	if len(a.replies) > 0 {
 		text, a.replies = a.replies[0], a.replies[1:]
 	}
-	gate, err := a.gate, a.err
+	gate, err, during := a.gate, a.err, a.during
 	a.mu.Unlock()
 	if gate != nil {
 		<-gate
+	}
+	if during != nil {
+		during()
 	}
 	if err != nil {
 		return execution.Response{}, err
