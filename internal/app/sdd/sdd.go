@@ -72,9 +72,10 @@ type Service struct {
 	Config func() (configuration.Config, func())
 	Getenv func(string) string
 
-	mu     sync.Mutex
-	active string
-	pend   *pending
+	mu      sync.Mutex
+	active  string
+	pend    *pending
+	partial map[string]*partialResult // in memory only (SDD-71, D-045)
 }
 
 // Reply is what the screen shows after /sdd or an approval answer.
@@ -103,6 +104,12 @@ type job struct {
 	pass  bool
 	// redo state (SDD-49)
 	prev, feedback string
+	// partial run state (SDD-66..74): items is the part or rule ids of this
+	// run (nil for a whole run), all every tracked item, fp the input fingerprint.
+	items  []string
+	all    []string
+	fp     string
+	status bool // `status`: list results, no model call (SDD-73)
 }
 
 type part struct {
@@ -262,6 +269,9 @@ func (s *Service) prepare(ctx context.Context, sub, rest string, rows []IndexRow
 	if err != nil {
 		return nil, Reply{}, err
 	}
+	if j.status {
+		return nil, s.statusReply(j), nil
+	}
 	d, err := s.resolve(sub)
 	if err != nil {
 		return nil, Reply{}, err
@@ -319,7 +329,8 @@ func (s *Service) prepChange(j *job, row IndexRow, tail string, rows []IndexRow)
 
 func (s *Service) prepFeature(j *job, rest string, rows []IndexRow) error {
 	id, extra := splitFirst(strings.TrimSpace(rest))
-	if id == "" || strings.TrimSpace(extra) != "" {
+	tokens := strings.Fields(extra)
+	if id == "" || (j.sub == "implement" && len(tokens) > 0) {
 		return fmt.Errorf("/sdd %s takes exactly one feature id. Known ids: %s", j.sub, strings.Join(ids(rows), ", "))
 	}
 	row, ok := findRow(rows, id)
@@ -331,11 +342,23 @@ func (s *Service) prepFeature(j *job, rest string, rows []IndexRow) error {
 		return err
 	}
 	j.id = id
+	if j.sub != "implement" { // SDD-66, SDD-67
+		rules := ruleIDs(fp[0].text, f.ID)
+		j.items, j.status, err = parsePartialArgs(j.sub, id, tokens, rules)
+		if err != nil {
+			return err
+		}
+		j.all = allItems(j.sub, rules)
+		if j.items != nil {
+			j.instr = partialInstruction(j.sub, j.items)
+		}
+	}
 	allowFeature := func(p string) bool { return p == row.File || p == indexPath }
 	switch j.sub {
 	case "spec-validate":
 		j.parts = append(fp, s.parts("specs/index.md", "specs/roadmap.md", "specs/decisions.md")...)
 		j.parts = append(j.parts, s.common()...)
+		j.fp = fingerprint(fp[:1]) // the feature file (SDD-71)
 		j.build = func(files []File, pass bool) ([]File, error) {
 			return s.buildStatus(row, files, pass, "ready", allowFeature)
 		}
@@ -353,6 +376,7 @@ func (s *Service) prepFeature(j *job, rest string, rows []IndexRow) error {
 	}
 	j.parts = append(j.parts, src...)
 	if j.sub == "spec-review" {
+		j.fp = fingerprint(append(fp[:1:1], src...)) // feature file and source files (SDD-71)
 		j.build = func(files []File, pass bool) ([]File, error) {
 			return s.buildStatus(row, files, true, "implemented", allowFeature)
 		}

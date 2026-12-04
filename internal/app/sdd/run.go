@@ -84,8 +84,11 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 	col := &collector{out: out}
 	out.Notice(fmt.Sprintf("%s (/sdd %s):", d.Model, j.sub))
 	rec := s.Runner.RunSDD(ctx, cfg, d, j.sub, col)
-	if rec.Status != execution.StatusSuccess {
+	if rec.Status != execution.StatusSuccess { // a partial run records nothing (SDD-71)
 		return Reply{Lines: []string{"nothing was written"}}, nil
+	}
+	if j.items != nil {
+		return s.afterPartial(j, col.text())
 	}
 	return s.afterRun(j, col.text())
 }
