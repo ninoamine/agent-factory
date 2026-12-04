@@ -1,7 +1,7 @@
 ---
 id: TUI
-status: implemented
-version: V1
+status: draft
+version: V1 (+V2 amendments)
 depends_on: [CFG, META, STRAT, ROUTE, EXEC, HIST, REFRESH]
 modules: [cmd/agent-factory, internal/cli]
 ---
@@ -95,3 +95,24 @@ Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchan
 - AC18 (TUI-24): `/help` lists `/sdd`.
 - AC19 (TUI-25,26): a fake proposal shows its diff and the four answers; `maybe` re-shows them; `edit` suspends and restores the screen with a fake editor; Ctrl+C answers `no` and the app keeps running.
 - AC20 (TUI-27): during a fake SDD stream, `/code hi`, `/sdd review`, `/history clear` and `/refresh` are refused; `/models` runs.
+
+### Working indicator (issue #16, D-047)
+
+- TUI-29 While a routing request (ROUTE) or an SDD model run is in progress, MUST show a status line directly above the input box with an animated frame, the word `working`, the elapsed whole seconds since submission and the cancel hint, e.g. `⠹ working... 12s (Ctrl+C to cancel)`. The word `working` MUST be present, so animation or color is not the only signal (like TUI-6).
+- TUI-30 The indicator MUST appear as soon as the line is submitted, before the first chunk, and MUST stay visible while chunks stream, until the run ends (TUI-31).
+- TUI-31 The indicator MUST disappear when the run succeeds, fails, is cancelled (TUI-16), or stops to wait for an SDD approval (TUI-25). It MUST appear again, with elapsed time restarted at 0, when `redo` starts a new model run.
+- TUI-32 The indicator MUST NOT be written to the output area or history; streamed output and copied output stay unchanged (TUI-23).
+- TUI-33 The input box MUST stay editable (TUI-13) and scrolling MUST keep working (TUI-20, TUI-21) while the indicator is shown. The output area MUST be one row shorter while the status line is shown, and PgUp/PgDn page size MUST use that height.
+- TUI-34 Elapsed time MUST come from an injectable clock, and the frame MUST advance on a tick message, so tests control both.
+
+- AC21 (TUI-29,30): a fake provider that has sent no chunk: the rendered screen shows a line containing `working` above the input box; after one tick message the frame character changes.
+- AC22 (TUI-29,34): after advancing the fake clock by 12 s, the status line shows `12s`.
+- AC23 (TUI-31): after a successful fake stream, after a fake `provider_failure` error, and after Ctrl+C, no line contains `working`.
+- AC24 (TUI-31): while a fake SDD proposal waits for approval, no indicator is shown; answering `redo` shows it again starting at `0s`.
+- AC25 (TUI-32): after a full fake stream with several ticks, the output area text (and history record) never contains `working` or a spinner frame.
+- AC26 (TUI-33): with 100 lines of output and the indicator shown at 80x24, the screen still fits 24 rows, PgUp scrolls by the reduced page, and text typed in the input box is kept.
+
+Out of scope for TUI-29..34: showing model reasoning text, progress percentages, timeout changes.
+
+Open question (proposed answer): the OpenAI-compatible adapter reads only `delta.content`, so reasoning-only phases send no chunk. Unconfirmed; proposed: track as a separate PROV issue, not part of this change.
+
