@@ -59,12 +59,19 @@ func run() error {
 		return fmt.Errorf("locating the project directory: %w", err)
 	}
 	m := cli.New(b)
-	p := tea.NewProgram(m, tea.WithAltScreen())
+	opts := []tea.ProgramOption{tea.WithAltScreen()}
+	mouse := cli.MouseCapture(os.Getenv) // TUI-54
+	if mouse {
+		opts = append(opts, tea.WithMouseCellMotion())
+	} else {
+		m.DisableMouse()
+	}
+	p := tea.NewProgram(m, opts...)
 	b.sdd = &sdd.Service{
 		Dir:    project,
 		Files:  storage.ProjectFiles{},
 		Git:    gitcli.Git{},
-		Editor: editor.Editor{Suspend: p.ReleaseTerminal, Resume: p.RestoreTerminal}, // TUI-26
+		Editor: editor.Editor{Suspend: p.ReleaseTerminal, Resume: resume(p, mouse)}, // TUI-26
 		Runner: b.exec,
 		Config: func() (configuration.Config, func()) { return b.manager.BeginRequest() },
 		Getenv: os.Getenv,
@@ -73,4 +80,18 @@ func run() error {
 	_, err = p.Run()
 	m.Wait() // let an interrupted request write its history record (EXEC-8)
 	return err
+}
+
+// resume restores the screen after the editor. Bubble Tea turns mouse capture
+// off on release but not back on, so ask for it again (TUI-50, TUI-54).
+func resume(p *tea.Program, mouse bool) func() error {
+	return func() error {
+		if err := p.RestoreTerminal(); err != nil {
+			return err
+		}
+		if mouse {
+			p.Send(tea.EnableMouseCellMotion())
+		}
+		return nil
+	}
 }

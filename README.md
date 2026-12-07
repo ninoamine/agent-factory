@@ -47,7 +47,11 @@ Tool commands:
 | `/history` | list runs; `/history delete <id>`; `/history clear` (asks to confirm) |
 | `/sdd` | spec-driven development in the current directory (see below) |
 
-Keys: Enter sends, Up/Down recall previously sent lines (kept in memory only), PgUp/PgDn scroll, Ctrl+C cancels a running request (or exits when idle), Ctrl+D on an empty input exits.
+Keys: Enter sends, Up/Down recall previously sent lines (kept in memory only), PgUp/PgDn or the mouse wheel scroll the output, Ctrl+C cancels a running request (or exits when idle), Ctrl+D on an empty input exits.
+
+When output does not fit the window, a line above the input box says how to scroll, and whether newer output is below.
+
+To scroll with the wheel the app captures the mouse. Shift+drag still selects text in many terminals, but not all. Set `AGENT_FACTORY_NO_MOUSE=1` to turn mouse capture off; selection then works as usual, and what the wheel does is up to your terminal.
 
 ## Spec-driven development (`/sdd`)
 

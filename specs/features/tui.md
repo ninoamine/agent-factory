@@ -1,6 +1,6 @@
 ---
 id: TUI
-status: ready
+status: implemented
 version: V1 (+V2 amendments)
 depends_on: [CFG, META, STRAT, ROUTE, EXEC, HIST, REFRESH]
 modules: [cmd/agent-factory, internal/cli]

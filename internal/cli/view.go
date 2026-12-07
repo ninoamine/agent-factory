@@ -117,6 +117,14 @@ func (o *output) scrollUp(width, page int) {
 
 func (o *output) scrollDown(page int) { o.scroll = max(0, o.scroll-page) }
 
+// scrollLines moves the view by n wrapped lines, up when n is positive, between
+// the oldest and the newest line (TUI-50). It first drops any excess left over
+// from a resize, so the next step moves the view at once.
+func (o *output) scrollLines(width, page, n int) {
+	limit := max(0, len(o.wrapped(width))-page)
+	o.scroll = max(0, min(min(o.scroll, limit)+n, limit))
+}
+
 // wrapped soft-wraps every line to the width without adding anything (TUI-22, TUI-23).
 // It breaks at spaces first, so a JSON line breaks between tokens (still valid
 // JSON when copied); only a word longer than the width is split.
@@ -166,7 +174,7 @@ func (m *Model) View() string {
 	for len(rows) < h {
 		rows = append(rows, "")
 	}
-	if m.showStatus() { // TUI-29, TUI-32: status line, never part of the output area
+	if m.showStatus() { // TUI-32, TUI-59: status line, never part of the output area
 		rows = append(rows, dimStyle.Render(m.statusLine()))
 	}
 	return strings.Join(rows, "\n") + "\n" + m.input.View()
