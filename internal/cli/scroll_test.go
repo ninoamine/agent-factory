@@ -91,9 +91,12 @@ func TestTUI51_WheelWhileRunningAndAtPrompts(t *testing.T) { // AC46, AC47
 		h.numbered(100)
 		h.send("/code hi")
 		h.waitScreen("Hel")
+		bottom := h.rows()[0]
 		h.up(2)
 		top := h.rows()[0]
-		h.first(top)
+		if top == bottom {
+			t.Fatal("the wheel must move the view during a stream")
+		}
 		if !h.m.running {
 			t.Fatal("stream stopped")
 		}
@@ -102,7 +105,8 @@ func TestTUI51_WheelWhileRunningAndAtPrompts(t *testing.T) { // AC46, AC47
 		h.first(top)
 	})
 	t.Run("TUI-51 at the confirmation prompt", func(t *testing.T) {
-		h := recallReady(t)
+		b := newBackend(newAdapter())
+		h := ready(t, b)
 		h.numbered(100)
 		h.send("/history clear")
 		h.waitFor("prompt", func() bool { return h.m.confirm != nil })
@@ -114,6 +118,9 @@ func TestTUI51_WheelWhileRunningAndAtPrompts(t *testing.T) { // AC46, AC47
 		h.down(1)
 		h.first(bottom)
 		h.submit("n")
+		if b.cleared.Load() {
+			t.Fatal("history must stay untouched")
+		}
 		if h.m.confirm != nil || !strings.Contains(h.all(), "cancelled") {
 			t.Fatalf("prompt not answered:\n%s", h.all())
 		}
@@ -148,6 +155,18 @@ func TestTUI52_WheelLeavesInputAndRecall(t *testing.T) { // AC48
 			t.Fatalf("input %q", h.m.input.Value())
 		}
 		h.press(tea.KeyUp, "b")
+	})
+	t.Run("TUI-52 wheel in the middle of recall navigation", func(t *testing.T) {
+		h := recallReady(t)
+		h.submit("a", "b")
+		h.numbered(100)
+		h.typeText("dra")
+		h.press(tea.KeyUp, "b")
+		h.up(1)
+		h.down(1)
+		h.press(tea.KeyUp, "a")
+		h.press(tea.KeyDown, "b")
+		h.press(tea.KeyDown, "dra")
 	})
 }
 
@@ -312,5 +331,52 @@ func TestTUI60_ReadmeDocumentsSelection(t *testing.T) { // AC58
 				t.Fatalf("keys section lacks %q", want)
 			}
 		}
+	})
+}
+
+func TestTUI20_ViewThatFitsFollowsNewOutput(t *testing.T) {
+	newest := func(h *harness) {
+		for range 40 {
+			h.feed(toolMsg{lines: toLines(kindPlain, "new")})
+		}
+		h.feed(toolMsg{lines: toLines(kindPlain, "NEWEST")})
+		if !strings.Contains(h.m.View(), "NEWEST") {
+			h.t.Fatalf("TUI-20: newest line hidden, scroll=%d", h.m.out.scroll)
+		}
+	}
+	t.Run("TUI-20 after a resize shows everything", func(t *testing.T) {
+		h := recallReady(t)
+		h.numbered(30)
+		h.up(1)
+		h.feed(tea.WindowSizeMsg{Width: 80, Height: 40})
+		newest(h)
+	})
+	t.Run("TUI-20 after the status line goes away", func(t *testing.T) {
+		h := recallReady(t)
+		h.numbered(23)
+		h.m.working = true
+		h.up(1)
+		h.feed(runDoneMsg{})
+		newest(h)
+	})
+}
+
+func TestTUI22_WrappingFollowsTextAndWidth(t *testing.T) {
+	t.Run("TUI-22 cached wrapping is dropped when text or width changes", func(t *testing.T) {
+		o := &output{}
+		check := func(width, want int) {
+			t.Helper()
+			if got := len(o.wrapped(width)); got != want {
+				t.Fatalf("width %d: %d rows, want %d", width, got, want)
+			}
+		}
+		o.appendText(10, "aaaa bbbb")
+		check(10, 1)
+		check(4, 2)
+		o.appendText(4, " cccc")
+		check(4, 3)
+		o.addAll(4, toLines(kindPlain, "d"))
+		check(4, 4)
+		check(80, 2)
 	})
 }

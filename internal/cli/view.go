@@ -62,6 +62,10 @@ type output struct {
 	lines  []line
 	open   bool // the last line is a streamed line still being written
 	scroll int  // wrapped lines hidden below the view; 0 means at the bottom
+
+	// The last result of wrapped, because every scroll step needs it again.
+	cache      []line
+	cacheWidth int // width of cache; 0 means there is none
 }
 
 func (o *output) addAll(width int, ls []line) {
@@ -103,10 +107,12 @@ func (o *output) appendText(width int, text string) {
 func (o *output) mutate(width int, change func()) {
 	if o.scroll == 0 {
 		change()
+		o.cacheWidth = 0
 		return
 	}
 	before := len(o.wrapped(width))
 	change()
+	o.cacheWidth = 0
 	o.scroll += len(o.wrapped(width)) - before
 }
 
@@ -118,27 +124,31 @@ func (o *output) scrollUp(width, page int) {
 func (o *output) scrollDown(page int) { o.scroll = max(0, o.scroll-page) }
 
 // scrollLines moves the view by n wrapped lines, up when n is positive, between
-// the oldest and the newest line (TUI-50). It first drops any excess left over
-// from a resize, so the next step moves the view at once.
+// the oldest and the newest line (TUI-50).
 func (o *output) scrollLines(width, page, n int) {
 	limit := max(0, len(o.wrapped(width))-page)
-	o.scroll = max(0, min(min(o.scroll, limit)+n, limit))
+	o.scroll = max(0, min(o.scroll+n, limit))
 }
 
 // wrapped soft-wraps every line to the width without adding anything (TUI-22, TUI-23).
 // It breaks at spaces first, so a JSON line breaks between tokens (still valid
 // JSON when copied); only a word longer than the width is split.
 func (o *output) wrapped(width int) []line {
+	width = max(1, width)
+	if o.cacheWidth == width {
+		return o.cache
+	}
 	var out []line
 	for _, l := range o.lines {
 		if l.text == "" {
 			out = append(out, l)
 			continue
 		}
-		for _, w := range strings.Split(ansi.Wrap(l.text, max(1, width), ""), "\n") {
+		for _, w := range strings.Split(ansi.Wrap(l.text, width, ""), "\n") {
 			out = append(out, line{kind: l.kind, text: w})
 		}
 	}
+	o.cache, o.cacheWidth = out, width
 	return out
 }
 

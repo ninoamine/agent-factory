@@ -162,6 +162,7 @@ func (m *Model) Init() tea.Cmd {
 
 // Update handles messages.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	defer m.clampScroll()
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		if msg.Width <= 0 || msg.Height <= 0 {
@@ -192,6 +193,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.addLines(toLines(kindInfo, msg.c.Prompt))
 	}
 	return m, nil
+}
+
+// clampScroll drops a scroll position the view can no longer show, for example
+// after a resize or when the status line goes away. Otherwise a view that is at
+// the bottom would not follow new output (TUI-20).
+func (m *Model) clampScroll() {
+	if m.out.scroll > 0 {
+		m.out.scroll = min(m.out.scroll, max(0, len(m.out.wrapped(m.width))-m.pageSize()))
+	}
 }
 
 // wheelStep is how many wrapped lines one wheel step scrolls (TUI-50).
