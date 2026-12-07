@@ -11,7 +11,7 @@ Status: `draft` (not ready to implement) | `ready` | `implemented`. Version: see
 | EXEC | features/execution.md | implemented | V1 | ROUTE | internal/app/execution, internal/infra/providers |
 | HIST | features/history.md | implemented | V1 | EXEC | internal/app/history, internal/infra/storage |
 | REFRESH | features/refresh.md | implemented | V1 | CFG, META | internal/app/configuration |
-| TUI | features/tui.md | implemented | V1 (+V2 amendment TUI-29..36) | all | cmd/agent-factory, internal/cli |
+| TUI | features/tui.md | implemented | V1 (+V2 amendments TUI-29..49) | all | cmd/agent-factory, internal/cli |
 | PROV | features/provider-adapters.md | implemented | V1 | CFG, META, EXEC | internal/infra/providers, internal/app/configuration, cmd/agent-factory |
 | SDD | features/sdd-workflow.md | implemented | V2 | CFG, ROUTE, EXEC, HIST, TUI | internal/app/sdd, internal/cli, internal/infra/editor, internal/infra/gitcli, internal/infra/storage |
 

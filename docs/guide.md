@@ -198,7 +198,7 @@ You can edit the file freely first, for example to force a different model on on
 
 ### Keys
 
-Enter sends. PgUp/PgDn scroll. Ctrl+C cancels a running request (exits when idle). Ctrl+D on an empty input exits.
+Enter sends. Up/Down recall previously sent lines (kept in memory only, lost on exit). PgUp/PgDn scroll. Ctrl+C cancels a running request (exits when idle). Ctrl+D on an empty input exits.
 
 ## 4. Troubleshooting
 

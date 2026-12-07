@@ -54,7 +54,7 @@ Goal: an interactive terminal screen (built with Bubble Tea, D-016) and the app'
 
 ## Out of scope
 
-Mouse UI, themes, multi-pane layouts, session persistence, multiline input, input history (up-arrow recall), configurable keybindings, a `/quit` command (D-005 fixes the tool command list), non-TTY or piped mode.
+Mouse UI, themes, multi-pane layouts, session persistence, multiline input, configurable keybindings, a `/quit` command (D-005 fixes the tool command list), non-TTY or piped mode.
 
 ## Acceptance criteria
 
@@ -82,9 +82,9 @@ Tests render the screen as plain text at a fixed size (80x24 unless stated other
 
 None.
 
-## V2 amendments (draft, not implemented; D-041)
+## V2 amendments (D-041)
 
-Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchanged for V1. New IDs never reuse old ones.
+V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - TUI-24 `/help` MUST also list `/sdd` and its subcommands (extends TUI-8).
 - TUI-25 When SDD asks for approval (SDD-49), MUST show the proposed files with their diffs, then the valid answers `yes`, `no`, `redo [feedback]`, `edit`. The next submitted line is the answer and MUST NOT be dispatched as a command. Ctrl+C at this prompt answers `no` and does not exit the app (like TUI-19).
@@ -122,3 +122,38 @@ Out of scope for TUI-29..36: showing model reasoning text, progress percentages,
 
 Open question (proposed answer): the OpenAI-compatible adapter reads only `delta.content`, so reasoning-only phases send no chunk. Unconfirmed; proposed: track as a separate PROV issue, not part of this change.
 
+### Input recall (issue #15, D-049)
+
+Recall list: the submitted lines kept for recall, oldest first. It is not the run history (HIST). Navigating: from an Up that recalls a line until Down passes the newest entry or Enter is pressed. Draft: the input box content when navigating started.
+
+- TUI-37 Every line submitted with Enter MUST be added to the recall list, whatever its outcome, including refused lines (TUI-12, TUI-14, TUI-15) and failed ones. Exceptions: TUI-39, TUI-41.
+- TUI-38 An entry MUST hold the line exactly as typed.
+- TUI-39 An empty or whitespace-only line MUST NOT be added. A line identical to the newest entry MUST NOT be added again.
+- TUI-40 The recall list MUST be kept in memory only and MUST NOT be written to `history.jsonl` (HIST-3) or any other file.
+- TUI-41 Answers to the confirmation prompt (TUI-19, TUI-28) and the SDD approval prompt (TUI-25) MUST NOT be added.
+- TUI-42 Up and Down MUST do nothing while either prompt of TUI-41 is waiting for its answer.
+- TUI-43 Up MUST replace the input box content with the next older entry, starting at the newest. At the oldest entry, or with an empty list, it MUST do nothing.
+- TUI-44 While navigating, Down MUST replace the input box content with the next newer entry; past the newest it MUST restore the draft.
+- TUI-45 Down while not navigating MUST do nothing.
+- TUI-46 After Up or Down changes the input box content, the cursor MUST be at its end.
+- TUI-47 Editing a recalled line MUST NOT change its entry. The edit is dropped when Up or Down moves to another entry or to the draft.
+- TUI-48 Enter MUST end navigation, so that the next Up recalls the newest entry.
+- TUI-49 Up and Down MUST work as above while a request runs (TUI-13). PgUp and PgDn stay as in TUI-21 and TUI-33.
+
+- AC31 (TUI-37,43): submit `/ssd roadmap x`, which is refused; Up: the box shows `/ssd roadmap x`.
+- AC32 (TUI-43,44): submit `a`, then `b`. Up: `b`. Up: `a`. Up: `a`. Down: `b`. Down: empty box.
+- AC33 (TUI-44,45): with `a` stored, type `dra`; Down: `dra`. Up: `a`. Down: `dra`.
+- AC34 (TUI-41): submit `/history clear`, answer `n`; Up: `/history clear`, not `n`.
+- AC35 (TUI-40): after submitting `/code secret-text` with a fake provider, `history.jsonl` does not contain `secret-text`, and no other file holds it. A newly started app does nothing on Up.
+- AC36 (TUI-39): submit `a`, `a`, an empty line, three spaces. Up: `a`. Up: `a`, and the list holds one entry. Submit `b`, then `a`: Up three times shows `a`, `b`, `a`.
+- AC37 (TUI-38): submit `  /models  ` with leading and trailing spaces; Up: the box holds exactly that text.
+- AC38 (TUI-46,47): with `a` and `b` stored, Up, type `x` (box: `bx`, so the cursor was at the end); Up: `a`; Down: `b`. Then type `y` and press Enter: `by` is submitted, Up shows `by`, Up shows `b`. Separately, with only `hello` stored, type `d`, press Up, type `!`: the box shows `hello!`.
+- AC39 (TUI-48): with `a` and `b` stored, Up twice (`a`), Enter; Up: `a`; Up: `b`.
+- AC40 (TUI-37): `/models` submitted while the fake loader blocks is refused (TUI-12); Up: `/models`. During a fake stream, `/code hi` is refused (TUI-14); Up: `/code hi`. A line whose fake run fails with `provider_failure` is recalled too.
+- AC41 (TUI-41,42): at the `/history clear` prompt and at a fake SDD approval prompt, with `ye` typed, Up and Down leave `ye` in the box. After answering `yes`, Up shows the command that opened the prompt, not `yes`.
+- AC42 (TUI-49): during a fake stream, Up and Down recall lines as in AC32 and the stream keeps going.
+- AC43 (TUI-49): with 100 lines of output, Up and Down do not scroll the view; PgUp and PgDn scroll it by one page and leave the input box unchanged.
+
+Out of scope for TUI-37..49: keeping the recall list across sessions, searching it, a size limit.
+
+Open questions for TUI-37..49: none.

@@ -72,6 +72,7 @@ type Model struct {
 
 	width, height int
 	input         textinput.Model
+	recall        recall // Up/Down input recall (TUI-37..49)
 	out           output
 
 	loaded     bool
@@ -219,14 +220,43 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyPgDown:
 		m.out.scrollDown(m.pageSize())
 		return m, nil
+	case tea.KeyUp, tea.KeyDown:
+		m.recallKey(k.Type)
+		return m, nil
 	case tea.KeyEnter:
 		text := m.input.Value()
 		m.input.SetValue("")
+		if !m.prompting() { // TUI-37, TUI-41: recorded whatever the outcome
+			m.recall.add(text)
+		}
+		m.recall.stop() // TUI-48
 		return m.submit(text)
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(k)
 	return m, cmd
+}
+
+// prompting reports whether the next submitted line answers a prompt.
+func (m *Model) prompting() bool { return m.confirm != nil || m.approval }
+
+// recallKey replaces the input box content on Up or Down (TUI-43..47).
+func (m *Model) recallKey(k tea.KeyType) {
+	if m.prompting() { // TUI-42
+		return
+	}
+	var text string
+	var ok bool
+	if k == tea.KeyUp {
+		text, ok = m.recall.older(m.input.Value())
+	} else {
+		text, ok = m.recall.newer()
+	}
+	if !ok {
+		return
+	}
+	m.input.SetValue(text)
+	m.input.CursorEnd() // TUI-46
 }
 
 func (m *Model) exit() (tea.Model, tea.Cmd) {

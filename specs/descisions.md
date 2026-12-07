@@ -52,6 +52,7 @@ Short entries. Check here before asking the user again. Status: `decided` | `pro
 | D-046 | Issue #21: partial-run edge cases settled (SDD-75..78): `spec-review` partial/status refused when the feature has no rule ids; `spec-review` requires status `ready` or `implemented`; `redo` not offered on the SDD-72 status-only proposal; the fingerprint is re-checked when the run completes and a changed input keeps no partial result (the HIST record is still written) | decided |
 | D-047 | Issue #16: a working indicator (TUI-29..34) is added to V2 as a TUI amendment. Widens D-042 (V2 scope SDD only) for this one item. Reasoning text display stays out; the OpenAI-compatible `delta.content` gap is a separate issue | decided |
 | D-048 | Working-indicator edge cases (spec-check of #16): only model-using `/sdd` subcommands and `redo` show the indicator, not `yes`/`no`/`edit`/invalid answers (TUI-35); elapsed seconds round down (TUI-29); the status line is cut to the window width and left out below 3 rows (TUI-36); the sdd service tells the screen whether an answer calls a model (SDD-79). TUI stays `draft` until implemented | decided |
+| D-049 | Issue #15: Up/Down input recall (TUI-37..49) is added to V2 as a TUI amendment. Widens D-042 for this one item. The list is in memory only (HIST-3); prompt answers are not recorded; edits to a recalled line are dropped on navigating away. TUI is `ready` until implemented | decided |
  
 ## Template for new entries
  
