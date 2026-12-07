@@ -54,6 +54,7 @@ Short entries. Check here before asking the user again. Status: `decided` | `pro
 | D-048 | Working-indicator edge cases (spec-check of #16): only model-using `/sdd` subcommands and `redo` show the indicator, not `yes`/`no`/`edit`/invalid answers (TUI-35); elapsed seconds round down (TUI-29); the status line is cut to the window width and left out below 3 rows (TUI-36); the sdd service tells the screen whether an answer calls a model (SDD-79). TUI stays `draft` until implemented | decided |
 | D-049 | Issue #15: Up/Down input recall (TUI-37..49) is added to V2 as a TUI amendment. Widens D-042 for this one item. The list is in memory only (HIST-3); prompt answers are not recorded; edits to a recalled line are dropped on navigating away. TUI is `ready` until implemented | decided |
 | D-050 | Issue #17: mouse wheel scrolling and a scroll hint (TUI-50..60) are added to V2 as a TUI amendment. Widens D-042 for this one item. Only the wheel is handled; capture is on by default and `AGENT_FACTORY_NO_MOUSE=1` turns it off. TUI is `ready` until implemented | decided |
+| D-051 | Issue #18: the input box prompt shows the state (TUI-61..73), added to V2 as a TUI amendment. Widens D-042 for this one item. The status-only proposal shows `(yes/no/edit)` (SDD-80); under 20 typing columns the prompt falls back to `> `; every ROUTE refusal during a run, including ROUTE-10, also says a run is in progress. TUI and SDD are `ready` until implemented | decided |
  
 ## Template for new entries
  
