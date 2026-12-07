@@ -98,6 +98,7 @@ type fakeBackend struct {
 	sddCalls   []string
 	sddAnswers []string
 	sddGate    chan struct{} // when set, SDD blocks (after streaming) until it is closed
+	answerGate chan struct{} // when set, SDDAnswer blocks until it is closed
 }
 
 func fixtureConfig() configuration.Config {
@@ -211,11 +212,26 @@ func (b *fakeBackend) SDDAnswerRunsModel(line string) bool {
 	return !b.noRedo && strings.EqualFold(first, "redo")
 }
 
+func (b *fakeBackend) SDDAnswers() []string {
+	if b.noRedo {
+		return []string{"yes", "no", "edit"}
+	}
+	return []string{"yes", "no", "redo", "edit"}
+}
+
 func (b *fakeBackend) SDDAnswer(ctx context.Context, line string, out execution.Output) (SDDReply, error) {
 	b.sddMu.Lock()
 	b.sddAnswers = append(b.sddAnswers, line)
 	b.sddMu.Unlock()
+	if b.answerGate != nil {
+		<-b.answerGate
+	}
 	switch strings.Fields(line)[0] {
+	case "redo":
+		if !b.noRedo {
+			return b.SDD(ctx, "spec x", out)
+		}
+		return SDDReply{Lines: []string{"redo is not available"}, Waiting: true}, nil
 	case "maybe":
 		return SDDReply{Lines: []string{"valid answers: yes | no | redo [feedback] | edit"}, Waiting: true}, nil
 	case "edit":
@@ -1048,7 +1064,7 @@ func TestTUI29_TUI30_IndicatorBeforeFirstChunkAndFrameAdvances(t *testing.T) { /
 	if !strings.Contains(st, "working...") || !strings.Contains(st, "(Ctrl+C to cancel)") {
 		t.Fatalf("TUI-29/30: indicator above the input before any chunk, got %q", st)
 	}
-	if rows := strings.Split(h.m.View(), "\n"); len(rows) != 24 || !strings.HasPrefix(rows[23], "> ") {
+	if rows := strings.Split(h.m.View(), "\n"); len(rows) != 24 || !strings.HasPrefix(rows[23], runningPrompt) {
 		t.Fatalf("TUI-29: status line must sit directly above the input box:\n%s", h.m.View())
 	}
 	before := h.m.frame

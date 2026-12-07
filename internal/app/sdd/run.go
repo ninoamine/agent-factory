@@ -179,6 +179,21 @@ func (s *Service) AnswerRunsModel(line string) bool {
 	return p != nil && strings.ToLower(word) == "redo" && !p.j.allPassed
 }
 
+// Answers lists the approval answers the waiting proposal accepts (SDD-80).
+// It is nil when no proposal waits.
+func (s *Service) Answers() []string {
+	s.mu.Lock()
+	p := s.pend
+	s.mu.Unlock()
+	switch {
+	case p == nil:
+		return nil
+	case p.j.allPassed: // SDD-77
+		return []string{"yes", "no", "edit"}
+	}
+	return []string{"yes", "no", "redo", "edit"}
+}
+
 // Answer handles the approval prompt (SDD-49). Ctrl+C at the prompt is "no".
 func (s *Service) Answer(ctx context.Context, line string, out execution.Output) (Reply, error) {
 	s.mu.Lock()

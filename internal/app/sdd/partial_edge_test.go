@@ -157,3 +157,27 @@ func TestSDD78FingerprintRecheckedAtEnd(t *testing.T) {
 		}
 	})
 }
+
+func TestSDD80Answers(t *testing.T) { // AC36
+	t.Run("SDD-80 whole-run proposal accepts redo", func(t *testing.T) {
+		e := newEnv(t)
+		e.partialProject("draft")
+		if got := e.svc.Answers(); got != nil {
+			t.Fatalf("nothing waiting: %v", got)
+		}
+		e.run("spec-validate AUTH", "VERDICT: pass")
+		if got := strings.Join(e.svc.Answers(), ","); got != "yes,no,redo,edit" {
+			t.Fatal(got)
+		}
+	})
+	t.Run("SDD-80 status-only proposal does not accept redo", func(t *testing.T) {
+		e := newEnv(t)
+		e.partialProject("draft")
+		for _, part := range []string{"rules", "acceptance", "consistency"} {
+			e.run("spec-validate AUTH "+part, "VERDICT: pass")
+		}
+		if got := strings.Join(e.svc.Answers(), ","); got != "yes,no,edit" {
+			t.Fatal(got)
+		}
+	})
+}

@@ -1,6 +1,6 @@
 ---
 id: SDD
-status: ready
+status: implemented
 version: V2
 depends_on: [CFG, ROUTE, EXEC, HIST, TUI]
 modules: [internal/app/sdd, internal/cli, internal/infra/editor, internal/infra/gitcli, internal/infra/storage]
