@@ -2,11 +2,16 @@ package cli
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/ninoamine/agent-factory/internal/app/history"
+	"github.com/ninoamine/agent-factory/internal/infra/storage"
 )
 
 const (
@@ -138,6 +143,15 @@ func TestTUI61_65_ConfirmationPrompt(t *testing.T) { // AC63, AC64
 			wantPrompt(h, idlePrompt)
 		})
 	}
+	t.Run("TUI-64 the action after a confirmation is not a run", func(t *testing.T) {
+		h := ready(t, newBackend(newAdapter()))
+		h.send("/sdd init")
+		h.waitFor("confirmation", func() bool { return h.m.confirm != nil })
+		h.send("yes")
+		wantPrompt(h, idlePrompt) // before the files are reported as created
+		h.waitScreen("created specs/index.md")
+		wantPrompt(h, idlePrompt)
+	})
 	t.Run("TUI-65 confirmation wins over a run", func(t *testing.T) {
 		b := newBackend(newAdapter())
 		b.historyGate = make(chan struct{})
@@ -247,7 +261,14 @@ func TestTUI67_68_69_PromptLeavesInputAlone(t *testing.T) { // AC67, AC68
 		}
 	})
 	t.Run("TUI-67 TUI-69 prompt is text only and never stored", func(t *testing.T) {
-		h := ready(t, newBackend(newAdapter()))
+		path := filepath.Join(t.TempDir(), "history.jsonl")
+		a := newAdapter()
+		close(a.gate)
+		b := newBackend(a)
+		b.recorder = &history.Service{Store: storage.HistoryFile{Path: path, Writer: storage.Writer{}}}
+		h := ready(t, b)
+		h.send("/code hi")
+		waitIdle(h)
 		h.send("/sdd spec x")
 		waitApproval(h)
 		h.send("no")
@@ -255,8 +276,13 @@ func TestTUI67_68_69_PromptLeavesInputAlone(t *testing.T) { // AC67, AC68
 		h.send("/history clear")
 		h.waitFor("confirmation", func() bool { return h.m.confirm != nil })
 		h.send("n")
-		stored := h.all() + strings.Join(h.m.recall.entries, "\n")
-		for _, s := range []string{"(running", "(yes/no/redo/edit) >", "(y/n)"} {
+		h.m.Wait()
+		record, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored := h.all() + strings.Join(h.m.recall.entries, "\n") + string(record)
+		for _, s := range []string{"(running", "(yes/no", "(y/n)"} {
 			if strings.Contains(stored, s) {
 				t.Fatalf("%q stored:\n%s", s, stored)
 			}

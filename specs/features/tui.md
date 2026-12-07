@@ -87,7 +87,7 @@ None.
 V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - TUI-24 `/help` MUST also list `/sdd` and its subcommands (extends TUI-8).
-- TUI-25 When SDD asks for approval (SDD-49), MUST show the proposed files with their diffs, then the valid answers `yes`, `no`, `redo [feedback]`, `edit`. The next submitted line is the answer and MUST NOT be dispatched as a command. Ctrl+C at this prompt answers `no` and does not exit the app (like TUI-19).
+- TUI-25 When SDD asks for approval (SDD-49), MUST show the proposed files with their diffs, then the answers the proposal accepts (SDD-80): `yes`, `no`, `redo [feedback]`, `edit`, without `redo` on the SDD-77 status-only proposal. The next submitted line is the answer and MUST NOT be dispatched as a command. Ctrl+C at this prompt answers `no` and does not exit the app (like TUI-19).
 - TUI-26 For `edit` (SDD-50), MUST suspend the screen, run the editor in the terminal, then restore the screen and show the result. The editor launch sits behind an interface (SDD-60).
 - TUI-27 While an SDD subcommand runs or waits for approval, a routing request or another `/sdd` subcommand MUST be refused with an error naming the active subcommand (extends TUI-14). `/help`, `/models`, `/suggest` and `/history` (list) still run (TUI-13). `/history delete`, `/history clear` and `/refresh` are refused (TUI-15, REFRESH-10).
 - TUI-28 `/sdd init` confirmation (SDD-36) uses the TUI-19 prompt.
@@ -198,7 +198,7 @@ Open questions for TUI-50..60: none.
 
 ### Input box state (issue #18, D-051)
 
-Prompt: the text before the typed text in the input box. Run in progress: a routing request or any `/sdd` step is executing, including steps without the working indicator (TUI-35) such as handling `yes` or `edit`. Typing columns: window width minus prompt width minus one column for the cursor.
+Prompt: the text before the typed text in the input box. Run in progress: a routing request, a `/sdd` subcommand or an SDD approval answer is executing, including those without the working indicator (TUI-35) such as handling `yes` or `edit`. The action run after a confirmation answer (TUI-19, TUI-28), such as the `/sdd init` file creation, is not a run. Typing columns: window width minus prompt width minus one column for the cursor.
 
 - TUI-61 While a confirmation prompt (TUI-19, TUI-28) waits, the prompt MUST be `(y/n) > `.
 - TUI-62 While an SDD approval prompt (TUI-25) waits, the prompt MUST list the answers the proposal accepts (SDD-80): `(yes/no/redo/edit) > `, or `(yes/no/edit) > ` on the SDD-77 status-only proposal.
@@ -218,7 +218,7 @@ Prompt: the text before the typed text in the input box. Run in progress: a rout
 - AC60 (TUI-62,66): when a fake SDD proposal waits, the prompt is `(yes/no/redo/edit) > `. `maybe` leaves it there. `redo` shows the running prompt, then the approval prompt again. Separately, `yes` and `no` each show the running prompt while handled, then `> `.
 - AC61 (TUI-63): while a fake `yes` or `edit` answer is being handled, the prompt is the running prompt and no line contains `working`.
 - AC62 (TUI-62): on a fake status-only proposal the prompt is `(yes/no/edit) > `, also after `redo` is rejected.
-- AC63 (TUI-61): after `/history clear` and after `/sdd init`, the prompt is `(y/n) > `; after the answer it is no longer shown.
+- AC63 (TUI-61,64): after `/history clear` and after `/sdd init`, the prompt is `(y/n) > `; after the answer it is no longer shown. After answering `yes` to `/sdd init`, the prompt is `> ` while the files are created and afterwards.
 - AC64 (TUI-65): `/history clear` is submitted, then `/code hi` before the confirmation arrives. The prompt is `(y/n) > `. Answering `n` shows the running prompt while the fake stream continues.
 - AC65 (TUI-72): during a fake routing run, `hello` shows the ROUTE-4 reason, then `error: a run is still in progress`. During a fake `/sdd spec x` run, the second line is `error: a run is still in progress (/sdd spec)`. In each case the provider is called once in total. `/code` with no text also gets the second line. Idle, `hello` does not.
 - AC66 (TUI-73): during a fake stream, `/code hi` shows `error: a request is already running` and no line contains `still in progress`.
