@@ -1,6 +1,6 @@
 ---
 id: TUI
-status: implemented
+status: ready
 version: V1 (+V2 amendments)
 depends_on: [CFG, META, STRAT, ROUTE, EXEC, HIST, REFRESH]
 modules: [cmd/agent-factory, internal/cli]
@@ -54,7 +54,7 @@ Goal: an interactive terminal screen (built with Bubble Tea, D-016) and the app'
 
 ## Out of scope
 
-Mouse UI, themes, multi-pane layouts, session persistence, multiline input, configurable keybindings, a `/quit` command (D-005 fixes the tool command list), non-TTY or piped mode.
+Mouse UI other than wheel scrolling (TUI-50..53), themes, multi-pane layouts, session persistence, multiline input, configurable keybindings, a `/quit` command (D-005 fixes the tool command list), non-TTY or piped mode.
 
 ## Acceptance criteria
 
@@ -157,3 +157,41 @@ Recall list: the submitted lines kept for recall, oldest first. It is not the ru
 Out of scope for TUI-37..49: keeping the recall list across sessions, searching it, a size limit.
 
 Open questions for TUI-37..49: none.
+
+### Mouse wheel and scroll hint (issue #17, D-050)
+
+Mouse capture: the app asks the terminal to send it mouse events. Overflow: the wrapped output (TUI-22) has more rows than the output area would have without the hint (the status line of TUI-29 still counted when shown). Scrolled up: there is output below the view.
+
+- TUI-50 With mouse capture on, one wheel step up or down MUST scroll the output area by 3 wrapped lines, stopping at the oldest and newest line. New output follows TUI-20.
+- TUI-51 The wheel MUST work as in TUI-50 while a request runs and while a confirmation (TUI-19, TUI-28) or SDD approval (TUI-25) prompt waits. It MUST NOT answer or cancel the prompt.
+- TUI-52 With mouse capture on, a mouse event MUST NOT change the input box or the recall list, or start or move recall navigation (TUI-43..48).
+- TUI-53 Mouse events other than wheel up and wheel down MUST be ignored.
+- TUI-54 Mouse capture MUST be on by default and MUST be off when the environment variable `AGENT_FACTORY_NO_MOUSE` is `1`.
+- TUI-55 While there is overflow, MUST show a scroll hint: `PgUp/PgDn or mouse wheel to scroll`, or `PgUp/PgDn to scroll` with mouse capture off. Without overflow, MUST NOT show it.
+- TUI-56 While scrolled up, including at the oldest line, the hint MUST start with `newer output below | `.
+- TUI-57 The hint MUST be on the single status line directly above the input box. With the working indicator (TUI-29), that line MUST be the indicator, then ` | `, then the hint.
+- TUI-58 TUI-33 and TUI-36 MUST apply to the status line when it holds the hint: one output row less, PgUp/PgDn page size using that height, cut at the right end to the window width (so the hint is cut before the indicator), and left out under 3 rows.
+- TUI-59 The hint MUST NOT be written to the output area or history, so copied output stays unchanged (TUI-23).
+- TUI-60 The README MUST say that with mouse capture on, Shift+drag selects text in many terminals but not all, and that `AGENT_FACTORY_NO_MOUSE=1` turns capture off.
+
+Tests use 80x24 with mouse capture on unless stated otherwise, so the output area has 23 rows without a status line and 22 with one. "100 lines" means lines `1` to `100`.
+
+- AC44 (TUI-50): with 100 lines at the bottom (first visible row `79`), one wheel step up shows `76` first; one step down shows `79` first and `100` last. Further steps down change nothing. After 40 steps up the first row is `1`, and more steps up change nothing.
+- AC45 (TUI-50): scrolled up by wheel, a new line `101` does not move the view. After wheeling back to the bottom, a new line `102` is visible.
+- AC46 (TUI-51): during a fake stream, wheel up moves the view, the stream keeps going and the view stays put as chunks arrive.
+- AC47 (TUI-51): at the `/history clear` prompt and at a fake SDD approval prompt, wheel up and down move the view; history and project files are untouched and the next line `n` or `no` still answers the prompt.
+- AC48 (TUI-52): with `a` and `b` in the recall list and `dra` typed, wheel up and down leave `dra` in the box; the next Up shows `b`.
+- AC49 (TUI-53): a left click, a drag, a mouse motion and a horizontal wheel event change neither the view nor the input box.
+- AC50 (TUI-54): with `AGENT_FACTORY_NO_MOUSE` unset, empty or `0`, mouse capture is on; with `1`, it is off.
+- AC51 (TUI-55): with 23 lines of output no hint is shown and all 23 are visible. With 24 lines the screen shows `PgUp/PgDn or mouse wheel to scroll` above the input box and 22 output rows. With capture off it shows `PgUp/PgDn to scroll` and no `mouse`.
+- AC52 (TUI-56): with 100 lines, after one wheel step up, and again at the oldest line, the status line starts with `newer output below | `. Back at the bottom it does not.
+- AC53 (TUI-55,56): scrolled up, a resize to a window where all output fits removes the hint, including `newer output below`.
+- AC54 (TUI-57): with 100 lines and a fake stream, one row holds `working`, then ` | `, then the hint, and the screen is 24 rows.
+- AC55 (TUI-58): in a 40x24 window with the indicator and overflow, the status line is at most 40 columns and keeps the whole indicator `⠋ working... 0s (Ctrl+C to cancel)` (any frame). In 20x2 and 20x1 windows no status line is drawn.
+- AC56 (TUI-58, TUI-21): with 100 lines and the hint shown, PgUp moves the view up 22 rows and PgDn returns to the bottom.
+- AC57 (TUI-59): after scrolling with the hint shown, the output area text and the history record never contain `to scroll` or `newer output below`.
+- AC58 (TUI-60): the README contains `Shift` and `AGENT_FACTORY_NO_MOUSE=1` in its keys section.
+
+Out of scope for TUI-50..60: clicking, in-app text selection, scrollbars, configurable keybindings or wheel step. With mouse capture off, what the wheel does is up to the terminal; some send Up/Down keys, which recall input (TUI-43).
+
+Open questions for TUI-50..60: none.
