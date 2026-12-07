@@ -187,7 +187,17 @@ func (m *Model) View() string {
 	if m.showStatus() { // TUI-32, TUI-59: status line, never part of the output area
 		rows = append(rows, dimStyle.Render(m.statusLine()))
 	}
-	return strings.Join(rows, "\n") + "\n" + m.input.View()
+	return strings.Join(rows, "\n") + "\n" + m.inputView()
+}
+
+// inputView is the one-row input box. In a window too narrow for the prompt and
+// the cursor it drops columns from the left, so the cursor stays (TUI-70).
+func (m *Model) inputView() string {
+	v := m.input.View()
+	if over := ansi.StringWidth(v) - m.width; over > 0 {
+		v = ansi.TruncateLeft(v, over, "")
+	}
+	return v
 }
 
 var routingHelp = map[domain.RoutingCommand]string{

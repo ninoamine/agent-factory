@@ -61,6 +61,8 @@ type Backend interface {
 	SDD(ctx context.Context, args string, out execution.Output) (SDDReply, error)
 	// SDDAnswerRunsModel reports whether an approval answer calls a model (TUI-35).
 	SDDAnswerRunsModel(line string) bool
+	// SDDAnswers lists the answers the waiting proposal accepts (SDD-80, TUI-62).
+	SDDAnswers() []string
 	// SDDAnswer answers the approval prompt of a waiting proposal (SDD-49).
 	SDDAnswer(ctx context.Context, line string, out execution.Output) (SDDReply, error)
 }
@@ -89,6 +91,7 @@ type Model struct {
 
 	sdd      string // SDD subcommand running or waiting for approval (TUI-27)
 	approval bool   // the next submitted line answers the SDD approval prompt (TUI-25)
+	answers  string // answers the waiting proposal accepts, as shown in the prompt (TUI-62)
 
 	// Working indicator (TUI-29..36).
 	now      func() time.Time // injectable clock (TUI-34)
@@ -107,7 +110,7 @@ var (
 // New builds the screen. Call SetSender before the program starts.
 func New(b Backend) *Model {
 	in := textinput.New()
-	in.Prompt = "> "
+	in.Prompt = idlePrompt
 	in.Focus()
 	return &Model{backend: b, width: 80, height: 24, input: in, now: time.Now}
 }
@@ -163,13 +166,13 @@ func (m *Model) Init() tea.Cmd {
 // Update handles messages.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer m.clampScroll()
+	defer m.syncInput() // TUI-66: every state change arrives as a message
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		if msg.Width <= 0 || msg.Height <= 0 {
 			break
 		}
 		m.width, m.height = msg.Width, msg.Height
-		m.input.Width = max(1, msg.Width-3)
 	case tea.KeyMsg:
 		return m.key(msg)
 	case tea.MouseMsg:
@@ -193,6 +196,49 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.addLines(toLines(kindInfo, msg.c.Prompt))
 	}
 	return m, nil
+}
+
+const (
+	idlePrompt = "> "
+	// minTyping is the fewest typing columns a state prompt may leave (TUI-71).
+	minTyping = 20
+)
+
+// prompt is the input box prompt for the current state. The order of the cases
+// is what Enter and Ctrl+C act on (TUI-65).
+func (m *Model) prompt() string {
+	p := idlePrompt
+	switch {
+	case m.confirm != nil:
+		p = "(y/n) > " // TUI-61
+	case m.approval:
+		p = "(" + m.answers + ") > " // TUI-62
+	case m.running:
+		p = "(running, Ctrl+C to cancel) > " // TUI-63
+	}
+	if p != idlePrompt && m.width-ansi.StringWidth(p)-1 < minTyping {
+		return idlePrompt // TUI-71
+	}
+	return p
+}
+
+// syncInput applies the prompt and the width left beside it, keeping the typed
+// text and the cursor (TUI-68, TUI-70).
+func (m *Model) syncInput() {
+	p := m.prompt()
+	w := max(1, m.width-ansi.StringWidth(p)-1) // one column for the cursor
+	if p == m.input.Prompt && w == m.input.Width {
+		return
+	}
+	pos := m.input.Position()
+	m.input.Prompt = p
+	// textinput keeps its old visible window when the width shrinks, so show
+	// everything first, then narrow it from the end and move back to the cursor.
+	m.input.Width = 0
+	m.input.CursorEnd()
+	m.input.Width = w
+	m.input.CursorEnd()
+	m.input.SetCursor(pos)
 }
 
 // clampScroll drops a scroll position the view can no longer show, for example
@@ -466,6 +512,13 @@ func (m *Model) routed(line string) (tea.Model, tea.Cmd) {
 	case routing.Routed:
 	case routing.Refused:
 		m.addLines(toLines(kindError, d.Message))
+		if m.running { // TUI-72
+			msg := "a run is still in progress"
+			if m.sdd != "" {
+				msg += " (/sdd " + m.sdd + ")"
+			}
+			m.add(kindError, msg)
+		}
 		return m, nil
 	default:
 		return m, nil
@@ -637,6 +690,7 @@ func (m *Model) onSDD(msg sddMsg) {
 	switch {
 	case msg.r.Waiting: // TUI-25
 		m.approval = true
+		m.answers = strings.Join(m.backend.SDDAnswers(), "/")
 		return
 	case msg.r.Confirm != nil: // TUI-28
 		m.confirm = msg.r.Confirm

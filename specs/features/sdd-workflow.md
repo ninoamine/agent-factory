@@ -102,6 +102,7 @@ Optional smaller runs of `spec-validate` and `spec-review` for models or provide
 - SDD-77 The SDD-72 status-only proposal MUST accept `yes`, `no` and `edit` only (SDD-49). `redo` on it MUST show the valid answers and keep waiting.
 - SDD-78 A partial run MUST compare the SDD-71 fingerprint taken at run start with the current files again when the run completes. If they differ, it MUST record no partial result (the SDD-57 HIST record is still written), warn that the files changed during the run, and MUST NOT propose SDD-72.
 - SDD-79 The service MUST tell the screen whether an approval answer calls a model: true only for `redo` (first word, any case) on a proposal that accepts it, false for `yes`, `no`, `edit`, invalid answers and the SDD-77 status-only proposal (used by TUI-35, D-048).
+- SDD-80 The service MUST tell the screen which approval answers the waiting proposal accepts: `yes`, `no`, `redo`, `edit` (SDD-49), or `yes`, `no`, `edit` on the SDD-77 status-only proposal (used by TUI-62, D-051).
 
 ## Out of scope
 
@@ -157,6 +158,7 @@ Tests use a temp project dir, a fake provider, a fake editor and a fake git (TES
 - AC33 (SDD-77): on the SDD-72 proposal, `redo` shows `yes`, `no`, `edit` and keeps waiting with no provider call; `yes` writes the status.
 - AC34 (SDD-78): the fake provider edits the FASTAPI file while streaming a `pass` for the last missing part; the run shows a "files changed" warning, `status` shows that part `not run`, and no status change is proposed.
 - AC35 (SDD-79): on a whole-run proposal `redo` and `REDO more` call a model, `yes`, `no`, `edit` and `maybe` do not; on the SDD-77 status-only proposal `redo please` does not.
+- AC36 (SDD-80): a waiting whole-run proposal reports `yes`, `no`, `redo`, `edit`; the SDD-72 status-only proposal reports `yes`, `no`, `edit`.
 
 ## Open questions
 

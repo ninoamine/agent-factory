@@ -87,7 +87,7 @@ None.
 V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - TUI-24 `/help` MUST also list `/sdd` and its subcommands (extends TUI-8).
-- TUI-25 When SDD asks for approval (SDD-49), MUST show the proposed files with their diffs, then the valid answers `yes`, `no`, `redo [feedback]`, `edit`. The next submitted line is the answer and MUST NOT be dispatched as a command. Ctrl+C at this prompt answers `no` and does not exit the app (like TUI-19).
+- TUI-25 When SDD asks for approval (SDD-49), MUST show the proposed files with their diffs, then the answers the proposal accepts (SDD-80): `yes`, `no`, `redo [feedback]`, `edit`, without `redo` on the SDD-77 status-only proposal. The next submitted line is the answer and MUST NOT be dispatched as a command. Ctrl+C at this prompt answers `no` and does not exit the app (like TUI-19).
 - TUI-26 For `edit` (SDD-50), MUST suspend the screen, run the editor in the terminal, then restore the screen and show the result. The editor launch sits behind an interface (SDD-60).
 - TUI-27 While an SDD subcommand runs or waits for approval, a routing request or another `/sdd` subcommand MUST be refused with an error naming the active subcommand (extends TUI-14). `/help`, `/models`, `/suggest` and `/history` (list) still run (TUI-13). `/history delete`, `/history clear` and `/refresh` are refused (TUI-15, REFRESH-10).
 - TUI-28 `/sdd init` confirmation (SDD-36) uses the TUI-19 prompt.
@@ -195,3 +195,38 @@ Tests use 80x24 with mouse capture on unless stated otherwise, so the output are
 Out of scope for TUI-50..60: clicking, in-app text selection, scrollbars, configurable keybindings or wheel step. With mouse capture off, what the wheel does is up to the terminal; some send Up/Down keys, which recall input (TUI-43).
 
 Open questions for TUI-50..60: none.
+
+### Input box state (issue #18, D-051)
+
+Prompt: the text before the typed text in the input box. Run in progress: a routing request, a `/sdd` subcommand or an SDD approval answer is executing, including those without the working indicator (TUI-35) such as handling `yes` or `edit`. The action run after a confirmation answer (TUI-19, TUI-28), such as the `/sdd init` file creation, is not a run. Typing columns: window width minus prompt width minus one column for the cursor.
+
+- TUI-61 While a confirmation prompt (TUI-19, TUI-28) waits, the prompt MUST be `(y/n) > `.
+- TUI-62 While an SDD approval prompt (TUI-25) waits, the prompt MUST list the answers the proposal accepts (SDD-80): `(yes/no/redo/edit) > `, or `(yes/no/edit) > ` on the SDD-77 status-only proposal.
+- TUI-63 While a run is in progress, the prompt MUST be `(running, Ctrl+C to cancel) > `.
+- TUI-64 Otherwise, including during startup loading, the prompt MUST be `> `.
+- TUI-65 When several states apply, MUST use the first of TUI-61, TUI-62, TUI-63, which is what Enter and Ctrl+C act on.
+- TUI-66 The prompt MUST change as soon as the state changes: back to `> ` after success, error or cancel, and directly between running and approval, including on `redo`.
+- TUI-67 The states MUST differ by text. Color MAY be added but MUST NOT be the only difference (like TUI-6).
+- TUI-68 A prompt change MUST NOT alter the typed text, the cursor position, the recall list or recall navigation (TUI-37..49). The input box stays editable (TUI-13).
+- TUI-69 The prompt MUST NOT be part of the submitted line, the output area, the recall list or history. Echoed lines keep their `> ` prefix.
+- TUI-70 In a window of 3 columns or more, the input box MUST stay one row, MUST NOT exceed the window width, and MUST keep the cursor and the typed text around it visible, also after a prompt change or a resize.
+- TUI-71 When a prompt of TUI-61..63 would leave fewer than 20 typing columns, MUST show `> ` instead.
+- TUI-72 When ROUTE refuses a line (ROUTE-3, ROUTE-4, ROUTE-10) while a run is in progress, MUST show the ROUTE reason unchanged, then `error: a run is still in progress`, followed by ` (/sdd <subcommand>)` when an SDD subcommand is active (TUI-27). Nothing is executed.
+- TUI-73 The refusals of TUI-14, TUI-15, TUI-27 and REFRESH-9 MUST keep their wording and MUST NOT get the TUI-72 line.
+
+- AC59 (TUI-63,64,66): before loading finishes the prompt is `> `. With a fake provider that has sent no chunk, and again after one chunk, it is `(running, Ctrl+C to cancel) > `. It is `> ` after a successful run, after a `provider_failure` error and after a run cancelled with Ctrl+C.
+- AC60 (TUI-62,66): when a fake SDD proposal waits, the prompt is `(yes/no/redo/edit) > `. `maybe` leaves it there. `redo` shows the running prompt, then the approval prompt again. Separately, `yes` and `no` each show the running prompt while handled, then `> `.
+- AC61 (TUI-63): while a fake `yes` or `edit` answer is being handled, the prompt is the running prompt and no line contains `working`.
+- AC62 (TUI-62): on a fake status-only proposal the prompt is `(yes/no/edit) > `, also after `redo` is rejected.
+- AC63 (TUI-61,64): after `/history clear` and after `/sdd init`, the prompt is `(y/n) > `; after the answer it is no longer shown. After answering `yes` to `/sdd init`, the prompt is `> ` while the files are created and afterwards.
+- AC64 (TUI-65): `/history clear` is submitted, then `/code hi` before the confirmation arrives. The prompt is `(y/n) > `. Answering `n` shows the running prompt while the fake stream continues.
+- AC65 (TUI-72): during a fake routing run, `hello` shows the ROUTE-4 reason, then `error: a run is still in progress`. During a fake `/sdd spec x` run, the second line is `error: a run is still in progress (/sdd spec)`. In each case the provider is called once in total. `/code` with no text also gets the second line. Idle, `hello` does not.
+- AC66 (TUI-73): during a fake stream, `/code hi` shows `error: a request is already running` and no line contains `still in progress`.
+- AC67 (TUI-68): with `abc` typed and the cursor after `a`, a run ends: the box still holds `abc` and typing `X` gives `aXbc`. The same holds when an approval prompt appears. A recall navigation started during a run continues after it ends.
+- AC68 (TUI-69): after a run, an approval and a confirmation, the output area, recall list and history never contain `(running`, `(yes/no` or `(y/n)`, and echoed lines start with `> `.
+- AC69 (TUI-70): at 80x24, with 200 characters typed ending in `END`, in each of the four states (idle, running, approval, confirmation) the input box is one row of at most 80 columns and shows `END`.
+- AC70 (TUI-71): in a 51x24 window a run shows the running prompt; in a 50x24 window it shows `> `, and `(y/n) > ` still shows for a confirmation. Typed text stays visible after resizing between the two.
+
+Out of scope for TUI-61..73: themes or colors, changes to the working indicator or scroll hint (TUI-29..36, TUI-50..60), queuing lines during a run, new keybindings.
+
+Open questions for TUI-61..73: none.

@@ -114,6 +114,14 @@ func (b *backend) SDDAnswerRunsModel(line string) bool {
 	return b.sdd != nil && b.sdd.AnswerRunsModel(line)
 }
 
+// SDDAnswers lists the answers the waiting proposal accepts (SDD-80, TUI-62).
+func (b *backend) SDDAnswers() []string {
+	if b.sdd == nil {
+		return nil
+	}
+	return b.sdd.Answers()
+}
+
 func (b *backend) SDDAnswer(ctx context.Context, line string, out execution.Output) (cli.SDDReply, error) {
 	return b.sdd.Answer(ctx, line, out)
 }
