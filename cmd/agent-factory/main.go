@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/term"
 
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
 	"github.com/ninoamine/agent-factory/internal/app/execution"
@@ -59,12 +60,23 @@ func run() error {
 		return fmt.Errorf("locating the project directory: %w", err)
 	}
 	m := cli.New(b)
-	p := tea.NewProgram(m, tea.WithAltScreen())
+	mouse := cli.MouseCapture(os.Getenv) // TUI-54
+	if !mouse {
+		m.DisableMouse()
+	}
+	opts := programOptions(mouse)
+	if tty := terminalInput(os.Stdin, "/dev/tty"); tty != nil {
+		if tty != os.Stdin {
+			defer tty.Close()
+		}
+		opts = append(opts, tea.WithInput(&cli.Input{File: tty})) // TUI-52
+	}
+	p := tea.NewProgram(m, opts...)
 	b.sdd = &sdd.Service{
 		Dir:    project,
 		Files:  storage.ProjectFiles{},
 		Git:    gitcli.Git{},
-		Editor: editor.Editor{Suspend: p.ReleaseTerminal, Resume: p.RestoreTerminal}, // TUI-26
+		Editor: editor.Editor{Suspend: p.ReleaseTerminal, Resume: resume(p, mouse)}, // TUI-26
 		Runner: b.exec,
 		Config: func() (configuration.Config, func()) { return b.manager.BeginRequest() },
 		Getenv: os.Getenv,
@@ -73,4 +85,41 @@ func run() error {
 	_, err = p.Run()
 	m.Wait() // let an interrupted request write its history record (EXEC-8)
 	return err
+}
+
+// terminalInput returns stdin when it is a terminal, else the controlling
+// terminal at ttyPath. It returns nil without one; Bubble Tea then reports the
+// error.
+func terminalInput(stdin *os.File, ttyPath string) *os.File {
+	if term.IsTerminal(stdin.Fd()) {
+		return stdin
+	}
+	tty, err := os.Open(ttyPath)
+	if err != nil {
+		return nil
+	}
+	return tty
+}
+
+// programOptions sets up the full-screen program, with mouse capture when on (TUI-54).
+func programOptions(mouse bool) []tea.ProgramOption {
+	opts := []tea.ProgramOption{tea.WithAltScreen()}
+	if mouse {
+		opts = append(opts, tea.WithMouseCellMotion())
+	}
+	return opts
+}
+
+// resume restores the screen after the editor. Bubble Tea turns mouse capture
+// off on release but not back on, so ask for it again (TUI-50, TUI-54).
+func resume(p *tea.Program, mouse bool) func() error {
+	return func() error {
+		if err := p.RestoreTerminal(); err != nil {
+			return err
+		}
+		if mouse {
+			p.Send(tea.EnableMouseCellMotion())
+		}
+		return nil
+	}
 }

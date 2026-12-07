@@ -74,6 +74,7 @@ type Model struct {
 	input         textinput.Model
 	recall        recall // Up/Down input recall (TUI-37..49)
 	out           output
+	noMouse       bool // mouse capture is off (TUI-54); only changes the scroll hint
 
 	loaded     bool
 	loadFailed bool
@@ -161,6 +162,7 @@ func (m *Model) Init() tea.Cmd {
 
 // Update handles messages.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	defer m.clampScroll()
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		if msg.Width <= 0 || msg.Height <= 0 {
@@ -170,6 +172,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.input.Width = max(1, msg.Width-3)
 	case tea.KeyMsg:
 		return m.key(msg)
+	case tea.MouseMsg:
+		m.mouse(msg)
 	case loadedMsg:
 		m.onLoaded(msg)
 	case outMsg:
@@ -190,6 +194,37 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
+
+// clampScroll drops a scroll position the view can no longer show, for example
+// after a resize or when the status line goes away. Otherwise a view that is at
+// the bottom would not follow new output (TUI-20).
+func (m *Model) clampScroll() {
+	if m.out.scroll > 0 {
+		m.out.scroll = min(m.out.scroll, max(0, len(m.out.wrapped(m.width))-m.pageSize()))
+	}
+}
+
+// wheelStep is how many wrapped lines one wheel step scrolls (TUI-50).
+const wheelStep = 3
+
+// mouse scrolls the output area on wheel steps, in any state (TUI-50, TUI-51).
+// It touches nothing else, and other mouse events are ignored (TUI-52, TUI-53).
+func (m *Model) mouse(e tea.MouseMsg) {
+	switch e.Button {
+	case tea.MouseButtonWheelUp:
+		m.out.scrollLines(m.width, m.pageSize(), wheelStep)
+	case tea.MouseButtonWheelDown:
+		m.out.scrollLines(m.width, m.pageSize(), -wheelStep)
+	}
+}
+
+// MouseCapture reports whether the app should capture the mouse (TUI-54).
+func MouseCapture(getenv func(string) string) bool {
+	return getenv("AGENT_FACTORY_NO_MOUSE") != "1"
+}
+
+// DisableMouse tells the screen that mouse capture is off (TUI-55).
+func (m *Model) DisableMouse() { m.noMouse = true }
 
 func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch k.Type {
@@ -270,8 +305,8 @@ func (m *Model) exit() (tea.Model, tea.Cmd) {
 	return m, tea.Quit
 }
 
-// pageSize is the output area height: one row less while the working
-// indicator is shown (TUI-33).
+// pageSize is the output area height: one row less while the status line is
+// shown (TUI-33, TUI-58).
 func (m *Model) pageSize() int {
 	h := m.height - 1
 	if m.showStatus() {
@@ -280,10 +315,21 @@ func (m *Model) pageSize() int {
 	return max(1, h)
 }
 
+// overflow reports whether the output has more rows than the output area would
+// have without the scroll hint, so showing the hint cannot change the answer.
+func (m *Model) overflow() bool {
+	h := m.height - 1
+	if m.working {
+		h--
+	}
+	// Every line takes at least one row, so a long output needs no wrapping.
+	return len(m.out.lines) > h || len(m.out.wrapped(m.width)) > h
+}
+
 // showStatus reports whether the status line is drawn. A window too short for
 // output, status and input rows leaves it out, so the screen never exceeds the
 // window height (TUI-36).
-func (m *Model) showStatus() bool { return m.working && m.height >= 3 }
+func (m *Model) showStatus() bool { return m.height >= 3 && (m.working || m.overflow()) }
 
 // startWorking shows the working indicator from now on, with elapsed time at 0
 // (TUI-30, TUI-31). Older tick loops stop because their id no longer matches.
@@ -306,12 +352,31 @@ func (m *Model) onTick(t tickMsg) tea.Cmd {
 	return m.tick()
 }
 
-// statusLine is the working indicator text (TUI-29). The word "working" keeps
-// the state readable without animation or color.
+// statusLine is the working indicator (TUI-29), the scroll hint (TUI-55), or
+// both (TUI-57). Cutting at the right end drops the hint first (TUI-58).
 func (m *Model) statusLine() string {
-	secs := int(m.now().Sub(m.runStart) / time.Second)
-	st := fmt.Sprintf("%s working... %ds (Ctrl+C to cancel)", strings.TrimSpace(indicatorFrames[m.frame]), max(0, secs))
-	return ansi.Truncate(st, max(0, m.width), "") // TUI-36: cut by display width, never wraps
+	var parts []string
+	if m.working {
+		// The word "working" keeps the state readable without animation or color.
+		secs := int(m.now().Sub(m.runStart) / time.Second)
+		parts = append(parts, fmt.Sprintf("%s working... %ds (Ctrl+C to cancel)", strings.TrimSpace(indicatorFrames[m.frame]), max(0, secs)))
+	}
+	if m.overflow() {
+		parts = append(parts, m.scrollHint())
+	}
+	return ansi.Truncate(strings.Join(parts, " | "), max(0, m.width), "") // TUI-36: cut by display width, never wraps
+}
+
+// scrollHint says how to scroll, and whether newer output is below (TUI-56).
+func (m *Model) scrollHint() string {
+	hint := "PgUp/PgDn or mouse wheel to scroll"
+	if m.noMouse {
+		hint = "PgUp/PgDn to scroll"
+	}
+	if m.out.scroll > 0 {
+		hint = "newer output below | " + hint
+	}
+	return hint
 }
 
 func (m *Model) onLoaded(l loadedMsg) {
