@@ -168,6 +168,16 @@ func TestTUI46_TUI47_EditingARecalledLine(t *testing.T) { // AC38
 		h.press(tea.KeyUp, "by")
 		h.press(tea.KeyUp, "b")
 	})
+	t.Run("TUI-46 cursor moves to the end over a shorter draft", func(t *testing.T) {
+		h := recallReady(t)
+		h.submit("hello")
+		h.typeText("d") // the cursor is after one character
+		h.press(tea.KeyUp, "hello")
+		h.typeText("!")
+		if got := h.m.input.Value(); got != "hello!" {
+			t.Fatalf("cursor not at the end: %q", got)
+		}
+	})
 }
 
 func TestTUI48_EnterEndsNavigation(t *testing.T) { // AC39
@@ -270,6 +280,9 @@ func TestTUI49_ScrollingUnchanged(t *testing.T) { // AC43
 			t.Fatal("Up/Down must not scroll the output")
 		}
 		h.press(tea.KeyPgUp, "dra")
+		if h.m.out.scroll != h.m.pageSize() {
+			t.Fatalf("PgUp scrolled %d lines, want one page of %d", h.m.out.scroll, h.m.pageSize())
+		}
 		if strings.Contains(h.m.View(), "newest") {
 			t.Fatal("PgUp must scroll up")
 		}

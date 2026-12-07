@@ -82,9 +82,9 @@ Tests render the screen as plain text at a fixed size (80x24 unless stated other
 
 None.
 
-## V2 amendments (draft, not implemented; D-041)
+## V2 amendments (D-041)
 
-Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchanged for V1. New IDs never reuse old ones.
+V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - TUI-24 `/help` MUST also list `/sdd` and its subcommands (extends TUI-8).
 - TUI-25 When SDD asks for approval (SDD-49), MUST show the proposed files with their diffs, then the valid answers `yes`, `no`, `redo [feedback]`, `edit`. The next submitted line is the answer and MUST NOT be dispatched as a command. Ctrl+C at this prompt answers `no` and does not exit the app (like TUI-19).
@@ -147,7 +147,7 @@ Recall list: the submitted lines kept for recall, oldest first. It is not the ru
 - AC35 (TUI-40): after submitting `/code secret-text` with a fake provider, `history.jsonl` does not contain `secret-text`, and no other file holds it. A newly started app does nothing on Up.
 - AC36 (TUI-39): submit `a`, `a`, an empty line, three spaces. Up: `a`. Up: `a`, and the list holds one entry. Submit `b`, then `a`: Up three times shows `a`, `b`, `a`.
 - AC37 (TUI-38): submit `  /models  ` with leading and trailing spaces; Up: the box holds exactly that text.
-- AC38 (TUI-46,47): with `a` and `b` stored, Up, type `x` (box: `bx`, so the cursor was at the end); Up: `a`; Down: `b`. Then type `y` and press Enter: `by` is submitted, Up shows `by`, Up shows `b`.
+- AC38 (TUI-46,47): with `a` and `b` stored, Up, type `x` (box: `bx`, so the cursor was at the end); Up: `a`; Down: `b`. Then type `y` and press Enter: `by` is submitted, Up shows `by`, Up shows `b`. Separately, with only `hello` stored, type `d`, press Up, type `!`: the box shows `hello!`.
 - AC39 (TUI-48): with `a` and `b` stored, Up twice (`a`), Enter; Up: `a`; Up: `b`.
 - AC40 (TUI-37): `/models` submitted while the fake loader blocks is refused (TUI-12); Up: `/models`. During a fake stream, `/code hi` is refused (TUI-14); Up: `/code hi`. A line whose fake run fails with `provider_failure` is recalled too.
 - AC41 (TUI-41,42): at the `/history clear` prompt and at a fake SDD approval prompt, with `ye` typed, Up and Down leave `ye` in the box. After answering `yes`, Up shows the command that opened the prompt, not `yes`.
