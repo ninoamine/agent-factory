@@ -47,7 +47,7 @@ Tool commands:
 | `/history` | list runs; `/history delete <id>`; `/history clear` (asks to confirm) |
 | `/sdd` | spec-driven development in the current directory (see below) |
 
-Keys: Enter sends, PgUp/PgDn scroll, Ctrl+C cancels a running request (or exits when idle), Ctrl+D on an empty input exits.
+Keys: Enter sends, Up/Down recall previously sent lines (kept in memory only), PgUp/PgDn scroll, Ctrl+C cancels a running request (or exits when idle), Ctrl+D on an empty input exits.
 
 ## Spec-driven development (`/sdd`)
 

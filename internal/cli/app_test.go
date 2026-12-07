@@ -85,7 +85,8 @@ type fakeBackend struct {
 	adapter  execution.Adapter
 
 	suggestText string
-	noRedo      bool // redo is refused at the prompt (SDD-77)
+	recorder    execution.Recorder // run history, when a test needs it
+	noRedo      bool               // redo is refused at the prompt (SDD-77)
 
 	configCalls  atomic.Int32
 	refreshCalls atomic.Int32
@@ -145,7 +146,7 @@ func (b *fakeBackend) Config() configuration.Config {
 func (b *fakeBackend) Route(input string) routing.Decision { return routing.Route(b.cfg, input) }
 
 func (b *fakeBackend) Execute(ctx context.Context, d routing.Decision, out execution.Output) {
-	execution.Service{Providers: resolver{b.adapter}}.Run(ctx, b.cfg, d, out)
+	execution.Service{Providers: resolver{b.adapter}, History: b.recorder}.Run(ctx, b.cfg, d, out)
 }
 
 func (b *fakeBackend) Suggest(ctx context.Context, args string) (string, error) {
