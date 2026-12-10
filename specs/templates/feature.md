@@ -11,7 +11,7 @@ Goal: <one sentence: the outcome for the user or the system>.
 
 ## Rules
 
-<!-- One behavior per rule. MUST / MUST NOT / SHOULD. Testable. IDs never reused. -->
+<!-- One behavior per rule. MUST / MUST NOT / SHOULD. Testable. IDs never reused. A removed rule stays as `- ABC-4 (withdrawn) <reason>`. -->
 - ABC-1 MUST <observable behavior>.
 - ABC-2 MUST NOT <forbidden behavior>.
 - ABC-3 SHOULD <preferred behavior>.

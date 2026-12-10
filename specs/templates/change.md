@@ -19,7 +19,7 @@ Impacts: <other features, common files, decisions.md entry>
 ```
 
 Checklist after the spec edit:
-- Rule IDs unique and never reused (removed rules stay gone; do not renumber).
+- Rule IDs unique and never reused or renumbered. A removed rule keeps its line and id as `- <ID>-<n> (withdrawn) <reason>`; never delete it or bring it back. Acceptance criteria that cite only withdrawn rules may be removed.
 - `index.md` status or dependencies updated if needed.
 - `decisions.md` entry added if a decision was made.
 - Open question removed once resolved, and the rule updated.
