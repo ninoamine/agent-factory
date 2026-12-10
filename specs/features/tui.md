@@ -1,6 +1,6 @@
 ---
 id: TUI
-status: ready
+status: implemented
 version: V1 (+V2 amendments)
 depends_on: [CFG, META, STRAT, ROUTE, EXEC, HIST, REFRESH]
 modules: [cmd/agent-factory, internal/cli]
@@ -235,7 +235,7 @@ Open questions for TUI-61..73: none.
 
 The summary, hidden file blocks and raw-answer fallback are SDD rules (SDD-81..91); the screen renders them as output lines (TUI-3).
 
-- TUI-74 The SDD-83 header and closing lines MUST be cut to the window width, so each takes one row at any width (they are not wrapped by TUI-22). The `─` filler MUST end the line at the window width, or at 60 columns in a wider window. The header's text is cut at the right end when it is wider than the window.
+- TUI-74 The SDD-83 header and closing lines MUST be cut to the window width, so each takes one row at any width (they are not wrapped by TUI-22). The `─` filler MUST end the line at the window width, or in a wider window at 60 columns, or one `─` after a header text that is longer (SDD-83). The header's text is cut at the right end when it is wider than the window.
 - TUI-75 In SDD diffs (SDD-48), lines starting with `+` MAY be green and lines starting with `-` red; in the SDD-83 header, `PASS` MAY be green and `FAIL` red. The `+`, `-`, `PASS` and `FAIL` text MUST stay, so color is never the only difference (TUI-6). When `NO_COLOR` is set to a non-empty value, MUST NOT add color.
 - TUI-76 Color codes and the TUI-74 cut MUST NOT change the text in the output area beyond the cut: text copied from the screen holds the same characters as with `NO_COLOR=1` (keeps TUI-23).
 

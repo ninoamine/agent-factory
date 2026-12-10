@@ -1,6 +1,6 @@
 ---
 id: SDD
-status: ready
+status: implemented
 version: V2
 depends_on: [CFG, ROUTE, EXEC, HIST, TUI]
 modules: [internal/app/sdd, internal/cli, internal/infra/editor, internal/infra/gitcli, internal/infra/storage]
@@ -109,22 +109,23 @@ Optional smaller runs of `spec-validate` and `spec-review` for models or provide
 Checking subcommands: `spec-validate`, `spec-review` and `review`, whole or partial (SDD-66), but not `status` (SDD-73). Completed run: the EXEC call ended in success (EXEC-3, EXEC-4 excluded). File block: from a `=== FILE: <path> ===` line to its `=== END FILE ===` line (SDD-45).
 
 - SDD-81 The built-in instruction of every checking subcommand (SDD-41, SDD-69) MUST ask for the problems in this format, placed before the SDD-54 verdict line: a `=== PROBLEMS ===` line, then one problem per line as `<n>. <text>` numbered from 1, then a `=== END PROBLEMS ===` line. On `pass` the block MAY be left out. `spec-review` gaps and `review` findings use the same block; a `review` finding puts its severity in its text.
-- SDD-82 The problem list MUST be read from the last `=== PROBLEMS ===` block of the output. Inside it, each line of the form `<n>. <text>` (a number, a dot, a space, non-empty text) is one problem, kept in order; other lines are ignored. The list is unreadable when the block is missing, unclosed or has no problem line. Reading it MUST NOT change the verdict (SDD-54) or the proposal (SDD-45).
+- SDD-82 The problem list MUST be read from the last `=== PROBLEMS ===` block of the output. Inside it, each line of the form `<n>. <text>` (optional indentation, a number, a dot, a space, non-empty text) is one problem, kept in order; other lines are ignored. The list is unreadable when the block is missing, unclosed or has no problem line. Reading it MUST NOT change the verdict (SDD-54) or the proposal (SDD-45). Marker lines MAY have trailing whitespace.
 - SDD-83 After a completed run of a checking subcommand, MUST show one summary block:
   - a header line `── <subcommand> <id>: <PASS|FAIL> ` followed by `─` characters; a partial run adds its part or rule ids after the id (`── spec-validate SETUP rules: FAIL `); `review` has no id (`── review: FAIL `);
   - when no `VERDICT:` marker was found, the line `no VERDICT marker found; counted as fail` (SDD-54);
   - on `fail`, `Problems:` then each problem indented by two spaces as `<n>. <text>`, or, when the list is unreadable (SDD-82), `Problems: could not be extracted; see the answer above`;
   - when a proposal waits for approval, `Proposed changes:` then each proposed file path indented by two spaces, in diff order;
   - a closing line of `─` characters.
-  On `pass` the summary MUST NOT show a problem list, even if the output holds one.
-- SDD-84 The summary MUST come after the diff (SDD-48) and directly before the approval prompt line (`Write these files? ...`, SDD-49). When nothing waits for approval, it MUST be the last part of the run's output, after the outcome lines (for example `review writes nothing`, SDD-70 or SDD-78 messages, or a rejection naming the offending paths, SDD-46).
+  On `pass` the summary MUST NOT show a problem list, even if the output holds one. Problems are numbered 1, 2, ... in list order, whatever numbers the model wrote. The service fills the header and closing lines to 60 columns; the screen shortens them in narrower windows (TUI-74). A header of 60 columns or more still ends with one `─`.
+- SDD-84 The summary MUST come after the diff (SDD-48) and directly before the approval prompt line (`Write these files? ...`, SDD-49). When nothing waits for approval, it MUST be the last part of the run's output, after the outcome lines (for example `review writes nothing`, SDD-70 or SDD-78 messages, or a rejection naming the offending paths, SDD-46). The approval prompt shown again after `edit` (SDD-49) MUST have the summary again, listing the files of the edited proposal.
 - SDD-85 The verdict MUST be shown once, in the summary. The separate `verdict: pass|fail` line, its partial form `... for <items>` and its `(no VERDICT marker found ...)` suffix MUST NOT be shown. The model's own `VERDICT:` line stays in the streamed answer as model output (D-052).
 - SDD-86 A run that does not complete (cancelled or EXEC error) MUST NOT show a summary. `redo` (SDD-49) starts a new run that shows its own summary.
 - SDD-87 While any model-using `/sdd` subcommand streams (SDD-39), including `redo` runs, the content of each file block MUST NOT be shown as it arrives. The `=== FILE: <path> ===` line MUST be shown followed by ` (content hidden; see the diff)`; the content and the `=== END FILE ===` line are hidden. Text outside file blocks, `=== DELETE: ... ===` lines and the `VERDICT:` line are shown unchanged. The working indicator (TUI-29, TUI-30) shows the run is still active.
 - SDD-88 Hiding MUST be a display filter on the output the SDD service passes to EXEC, in the application layer (ARCH-3, SDD-60). EXEC streaming (EXEC-2), cancellation, errors and usage (EXEC-3..5, SDD-39) are unchanged; the service still receives the full answer for parsing (SDD-45, SDD-54, SDD-82), and HIST (SDD-57) is unchanged. Routing requests (ROUTE) are not filtered.
 - SDD-89 The filter MUST work on whole lines and MUST recognize file block markers exactly as the SDD-45 parser does (a `\r\n` ending counts as a line break, trailing whitespace after the closing `===` is allowed), so that a line is a marker for both or for neither. Outside a block, when a chunk ends in an unfinished line that could still become a `=== FILE: <path> ===` line (it is a prefix of `=== FILE: `, or starts with it), MUST hold that text back until the next chunk or the end of the stream decides it. Inside a block, only an `=== END FILE ===` line ends hiding; any other line, including another `=== FILE: ` line, stays hidden as content (the parser then treats the block as unclosed, SDD-90). At the end of a completed stream, held text that is not a marker MUST be shown.
-- SDD-90 After a completed run, if the proposal is read (SDD-45), the hidden content MUST NOT be shown at any point; the diff (SDD-48) shows the changes. If the proposal cannot be read and a file block was hidden (including one left unclosed), MUST show the complete raw answer once, under the line `raw answer (the proposal could not be read):`, and write nothing (SDD-45). If no file block was hidden, the answer is already on screen and MUST NOT be shown again (this satisfies SDD-45's raw display, including a `spec-validate` `fail` with no corrected spec). A proposal that is read but rejected (SDD-46, SDD-47, SDD-52, SDD-53, SDD-59) keeps the content hidden.
+- SDD-90 After a completed run, if the proposal is read (SDD-45), the hidden content MUST NOT be shown at any point; the diff (SDD-48) shows the changes. If the proposal cannot be read and a file block was hidden (including one left unclosed), MUST show the complete raw answer once, under the line `raw answer (the proposal could not be read):`, and write nothing (SDD-45). If no file block was hidden, the answer is already on screen and MUST NOT be shown again (this satisfies SDD-45's raw display, including a `spec-validate` `fail` with no corrected spec). A proposal that is read but rejected (SDD-46, SDD-47, SDD-52, SDD-53, SDD-59) keeps the content hidden. This also applies where there is no diff for the model's text: well-formed file blocks in a `review` or `spec-review` answer, and the spec text of a passing `spec-validate` (SDD-54), are never shown. Where the tool proposes only a status change (a passing `spec-validate` or `spec-review`), the proposal from the model is not used: the raw answer is still shown, and the status change is still proposed.
 - SDD-91 When a run is cancelled or ends in an EXEC error, hidden content MUST NOT be shown. If `<n>` is 1 or more, MUST show `<n> lines of file content were hidden and not shown` after the EXEC-3 or EXEC-4 outcome. `<n>` counts the content lines of every block of that run, closed or not, including an unfinished last line; it excludes the `=== FILE: ` and `=== END FILE ===` lines. Nothing is written.
+- SDD-92 The service MUST give the screen the diff, the summary lines, the verdict and the approval prompt line as separate parts, so the screen never finds them by matching text (used by TUI-74, TUI-75).
 
 ## Out of scope
 
@@ -197,7 +198,14 @@ Tests use a temp project dir, a fake provider, a fake editor and a fake git (TES
 - AC50 (SDD-89,90): a `spec-validate` `fail` answer with a `=== FILE: ` line inside an open block keeps it hidden while streaming, then shows the whole raw answer once and writes nothing.
 - AC51 (SDD-90): a `spec-validate` `fail` answer with no file block shows its text once, with no `raw answer` line.
 - AC52 (SDD-91): Ctrl+C after one closed block of 2 content lines and, in a second block, 1 full line and 1 unfinished line shows `4 lines of file content were hidden and not shown`. Ctrl+C right after a `=== FILE: ` line shows no such line.
+- AC53 (SDD-83,84): a problem list numbered `3.`, `7.` is shown as `1.`, `2.`. After `edit` on a waiting `spec-validate` proposal, the summary is shown again before the prompt.
+- AC54 (SDD-86): `redo` on a `fail` proposal shows a summary with the new run's problems only.
+- AC55 (SDD-87): an adapter without streaming shows its answer with file contents hidden.
+- AC56 (SDD-90): a passing `spec-validate` answer holding a well-formed file block never shows its content.
+- AC57 (SDD-90): a passing `spec-validate` answer with an unclosed file block shows the raw answer and still proposes status `ready`.
+- AC58 (SDD-82,83): an indented problem line `  1. x` is read as a problem. A header longer than 60 columns ends with `─`.
+- AC59 (SDD-92): a failed `spec-validate` proposal gives its diff, summary, verdict `fail` and prompt line separately; a passing `review` gives a summary and verdict `pass`, with no diff and no prompt.
 
 ## Open questions
 
-None for SDD-1..80 (resolved by D-045). SDD-81..91: none (D-052).
+None for SDD-1..80 (resolved by D-045). SDD-81..92: none (D-052..D-055, D-057).
