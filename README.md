@@ -64,7 +64,7 @@ To scroll with the wheel the app captures the mouse. Shift+drag still selects te
 | `/sdd spec <input>` | writes a new feature spec with status `draft` |
 | `/sdd spec <id> <input>` | changes an existing spec and resets it to `draft` |
 | `/sdd spec-validate <id>` | checks a spec; on `pass` proposes status `ready` |
-| `/sdd implement <id>` | writes code and tests under the feature's `modules` folders; only for a `ready` feature |
+| `/sdd implement <id>` | writes code and tests under the feature's `modules` folders, with no approval prompt; only for a `ready` feature |
 | `/sdd spec-review <id>` | checks the code against the spec; on `pass` proposes status `implemented` |
 | `/sdd spec-validate <id> rules\|acceptance\|consistency` | checks one part only; writes nothing. When all three parts pass on the unchanged spec, proposes status `ready` |
 | `/sdd spec-review <id> <rule-id> ...` | checks the code for the listed rules only; writes nothing. When every rule passes on unchanged files, proposes status `implemented` |
@@ -77,9 +77,11 @@ To remove a rule, keep its line as `- <ID>-<n> (withdrawn) <reason>` (lowercase 
 
 Partial runs are for models or providers that cannot finish a whole run (for example `stream failed: ended early`). Their results live in memory only and are cleared when the spec changes (for `spec-review`, also when a file in the feature's modules changes). A run that fails or is cancelled records nothing. The whole run (no extra argument) ignores partial results.
 
-Every file change needs your approval. The tool shows each proposed file with a diff, then you answer `yes`, `no`, `redo [feedback]` or `edit` (opens the proposal in `$VISUAL` or `$EDITOR`). Nothing is written before `yes`, files are written atomically, deletions and paths outside the allowed ones for that subcommand are rejected, and `models.json` and `strategies.json` are never written. Only one `/sdd` subcommand runs at a time. Each model run is one request on one model and one line in `history.jsonl` (with an `sdd` field and no text).
+`/sdd implement` writes its files directly; review them with `git diff` and undo with `git restore` (delete created files). It refuses to start while files under the feature's `modules` have uncommitted changes, so commit or stash first. It writes nothing if a target file changed during the run or is an existing git-ignored file. Outside a git repository it writes with a warning that there is no safety net; if `git` cannot run, or `GIT_DIR` or `GIT_WORK_TREE` is set, it refuses. It ends with a report of each file (created, modified, unchanged or not written) with added and removed line counts. To retry, run the command again.
 
-While a `/sdd` run streams, the content of proposed files is hidden; it appears in the diff, or raw if the proposal cannot be read. After `spec-validate`, `spec-review` and `review`, a summary shows `PASS` or `FAIL`, the numbered problems and the proposed files, just above the approval prompt, or at the end when there is nothing to approve. Added and removed diff lines and the verdict are colored; set `NO_COLOR` to turn that color off.
+Every other file change needs your approval. The tool shows each proposed file with a diff, then you answer `yes`, `no`, `redo [feedback]` or `edit` (opens the proposal in `$VISUAL` or `$EDITOR`). Nothing is written before `yes`. For every subcommand, files are written atomically, deletions and paths outside the allowed ones for that subcommand are rejected, and `models.json` and `strategies.json` are never written. Only one `/sdd` subcommand runs at a time. Each model run is one request on one model and one line in `history.jsonl` (with an `sdd` field and no text).
+
+While a `/sdd` run streams, the content of proposed files is hidden; it appears in the diff (never for `implement`, which shows none), or raw if the proposal cannot be read. After `spec-validate`, `spec-review` and `review`, a summary shows `PASS` or `FAIL`, the numbered problems and the proposed files, just above the approval prompt, or at the end when there is nothing to approve. Added and removed diff lines and the verdict are colored; set `NO_COLOR` to turn that color off.
 
 Each subcommand uses a routing command. Defaults: `implement` uses `/code`; the others use `/reason`. Override them with an optional `sdd` object in your `strategies.json`:
 
@@ -87,7 +89,7 @@ Each subcommand uses a routing command. Defaults: `implement` uses `/code`; the 
 "sdd": { "implement": "/code", "review": "/fast" }
 ```
 
-Keys: `roadmap`, `spec`, `spec-validate`, `implement`, `spec-review`, `review`. Values: `/fast`, `/code`, `/reason`, `/creative`. A prompt may hold at most 400 KB of text; the tool refuses before calling the model and names the largest files. Files ignored by `.gitignore` and binary files are never sent. The only external commands the tool runs are `git` for `/sdd review` and your editor for `edit`.
+Keys: `roadmap`, `spec`, `spec-validate`, `implement`, `spec-review`, `review`. Values: `/fast`, `/code`, `/reason`, `/creative`. A prompt may hold at most 400 KB of text; the tool refuses before calling the model and names the largest files. Files ignored by `.gitignore` and binary files are never sent. The only external commands the tool runs are `git` for `/sdd review` and `/sdd implement` and your editor for `edit`.
 
 ## Providers
 

@@ -5,12 +5,15 @@ import "strings"
 const (
 	fileMarker = "=== FILE: "
 	hiddenNote = " (content hidden; see the diff)"
+	// hiddenNoDiffNote is for implement, which shows no diff (SDD-109).
+	hiddenNoDiffNote = " (content hidden)"
 )
 
 // hider is the display filter that keeps the content of file blocks off the
 // screen while a run streams (SDD-87, SDD-88). It works on whole lines and
 // matches markers with the parser's expressions (SDD-89).
 type hider struct {
+	note    string // replaces hiddenNote when set
 	buf     string // unfinished line: held outside a block, hidden inside one
 	passing bool   // the current line is already known not to be a marker
 	inBlock bool
@@ -59,7 +62,11 @@ func (h *hider) line(eol string) string {
 	}
 	if fileRe.MatchString(body) {
 		h.inBlock, h.hid = true, true
-		return strings.TrimRight(body, " \t\r") + hiddenNote + eol
+		note := h.note
+		if note == "" {
+			note = hiddenNote
+		}
+		return strings.TrimRight(body, " \t\r") + note + eol
 	}
 	return l + eol
 }

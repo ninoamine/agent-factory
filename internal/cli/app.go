@@ -697,6 +697,7 @@ func (m *Model) onSDD(msg sddMsg) {
 	}
 	m.addLines(summaryLines(msg.r.Summary, msg.r.Pass)) // SDD-84: after any error
 	m.addLines(toLines(kindInfo, msg.r.Prompt))
+	m.addLines(reportLines(msg.r.Report))
 	switch {
 	case msg.r.Waiting: // TUI-25
 		m.approval = true

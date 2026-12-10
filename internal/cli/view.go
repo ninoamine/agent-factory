@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
+	"github.com/ninoamine/agent-factory/internal/app/sdd"
 	"github.com/ninoamine/agent-factory/internal/domain"
 )
 
@@ -59,6 +60,21 @@ func diffLines(text string) []line {
 		}
 	}
 	return out
+}
+
+// reportLines renders the write report of implement (SDD-112, TUI-77).
+func reportLines(r *sdd.Report) []line {
+	if r == nil {
+		return nil
+	}
+	head := line{kind: kindPass, text: r.Header}
+	if r.Failed {
+		head.kind = kindFail
+	}
+	out := append([]line{head}, toLines(kindInfo, strings.Join(r.Files, "\n"))...)
+	out = append(out, toLines(kindInfo, r.Warning)...)
+	out = append(out, toLines(kindInfo, r.Next)...)
+	return append(out, line{kind: kindFrame, text: r.Footer})
 }
 
 // summaryLines marks the header and closing line of a result summary by their

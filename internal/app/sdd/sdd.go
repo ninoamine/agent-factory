@@ -1,6 +1,7 @@
 // Package sdd implements the /sdd workflow (SDD): scaffold a spec-driven
 // project, build prompts with file context, run one model per subcommand, and
-// write the model's proposal only after the user approves it. It resolves
+// write the model's proposal only after the user approves it, except
+// implement, which writes its checked proposal directly (D-059). It resolves
 // models through routing and runs them through execution (ARCH-13); it never
 // imports provider code. All logic lives here, not in the cli (SDD-60, ARCH-3).
 package sdd
@@ -45,10 +46,11 @@ type Files interface {
 	WriteAtomic(ctx context.Context, path string, data []byte) error
 }
 
-// Git is the only external command SDD may run (ARCH-12, SDD-56). Implemented in infra/gitcli.
+// Git is the only external command SDD may run (ARCH-12, SDD-56, SDD-108). Implemented in infra/gitcli.
 type Git interface {
 	Diff(ctx context.Context, dir string) (string, error)
 	Untracked(ctx context.Context, dir string) ([]string, error)
+	Status(ctx context.Context, dir string, paths []string) ([]StatusEntry, error)
 }
 
 // Editor opens text in the user's editor and returns the saved text (SDD-50).
@@ -88,6 +90,7 @@ type Reply struct {
 	Summary []string // result summary; the first and last lines frame it
 	Pass    bool     // verdict of the summary
 	Prompt  string   // approval prompt line
+	Report  *Report  // write report of implement (SDD-112)
 }
 
 type pending struct {
@@ -268,7 +271,7 @@ func (s *Service) prepare(ctx context.Context, sub, rest string, rows []IndexRow
 	case "spec":
 		err = s.prepSpec(j, rest, rows)
 	case "spec-validate", "implement", "spec-review":
-		err = s.prepFeature(j, rest, rows)
+		err = s.prepFeature(ctx, j, rest, rows)
 	case "review":
 		var reply Reply
 		reply, err = s.prepReview(ctx, j, rows)
@@ -337,7 +340,7 @@ func (s *Service) prepChange(j *job, row IndexRow, tail string, rows []IndexRow)
 	return nil
 }
 
-func (s *Service) prepFeature(j *job, rest string, rows []IndexRow) error {
+func (s *Service) prepFeature(ctx context.Context, j *job, rest string, rows []IndexRow) error {
 	id, extra := splitFirst(strings.TrimSpace(rest))
 	tokens := strings.Fields(extra)
 	if id == "" || (j.sub == "implement" && len(tokens) > 0) {
@@ -383,6 +386,12 @@ func (s *Service) prepFeature(j *job, rest string, rows []IndexRow) error {
 		return nil
 	case "implement":
 		if err := checkReady(f, id); err != nil { // SDD-55
+			return err
+		}
+		if _, err := s.resolve(j.sub); err != nil { // SDD-38 comes before the git check
+			return err
+		}
+		if err := s.checkClean(ctx, f.Modules); err != nil { // SDD-102
 			return err
 		}
 	}
