@@ -21,6 +21,11 @@ const (
 	kindWarning                 // prefixed `warning: ` (TUI-6)
 	kindError                   // prefixed `error: ` (TUI-6)
 	kindChunk                   // streamed text (never stored as a line kind)
+	kindAdded                   // added line of an SDD diff (TUI-75)
+	kindRemoved                 // removed line of an SDD diff (TUI-75)
+	kindFrame                   // summary closing line: one row (TUI-74)
+	kindPass                    // summary header of a pass: one row (TUI-74, TUI-75)
+	kindFail                    // summary header of a fail: one row (TUI-74, TUI-75)
 )
 
 type line struct {
@@ -39,6 +44,35 @@ func toLines(k lineKind, text string) []line {
 	for i, p := range parts {
 		out[i] = line{kind: k, text: prefix + p}
 	}
+	return out
+}
+
+// diffLines marks the added and removed lines of an SDD diff (TUI-75).
+func diffLines(text string) []line {
+	out := toLines(kindInfo, text)
+	for i, l := range out {
+		switch {
+		case strings.HasPrefix(l.text, "+"):
+			out[i].kind = kindAdded
+		case strings.HasPrefix(l.text, "-"):
+			out[i].kind = kindRemoved
+		}
+	}
+	return out
+}
+
+// summaryLines marks the header and closing line of a result summary by their
+// position (TUI-74).
+func summaryLines(summary []string, pass bool) []line {
+	out := toLines(kindInfo, strings.Join(summary, "\n"))
+	if len(out) == 0 {
+		return nil
+	}
+	out[0].kind = kindFail
+	if pass {
+		out[0].kind = kindPass
+	}
+	out[len(out)-1].kind = kindFrame
 	return out
 }
 
@@ -144,6 +178,10 @@ func (o *output) wrapped(width int) []line {
 			out = append(out, l)
 			continue
 		}
+		if l.kind == kindFrame || l.kind == kindPass || l.kind == kindFail { // TUI-74: cut, never wrapped
+			out = append(out, line{kind: l.kind, text: ansi.Truncate(l.text, width, "")})
+			continue
+		}
 		for _, w := range strings.Split(ansi.Wrap(l.text, width, ""), "\n") {
 			out = append(out, line{kind: l.kind, text: w})
 		}
@@ -156,9 +194,10 @@ var (
 	warnStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	errStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 	dimStyle  = lipgloss.NewStyle().Faint(true)
+	goodStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
 )
 
-func (l line) render() string {
+func (l line) render(noColor bool) string {
 	switch l.kind {
 	case kindWarning:
 		return warnStyle.Render(l.text)
@@ -167,7 +206,31 @@ func (l line) render() string {
 	case kindEcho:
 		return dimStyle.Render(l.text)
 	}
+	if noColor { // TUI-75; color never changes the text (TUI-76)
+		return l.text
+	}
+	switch l.kind {
+	case kindAdded:
+		return goodStyle.Render(l.text)
+	case kindRemoved:
+		return errStyle.Render(l.text)
+	case kindPass:
+		return colorWord(l.text, "PASS", goodStyle)
+	case kindFail:
+		return colorWord(l.text, "FAIL", errStyle)
+	}
 	return l.text
+}
+
+// colorWord colors the verdict, the last `: word` of a summary header. A header
+// cut before it stays plain.
+func colorWord(text, word string, style lipgloss.Style) string {
+	i := strings.LastIndex(text, ": "+word)
+	if i < 0 {
+		return text
+	}
+	i += len(": ")
+	return text[:i] + style.Render(word) + text[i+len(word):]
 }
 
 // View draws the output area above a one-line input box (TUI-1).
@@ -179,7 +242,7 @@ func (m *Model) View() string {
 	start := max(0, end-h)
 	rows := make([]string, 0, h)
 	for _, l := range rl[start:end] {
-		rows = append(rows, l.render())
+		rows = append(rows, l.render(m.noColor))
 	}
 	for len(rows) < h {
 		rows = append(rows, "")

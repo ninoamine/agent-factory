@@ -83,6 +83,11 @@ type Reply struct {
 	Lines   []string
 	Confirm *history.Confirmation // /sdd init asks first (SDD-36, TUI-28)
 	Waiting bool                  // a proposal waits for approval (SDD-49, TUI-25)
+	// The screen shows Lines, Diff, any error, Summary, then Prompt (SDD-84, SDD-92).
+	Diff    string   // proposed files with their diffs
+	Summary []string // result summary; the first and last lines frame it
+	Pass    bool     // verdict of the summary
+	Prompt  string   // approval prompt line
 }
 
 type pending struct {
@@ -102,6 +107,7 @@ type job struct {
 	// and applying status edits (SDD-46, SDD-52). Called again after `edit`.
 	build func(files []File, pass bool) ([]File, error)
 	pass  bool
+	res   *result // outcome of the last completed checking run (SDD-83)
 	// redo state (SDD-49)
 	prev, feedback string
 	// partial run state (SDD-66..74): items is the part or rule ids of this

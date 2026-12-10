@@ -1288,3 +1288,13 @@ func TestTUI36_TinyWindowNeverExceedsHeight(t *testing.T) { // AC30
 		}
 	}
 }
+
+func TestSDD84_SummaryComesAfterTheError(t *testing.T) {
+	h := ready(t, newBackend(newAdapter()))
+	h.feed(sddMsg{r: SDDReply{Lines: []string{"outcome-line"}, Summary: []string{"summary-line"}}, err: errors.New("rejected-line")})
+	all := h.all()
+	o, e, s := strings.Index(all, "outcome-line"), strings.Index(all, "rejected-line"), strings.Index(all, "summary-line")
+	if o < 0 || e < o || s < e {
+		t.Fatalf("SDD-84: want outcome, error, summary:\n%s", all)
+	}
+}
