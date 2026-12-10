@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -27,15 +28,27 @@ type partialResult struct {
 
 func partialKey(sub, id string) string { return sub + " " + id }
 
-// ruleIDs returns the feature's rule ids: `<ID>-<n>` tokens starting a list
-// item in the `## Rules` section (SDD-67), in file order, without duplicates.
+// ruleIDs returns the feature's active rule ids: `<ID>-<n>` tokens starting a
+// list item in the `## Rules` section (SDD-67), in file order, without
+// duplicates, leaving out withdrawn rules (SDD-96).
 func ruleIDs(text, id string) []string {
-	re := regexp.MustCompile(`^-\s+(` + regexp.QuoteMeta(id) + `-\d+)\b`)
-	var out []string
+	active, _ := splitRules(text, id)
+	return active
+}
+
+// withdrawnRe is what follows the rule id on a withdrawn rule line (SDD-93).
+var withdrawnRe = regexp.MustCompile(`^ \(withdrawn\)( .*)?$`)
+
+// splitRules separates the rule ids of the `## Rules` section into active and
+// withdrawn ones (SDD-93). An id with any line not in the withdrawn form is active.
+func splitRules(text, id string) (active, withdrawn []string) {
+	re := regexp.MustCompile(`^-\s+(` + regexp.QuoteMeta(id) + `-\d+)\b(.*)$`)
+	var order []string
+	isActive := map[string]bool{}
 	seen := map[string]bool{}
 	in := false
 	for _, line := range strings.Split(text, "\n") {
-		t := strings.TrimRight(line, "\r")
+		t := strings.TrimRight(line, " \t\r")
 		if strings.HasPrefix(t, "## ") {
 			in = strings.TrimSpace(t[3:]) == "Rules"
 			continue
@@ -43,12 +56,26 @@ func ruleIDs(text, id string) []string {
 		if !in {
 			continue
 		}
-		if m := re.FindStringSubmatch(t); m != nil && !seen[m[1]] {
+		m := re.FindStringSubmatch(t)
+		if m == nil {
+			continue
+		}
+		if !seen[m[1]] {
 			seen[m[1]] = true
-			out = append(out, m[1])
+			order = append(order, m[1])
+		}
+		if !withdrawnRe.MatchString(m[2]) {
+			isActive[m[1]] = true
 		}
 	}
-	return out
+	for _, r := range order {
+		if isActive[r] {
+			active = append(active, r)
+		} else {
+			withdrawn = append(withdrawn, r)
+		}
+	}
+	return active, withdrawn
 }
 
 // fingerprint hashes the inputs a partial result depends on (SDD-71).
@@ -62,7 +89,7 @@ func fingerprint(parts []part) string {
 
 // parsePartialArgs checks the tokens after `<id>` (SDD-66, SDD-67).
 // It returns the selected items, or status=true for `status`.
-func parsePartialArgs(sub, id string, tokens, rules []string) (items []string, status bool, err error) {
+func parsePartialArgs(sub, id string, tokens, rules, withdrawn []string) (items []string, status bool, err error) {
 	if len(tokens) == 0 {
 		return nil, false, nil
 	}
@@ -91,6 +118,9 @@ func parsePartialArgs(sub, id string, tokens, rules []string) (items []string, s
 				return nil, false, fmt.Errorf("/sdd spec-review %s status takes no other argument", id)
 			}
 			return nil, true, nil
+		}
+		if slices.Contains(withdrawn, t) { // SDD-96
+			return nil, false, fmt.Errorf("%s is withdrawn. Rule ids: %s", t, orNone(rules))
 		}
 		if !known[t] {
 			return nil, false, fmt.Errorf("unknown rule id %q for %s. Rule ids: %s", t, id, orNone(rules))

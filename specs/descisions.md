@@ -61,6 +61,7 @@ Short entries. Check here before asking the user again. Status: `decided` | `pro
 | D-055 | Issue #24 review: indented problem lines are accepted (SDD-82); a header of 60 columns or more still ends with one `─` (SDD-83); on a passing `spec-validate` or `spec-review` with an unreadable file block, the raw answer is shown and the status change is still proposed (SDD-90) | decided |
 | D-056 | TUI spec-check (#24): a summary header longer than 60 columns is not cut to 60 in a wider window; it ends one `─` after its text (TUI-74, matching SDD-83). TUI is `implemented` | decided |
 | D-057 | Issue #24 review: the SDD service passes the diff, summary, verdict and prompt line to the screen as separate parts (SDD-92) | decided |
+| D-058 | Issue #25: a removed rule stays as `- <ID>-<n> (withdrawn) <reason>` (exact lowercase marker, reason optional) and is never deleted, reused or reactivated; a proposal that deletes or reactivates one is rejected (SDD-93..95). `spec-review <id> <withdrawn-id>` is refused; withdrawn rules need no coverage or acceptance criterion; `implement` skips them and may remove code that only serves them (SDD-96..98). `spec-validate` (whole and `rules`) lists `modules` and asks whether each rule can be checked from them; this relies on the model and does not guarantee detection (SDD-99). Built-in templates describe the form (SDD-100). Within SDD's V2 scope (D-042); SDD is `draft` until implemented | decided |
  
 ## Template for new entries
  

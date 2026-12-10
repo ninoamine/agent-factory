@@ -73,6 +73,8 @@ To scroll with the wheel the app captures the mouse. Shift+drag still selects te
 
 `<input>` is free text, or a single file path (read only). `<id>` is a feature id from `specs/index.md`.
 
+To remove a rule, keep its line as `- <ID>-<n> (withdrawn) <reason>` (lowercase marker; the reason is optional). A spec change that deletes a rule line or brings a withdrawn rule back is rejected. `spec-review` and `spec-validate` skip withdrawn rules, `implement` does not build them, and `spec-review <id> <withdrawn-id>` is refused. `spec-validate` also asks the model whether each rule can be checked from the files in `modules`; this depends on the model and may miss some.
+
 Partial runs are for models or providers that cannot finish a whole run (for example `stream failed: ended early`). Their results live in memory only and are cleared when the spec changes (for `spec-review`, also when a file in the feature's modules changes). A run that fails or is cancelled records nothing. The whole run (no extra argument) ignores partial results.
 
 Every file change needs your approval. The tool shows each proposed file with a diff, then you answer `yes`, `no`, `redo [feedback]` or `edit` (opens the proposal in `$VISUAL` or `$EDITOR`). Nothing is written before `yes`, files are written atomically, deletions and paths outside the allowed ones for that subcommand are rejected, and `models.json` and `strategies.json` are never written. Only one `/sdd` subcommand runs at a time. Each model run is one request on one model and one line in `history.jsonl` (with an `sdd` field and no text).

@@ -353,11 +353,11 @@ func (s *Service) prepFeature(j *job, rest string, rows []IndexRow) error {
 	}
 	j.id = id
 	if j.sub != "implement" { // SDD-66, SDD-67
-		rules := ruleIDs(fp[0].text, f.ID)
+		rules, withdrawn := splitRules(fp[0].text, f.ID)
 		if j.sub == "spec-review" && len(tokens) > 0 && len(rules) == 0 { // SDD-75
 			return fmt.Errorf("%s has no rule ids in its ## Rules section, so partial runs and status are not available. Run the whole /sdd spec-review %s", id, id)
 		}
-		j.items, j.status, err = parsePartialArgs(j.sub, id, tokens, rules)
+		j.items, j.status, err = parsePartialArgs(j.sub, id, tokens, rules, withdrawn)
 		if err != nil {
 			return err
 		}
@@ -369,6 +369,7 @@ func (s *Service) prepFeature(j *job, rest string, rows []IndexRow) error {
 			j.instr = partialInstruction(j.sub, j.items)
 		}
 	}
+	j.instr = addNotes(j.instr, ruleNotes(j.sub, j.items, f, fp[0].text)) // SDD-97..99
 	allowFeature := func(p string) bool { return p == row.File || p == indexPath }
 	switch j.sub {
 	case "spec-validate":
