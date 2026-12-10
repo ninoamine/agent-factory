@@ -51,7 +51,7 @@ func (Git) Status(ctx context.Context, dir string, paths []string) ([]sdd.Status
 	// hide dirty files, so the check refuses instead (SDD-104).
 	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE"} {
 		if _, set := os.LookupEnv(name); set {
-			return nil, fmt.Errorf("%s is set; unset it and retry", name)
+			return nil, fmt.Errorf("%s is set (an empty value counts too); run `unset %s` and retry", name, name)
 		}
 	}
 	args := append([]string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored", "--"}, paths...)
@@ -75,10 +75,10 @@ func (Git) Status(ctx context.Context, dir string, paths []string) ([]sdd.Status
 			i++
 			names = append(names, fields[i])
 		}
-		// Every reported path lies under the project dir; if not, the root is
+		// Only the asked paths are reported. Anything else means the root is
 		// wrong (for example core.worktree) and the result cannot be trusted.
-		if !strings.HasPrefix(names[0], prefix) {
-			return nil, fmt.Errorf("git reports %s outside the project dir", names[0])
+		if rel, ok := strings.CutPrefix(names[0], prefix); !ok || !matchesAny(rel, paths) {
+			return nil, fmt.Errorf("git reports %s, which was not asked about; its paths cannot be trusted", names[0])
 		}
 		for _, n := range names {
 			if rel, ok := strings.CutPrefix(n, prefix); ok && rel != "" {
@@ -87,6 +87,18 @@ func (Git) Status(ctx context.Context, dir string, paths []string) ([]sdd.Status
 		}
 	}
 	return entries, nil
+}
+
+// matchesAny reports whether the reported path is one of paths, inside one, or a
+// folder or submodule holding one.
+func matchesAny(rel string, paths []string) bool {
+	rel = strings.TrimSuffix(rel, "/")
+	for _, p := range paths {
+		if rel == p || strings.HasPrefix(rel, p+"/") || strings.HasPrefix(p, rel+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // repoPrefix is dir relative to the work tree root, ending in "/", or "" at the
@@ -111,12 +123,17 @@ func repoPrefix(dir string) (string, error) {
 	}
 }
 
+// gitEnv is the environment of every git call: C messages are matched in run;
+// no optional locks, so git state is never touched (SDD-58); paths are names,
+// not patterns.
+func gitEnv() []string {
+	return append(os.Environ(), "LC_ALL=C", "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=1")
+}
+
 func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	// C messages are matched below; no optional locks, so git state is never
-	// touched (SDD-58); paths are names, not patterns.
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=1")
+	cmd.Env = gitEnv()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

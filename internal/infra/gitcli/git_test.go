@@ -1,6 +1,7 @@
 package gitcli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ninoamine/agent-factory/internal/app/sdd"
 )
@@ -127,5 +129,88 @@ func TestSDD104_StatusRefusesRelocatedRepo(t *testing.T) {
 				t.Fatalf("want a refusal naming %s, got %v", name, err)
 			}
 		})
+	}
+}
+
+// initRepo makes a repository in a new dir and returns a git runner for it.
+func initRepo(t *testing.T) (string, func(...string)) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir := t.TempDir()
+	run := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	run("init", "-q")
+	return dir, run
+}
+
+func TestSDD104_StatusRefusesEmptyGitDir(t *testing.T) {
+	t.Setenv("GIT_DIR", "")
+	_, err := (Git{}).Status(context.Background(), t.TempDir(), []string{"src"})
+	if err == nil || errors.Is(err, sdd.ErrNotRepo) || !strings.Contains(err.Error(), "unset GIT_DIR") {
+		t.Fatalf("want a refusal, got %v", err)
+	}
+}
+
+// core.worktree moves the work tree away from the folder holding .git, so the
+// reported paths no longer match the asked ones.
+func TestSDD104_StatusRefusesMovedWorkTree(t *testing.T) {
+	write := func(p string) {
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte("a\n"), 0o644)
+	}
+	t.Run("below .git", func(t *testing.T) {
+		root, run := initRepo(t)
+		proj := filepath.Join(root, "proj")
+		write(filepath.Join(proj, "sub", "a.go"))
+		run("config", "core.worktree", proj)
+		got, err := (Git{}).Status(context.Background(), proj, []string{"sub"})
+		if err == nil || !strings.Contains(err.Error(), "cannot be trusted") {
+			t.Fatalf("want a refusal, got %v %v", got, err)
+		}
+	})
+	t.Run("above .git", func(t *testing.T) {
+		root, run := initRepo(t) // the project dir holds .git
+		parent := filepath.Dir(root)
+		write(filepath.Join(root, "sub", "a.go"))
+		run("config", "core.worktree", parent)
+		got, err := (Git{}).Status(context.Background(), root, []string{"sub"})
+		if err == nil || !strings.Contains(err.Error(), "cannot be trusted") {
+			t.Fatalf("want a refusal, got %v %v", got, err)
+		}
+	})
+}
+
+func TestSDD58_StatusDoesNotRewriteTheIndex(t *testing.T) {
+	dir, run := initRepo(t)
+	file := filepath.Join(dir, "a.txt")
+	os.WriteFile(file, []byte("a\n"), 0o644)
+	run("add", "a.txt")
+	run("commit", "-q", "-m", "init")
+	// a stale timestamp makes a plain `git status` refresh the index
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(file, old, old); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(dir, ".git", "index")
+	before, _ := os.ReadFile(index)
+	if _, err := (Git{}).Status(context.Background(), dir, []string{"a.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(index); !bytes.Equal(before, after) {
+		t.Fatal("SDD-58: git status must not change git state")
+	}
+}
+
+func TestSDD104_GitRunsWithCMessages(t *testing.T) {
+	t.Setenv("LC_ALL", "fr_FR.UTF-8")
+	if env := gitEnv(); env[len(env)-3] != "LC_ALL=C" {
+		t.Fatalf("the not-a-repository message must be in English: %v", env[len(env)-3:])
 	}
 }
