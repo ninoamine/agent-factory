@@ -121,6 +121,9 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 	d := j.decision
 	d.Prompt = prompt
 	col := &collector{out: out}
+	if j.sub == "implement" { // no diff to point to (SDD-109)
+		col.hide.note = hiddenNoDiffNote
+	}
 	out.Notice(fmt.Sprintf("%s (/sdd %s):", d.Model, j.sub))
 	rec := s.Runner.RunSDD(ctx, cfg, d, j.sub, col)
 	hid, hidden := col.state()
@@ -140,7 +143,7 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 	if j.items != nil {
 		reply, err = s.afterPartial(j, text)
 	} else {
-		reply, err = s.afterRun(j, text)
+		reply, err = s.afterRun(ctx, j, text)
 	}
 	if !reply.Waiting { // nothing to approve: the summary comes last (SDD-84)
 		reply.Summary, reply.Pass = j.res.lines(nil), j.res.passed()
@@ -151,7 +154,7 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 	return reply, err
 }
 
-func (s *Service) afterRun(j *job, text string) (Reply, error) {
+func (s *Service) afterRun(ctx context.Context, j *job, text string) (Reply, error) {
 	pass, _ := readVerdict(text)
 	if j.sub == "review" {
 		return Reply{Lines: []string{"review writes nothing"}}, nil
@@ -175,6 +178,9 @@ func (s *Service) afterRun(j *job, text string) (Reply, error) {
 	final, err := j.build(files, pass)
 	if err != nil {
 		return Reply{}, err
+	}
+	if j.sub == "implement" { // SDD-101
+		return s.apply(ctx, j, final)
 	}
 	return s.present(j, final, text)
 }

@@ -182,7 +182,8 @@ func (b *fakeBackend) HistoryMutates(args string) bool {
 
 func (b *fakeBackend) SDDKind(args string) string { return sdd.ModelSubcommand(args) }
 
-// SDD fakes /sdd: init asks a confirmation, others stream and wait for approval.
+// SDD fakes /sdd: init asks a confirmation, implement returns a write report,
+// others stream and wait for approval.
 func (b *fakeBackend) SDD(ctx context.Context, args string, out execution.Output) (SDDReply, error) {
 	b.sddMu.Lock()
 	b.sddCalls = append(b.sddCalls, args)
@@ -201,6 +202,10 @@ func (b *fakeBackend) SDD(ctx context.Context, args string, out execution.Output
 		case <-ctx.Done():
 			return SDDReply{Lines: []string{"nothing was written"}}, nil
 		}
+	}
+	if strings.HasPrefix(args, "implement") { // no approval (SDD-101)
+		return SDDReply{Report: &sdd.Report{Header: head("implement AUTH: written"),
+			Files: []string{"  created a.go (+1 -0)"}, Next: "Next: x", Footer: strings.Repeat("─", 60)}}, nil
 	}
 	return SDDReply{Lines: []string{"new file: specs/features/x.md\n+ hello\nWrite these files? valid answers: yes | no | redo [feedback] | edit"}, Waiting: true}, nil
 }
@@ -951,7 +956,7 @@ func TestTUI25_26_ApprovalPrompt(t *testing.T) { // AC19
 func TestTUI25_CtrlCAnswersNoAndKeepsRunning(t *testing.T) { // AC19
 	b := newBackend(newAdapter())
 	h := ready(t, b)
-	h.send("/sdd implement AUTH")
+	h.send("/sdd spec add x")
 	h.waitFor("approval prompt", func() bool { return h.m.approval })
 	h.key(tea.KeyCtrlC)
 	h.waitFor("no answered", func() bool { return len(b.answers()) == 1 && h.m.sdd == "" })

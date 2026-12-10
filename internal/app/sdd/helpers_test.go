@@ -108,6 +108,20 @@ type fakeGit struct {
 	untracked []string
 	err       error
 	calls     []string
+
+	// statuses answers successive Status calls; the last one repeats.
+	statuses    [][]StatusEntry
+	statusErr   error
+	statusPaths [][]string
+}
+
+func (g *fakeGit) Status(_ context.Context, _ string, paths []string) ([]StatusEntry, error) {
+	g.statusPaths = append(g.statusPaths, paths)
+	var out []StatusEntry
+	if n := len(g.statuses); n > 0 {
+		out = g.statuses[min(len(g.statusPaths), n)-1]
+	}
+	return out, g.statusErr
 }
 
 func (g *fakeGit) Diff(context.Context, string) (string, error) {
@@ -250,6 +264,13 @@ func joined(r Reply) string {
 	all = append(all, r.Summary...)
 	if r.Prompt != "" {
 		all = append(all, r.Prompt)
+	}
+	if p := r.Report; p != nil {
+		all = append(append(all, p.Header), p.Files...)
+		if p.Warning != "" {
+			all = append(all, p.Warning)
+		}
+		all = append(all, p.Next, p.Footer)
 	}
 	return strings.Join(all, "\n")
 }

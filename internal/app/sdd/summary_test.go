@@ -196,12 +196,15 @@ func TestSDD87_89_Filter(t *testing.T) {
 
 func TestSDD87_ImplementHidden(t *testing.T) {
 	_, shown, r, err := stream(t, "implement AUTH", nil, block("src/auth/x.go", "package auth // new\n"))
-	if err != nil || !r.Waiting {
+	if err != nil || r.Report == nil {
 		t.Fatal(err)
 	}
-	want(t, shown, "src/auth/x.go ==="+hiddenNote)
+	want(t, shown, "src/auth/x.go ==="+hiddenNoDiffNote)
+	wantNot(t, shown, hiddenNote)
 	wantNot(t, shown, "// new")
-	wantNot(t, joined(r), "──────")
+	if r.Summary != nil {
+		t.Fatal("SDD-109: no summary")
+	}
 }
 
 func TestSDD90_RawAnswer(t *testing.T) {

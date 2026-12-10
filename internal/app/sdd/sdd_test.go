@@ -301,8 +301,8 @@ func TestSDD48_49_51_ApprovalFlow(t *testing.T) { // AC9
 func TestSDD49_50_Edit(t *testing.T) { // AC10
 	e := newEnv(t)
 	e.project("ready")
-	good := block("src/auth/new.go", "package auth\n")
-	e.run("implement AUTH", good)
+	good := block("specs/roadmap.md", "# Roadmap\n")
+	e.run("roadmap plan", good)
 
 	r, _ := e.answer("edit")
 	if !r.Waiting || !strings.Contains(joined(r), "$EDITOR") || e.editor.called != 0 {
@@ -316,7 +316,7 @@ func TestSDD49_50_Edit(t *testing.T) { // AC10
 	if err == nil || !r.Waiting || e.editor.command != "vis -w" {
 		t.Fatalf("a bad edit must be rejected, the proposal kept, and $VISUAL preferred: %v %q", err, e.editor.command)
 	}
-	if !strings.Contains(e.editor.got, "=== FILE: src/auth/new.go ===") {
+	if !strings.Contains(e.editor.got, "=== FILE: specs/roadmap.md ===") {
 		t.Fatalf("the editor must get the proposal: %q", e.editor.got)
 	}
 
@@ -329,13 +329,13 @@ func TestSDD49_50_Edit(t *testing.T) { // AC10
 		t.Fatal("editor failure leaves the proposal unchanged")
 	}
 	e.editor.err = nil
-	e.editor.result = block("src/auth/new.go", "package auth\n\nconst X = 1\n")
+	e.editor.result = block("specs/roadmap.md", "package auth\n\nconst X = 1\n")
 	r, err = e.answer("edit")
 	if err != nil || !r.Waiting || !strings.Contains(joined(r), "+ const X = 1") {
 		t.Fatalf("a good edit must be re-shown: %v %q", err, joined(r))
 	}
 	e.answer("yes")
-	if e.read("src/auth/new.go") != "package auth\n\nconst X = 1\n" || e.has("README.md") {
+	if e.read("specs/roadmap.md") != "package auth\n\nconst X = 1\n" || e.has("README.md") {
 		t.Fatal("the edited proposal must be written")
 	}
 }
@@ -506,8 +506,8 @@ func TestSDD40_OneAtATime(t *testing.T) { // AC16
 func TestSDD40_WaitingBlocksOthers(t *testing.T) {
 	e := newEnv(t)
 	e.project("ready")
-	e.run("implement AUTH", block("src/auth/n.go", "package auth\n"))
-	if e.svc.Active() != "implement" {
+	e.run("roadmap plan", block("specs/roadmap.md", "# Roadmap\n"))
+	if e.svc.Active() != "roadmap" {
 		t.Fatal("a waiting proposal keeps the subcommand active")
 	}
 	if _, err := e.run("review"); err == nil {
@@ -562,9 +562,6 @@ func TestSDD59_FullCycleWritesOnlyAllowedPaths(t *testing.T) { // AC18
 	e.run("spec-validate WIDGET", "ok\nVERDICT: pass\n")
 	e.answer("yes")
 	e.run("implement WIDGET", block("src/widget/widget.go", "package widget\n")+block("src/widget/widget_test.go", "package widget\n"))
-	if _, err := e.answer("yes"); err != nil {
-		t.Fatal(err)
-	}
 	e.run("spec-review WIDGET", "VERDICT: pass\n")
 	e.answer("yes")
 
@@ -656,10 +653,9 @@ func TestSDD65_ImplementOnlyUnderModules(t *testing.T) { // AC23
 		t.Fatalf("a test outside modules must be rejected: %v", err)
 	}
 	r, err := e.run("implement AUTH", block("src/auth/auth_test.go", "package auth\n"))
-	if err != nil || !r.Waiting {
+	if err != nil || r.Report == nil {
 		t.Fatalf("a test inside modules must be accepted: %v", err)
 	}
-	e.answer("yes")
 	if !e.has("src/auth/auth_test.go") {
 		t.Fatal("written")
 	}
@@ -827,13 +823,13 @@ func TestSDD_RuleLabels(t *testing.T) {
 	t.Run("SDD-51 a failed write reports which files were and were not written", func(t *testing.T) {
 		e := newEnv(t)
 		e.project("ready")
-		e.write("src/auth/blocked/keep.go", "package blocked\n")
-		_, err := e.run("implement AUTH", block("src/auth/a.go", "package auth\n")+block("src/auth/blocked", "x\n"))
+		e.write("specs/roadmap.md/keep", "x\n")
+		_, err := e.run("roadmap plan", block("specs/decisions.md", "# D\n")+block("specs/roadmap.md", "x\n"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, err = e.answer("yes")
-		if err == nil || !strings.Contains(err.Error(), "Written: src/auth/a.go") || !strings.Contains(err.Error(), "Not written: src/auth/blocked") {
+		if err == nil || !strings.Contains(err.Error(), "Written: specs/decisions.md") || !strings.Contains(err.Error(), "Not written: specs/roadmap.md") {
 			t.Fatalf("%v", err)
 		}
 	})
@@ -972,9 +968,10 @@ func TestSDD54_PassChangesOnlyStatus(t *testing.T) {
 func TestSDD40_EditThatChangesNothingEndsTheRun(t *testing.T) {
 	e := newEnv(t)
 	e.project("ready")
-	e.run("implement AUTH", block("src/auth/new.go", "package auth\n"))
+	e.write("specs/roadmap.md", "# Roadmap\n")
+	e.run("roadmap plan", block("specs/roadmap.md", "# New\n"))
 	e.vars["EDITOR"] = "ed"
-	e.editor.result = block("src/auth/login.go", "package auth\n") // identical to disk
+	e.editor.result = block("specs/roadmap.md", "# Roadmap\n") // identical to disk
 	r, err := e.answer("edit")
 	if err != nil || r.Waiting || e.svc.Active() != "" {
 		t.Fatalf("SDD-40: the run must end, not stay busy: %v %+v active=%q", err, r, e.svc.Active())
