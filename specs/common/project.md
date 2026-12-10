@@ -34,6 +34,6 @@ Interactive terminal app: center area for tool and model output, bottom input bo
 
 Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
-- Principle 2 (V2): the tool never writes `models.json` or `strategies.json`. It MAY write files in the user's project dir, only through an approved SDD proposal (SDD-46..51, D-035).
+- Principle 2 (V2): the tool never writes `models.json` or `strategies.json`. It MAY write files in the user's project dir, only through an approved SDD proposal (SDD-46..51, D-035), except `/sdd implement`, which writes its checked proposal directly under the feature's `modules`, with git as the safety net (SDD-101..112, D-059).
 - Principle 1 (V2): every request has a valid routing command, except `/sdd` subcommands (mapped by D-034).
-- New glossary terms: `SDD` (spec-driven development: `/sdd` subcommands), `proposal` (file changes returned by a model, shown as a diff, written only after approval), `project dir` (working directory at launch).
+- New glossary terms: `SDD` (spec-driven development: `/sdd` subcommands), `proposal` (file changes returned by a model, shown as a diff and written only after approval, except for `implement`, D-059), `project dir` (working directory at launch).

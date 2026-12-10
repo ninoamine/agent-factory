@@ -49,6 +49,6 @@ Interfaces are defined in the consuming package (application), implemented in `i
 
 Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
-- ARCH-11 Writes outside the config dir MUST go only through one approved-proposal writer in the application layer (SDD-46..51). No other component writes project files. ARCH-7 is unchanged.
-- ARCH-12 The only external process the tool may run is `git diff HEAD` (and listing untracked files) for `/sdd review`, plus the user's editor for `/sdd` `edit` (SDD-50) (SDD-56, D-037). It MUST sit behind an application-defined interface implemented in infrastructure, and MUST NOT use a shell.
+- ARCH-11 Writes outside the config dir MUST go only through one proposal writer in the application layer (SDD-46..51), after approval or, for `implement`, after the SDD-103 checks (D-059). No other component writes project files. ARCH-7 is unchanged.
+- ARCH-12 The only external process the tool may run is `git diff HEAD` (and listing untracked files) for `/sdd review`, `git status` for `/sdd implement` (SDD-108, D-059), plus the user's editor for `/sdd` `edit` (SDD-50) (SDD-56, D-037). It MUST sit behind an application-defined interface implemented in infrastructure, and MUST NOT use a shell.
 - ARCH-13 The `sdd` application package MUST resolve models through ROUTE and run them through EXEC (ARCH-5, ARCH-10). It MUST NOT import provider code.

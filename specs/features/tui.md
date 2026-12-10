@@ -1,6 +1,6 @@
 ---
 id: TUI
-status: implemented
+status: draft
 version: V1 (+V2 amendments)
 depends_on: [CFG, META, STRAT, ROUTE, EXEC, HIST, REFRESH]
 modules: [cmd/agent-factory, internal/cli]
@@ -87,7 +87,7 @@ None.
 V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - TUI-24 `/help` MUST also list `/sdd` and its subcommands (extends TUI-8).
-- TUI-25 When SDD asks for approval (SDD-49), MUST show the proposed files with their diffs, then the answers the proposal accepts (SDD-80): `yes`, `no`, `redo [feedback]`, `edit`, without `redo` on the SDD-77 status-only proposal. The next submitted line is the answer and MUST NOT be dispatched as a command. Ctrl+C at this prompt answers `no` and does not exit the app (like TUI-19).
+- TUI-25 When SDD asks for approval (SDD-49), MUST show the proposed files with their diffs, then the answers the proposal accepts (SDD-80): `yes`, `no`, `redo [feedback]`, `edit`, without `redo` on the SDD-77 status-only proposal. The next submitted line is the answer and MUST NOT be dispatched as a command. Ctrl+C at this prompt answers `no` and does not exit the app (like TUI-19). Not shown for `implement` (TUI-77).
 - TUI-26 For `edit` (SDD-50), MUST suspend the screen, run the editor in the terminal, then restore the screen and show the result. The editor launch sits behind an interface (SDD-60).
 - TUI-27 While an SDD subcommand runs or waits for approval, a routing request or another `/sdd` subcommand MUST be refused with an error naming the active subcommand (extends TUI-14). `/help`, `/models`, `/suggest` and `/history` (list) still run (TUI-13). `/history delete`, `/history clear` and `/refresh` are refused (TUI-15, REFRESH-10).
 - TUI-28 `/sdd init` confirmation (SDD-36) uses the TUI-19 prompt.
@@ -246,3 +246,11 @@ The summary, hidden file blocks and raw-answer fallback are SDD rules (SDD-81..9
 Out of scope for TUI-74..76: themes or configurable colors, coloring other output, side-by-side diffs, a command to show the hidden raw answer later (D-052).
 
 Open questions for TUI-74..76: none.
+
+### Direct implement writes (issue #32, D-059)
+
+- TUI-77 `/sdd implement` MUST NOT show an approval prompt or the `(yes/no/redo/edit) > ` prompt (TUI-25, TUI-26, TUI-62 do not apply, SDD-101). The prompt MUST stay the running prompt (TUI-63) through the git checks, the model run and the writes, and return to `> ` when the write report, rejection or refusal is shown (SDD-106, SDD-109). TUI-27 refusals apply until then. The write report's header and closing lines are cut like TUI-74; in the header, `written` MAY be green and `write failed` red, under TUI-75's rules.
+
+- AC74 (TUI-77): a fake `implement` run shows the running prompt, then the write report and `> `, with no `Write these files?` line and no `(yes/no` prompt. At 40x24 the report's header and closing lines are each one row of 40 columns. During the run, `/sdd review` is refused naming `/sdd implement`.
+
+Open questions for TUI-77: none.
