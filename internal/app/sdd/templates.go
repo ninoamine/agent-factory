@@ -110,6 +110,8 @@ Goal: <one sentence>
 
 - <ID>-1 <rule: one testable statement with MUST or MUST NOT>
 
+<!-- Never delete or reuse a rule. A removed rule stays as: - <ID>-<n> (withdrawn) <reason> -->
+
 ## Out of scope
 
 <what this feature does not do>
@@ -126,7 +128,7 @@ None.
 
 - What changes: <rules added, changed or removed>
 - Why: <reason>
-- Rules affected: <IDs; never renumber or reuse an ID>
+- Rules affected: <IDs; never renumber or reuse an ID. A removed rule keeps its line as "- <ID>-<n> (withdrawn) <reason>">
 - Impacts on other features: <list or none>
 - Decision to record in specs/decisions.md: <line or none>
 `},

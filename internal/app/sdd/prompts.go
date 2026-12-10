@@ -28,7 +28,7 @@ var instructions = map[string]string{
 	"spec": `You write a new feature spec. Follow specs/templates/feature.md. Use a unique feature id that is not in specs/index.md, put the file at specs/features/<name>.md, and add a matching row to specs/index.md (keep every existing row). Number rules as <ID>-1, <ID>-2, ... and add acceptance criteria.
 ` + proposalFormat,
 
-	"spec-change": `You change an existing feature spec. Follow specs/templates/change.md. Keep the feature id. Never renumber or reuse rule IDs. You may append decision lines to specs/decisions.md (append only: keep every existing line). The tool resets the feature status to draft.
+	"spec-change": `You change an existing feature spec. Follow specs/templates/change.md. Keep the feature id. Never renumber or reuse rule IDs. To remove a rule, replace its line with "- <ID>-<n> (withdrawn) <reason>"; never delete a rule line, and never reuse or reactivate a withdrawn id. A new rule takes the number after the highest existing rule id, withdrawn ones included. Acceptance criteria that cite only withdrawn rules may be removed. You may append decision lines to specs/decisions.md (append only: keep every existing line). The tool resets the feature status to draft.
 ` + proposalFormat,
 
 	"spec-validate": `You validate a feature spec: rules are testable and unambiguous, ids are unique, depends_on and modules are right, no open questions affect the build, and it does not contradict the common specs or the dependencies. If it is ready to implement, say so. If not, list the problems and return a corrected spec file.
@@ -42,6 +42,55 @@ var instructions = map[string]string{
 
 	"review": `You review the uncommitted changes against the conventions and the specs of the touched features: correctness, rule violations, missing tests, security. List findings by severity, putting the severity in the text of each problem. Do not return file blocks.
 ` + problemsFormat + "\n" + verdictFormat,
+}
+
+// addNotes puts notes before the answer format blocks, so the instruction
+// still ends with how to answer.
+func addNotes(instr, notes string) string {
+	at := len(instr)
+	for _, format := range []string{proposalFormat, problemsFormat} {
+		if i := strings.Index(instr, format); i >= 0 && i < at {
+			at = i
+		}
+	}
+	head := strings.TrimRight(instr[:at], "\n")
+	if notes == "" || at == len(instr) {
+		return instr + notes
+	}
+	return head + notes + "\n" + instr[at:]
+}
+
+// ruleNotes is what a feature adds to the instruction of spec-validate,
+// implement and spec-review: its withdrawn rules (SDD-97, SDD-98) and, when
+// rules are validated, the checkable-rule question (SDD-99).
+func ruleNotes(sub string, items []string, f Feature, text string) string {
+	_, withdrawn := splitRules(text, f.ID)
+	var out string
+	if len(withdrawn) > 0 {
+		names := "\nWithdrawn rules: " + strings.Join(withdrawn, ", ") + ". "
+		switch {
+		case sub == "spec-validate":
+			out = names + "Do not check them; they need no acceptance criterion."
+		case sub == "implement":
+			out = names + "Do not build them. You may remove code and tests that only serve them, by rewriting files; never delete a file."
+		case sub == "spec-review" && items == nil:
+			out = names + "They need no coverage and are not gaps."
+		}
+	}
+	if sub == "spec-validate" && (items == nil || items[0] == "rules") {
+		modules := strings.Join(f.Modules, ", ")
+		if modules == "" {
+			modules = "none"
+		}
+		which := "rule"
+		if len(withdrawn) > 0 {
+			which = "rule that is not withdrawn"
+		}
+		out += "\nThe feature's modules entries are: " + modules + ". A code review of this feature sees only the files under them. " +
+			"For each " + which + ", ask whether it can be checked from those files alone. Report a rule that cannot as a problem, " +
+			"with a suggested fix: reword the rule, add the path to modules, or move it to Out of scope."
+	}
+	return out
 }
 
 var subList = []string{"init", "roadmap <input>", "spec <input>", "spec <id> <input>", "spec-validate <id> [rules|acceptance|consistency|status]", "implement <id>", "spec-review <id> [rule-id ...|status]", "review"}

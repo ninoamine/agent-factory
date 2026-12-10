@@ -195,6 +195,9 @@ func (s *Service) buildChange(row IndexRow, files []File) ([]File, error) {
 		if missing := missingRuleIDs(old, text); len(missing) > 0 {
 			return nil, fmt.Errorf("proposal rejected: existing rule IDs must stay (never renumber, remove or reuse): missing %s", strings.Join(missing, ", "))
 		}
+		if back := reactivated(old, text, row.ID); len(back) > 0 { // SDD-95
+			return nil, fmt.Errorf("proposal rejected: withdrawn rules must stay withdrawn, as such lines in the ## Rules section: %s", strings.Join(back, ", "))
+		}
 	}
 	if hasPath(cleaned, decisionsPath) {
 		old, _ := s.read(decisionsPath)
@@ -210,7 +213,7 @@ var ruleIDRe = regexp.MustCompile(`(?m)^\s*[-*]\s+([A-Z][A-Z0-9]*-\d+)\b`)
 
 // missingRuleIDs lists rule IDs (lines like `- AUTH-3 ...`) of the old spec that
 // no longer appear as rules in the new one (SDD-64). A rule that is dropped is
-// kept in place with its ID, for example marked as removed in its text.
+// kept in place with its ID in the withdrawn form (SDD-93).
 func missingRuleIDs(oldText, newText string) []string {
 	have := map[string]bool{}
 	for _, m := range ruleIDRe.FindAllStringSubmatch(newText, -1) {
@@ -225,6 +228,20 @@ func missingRuleIDs(oldText, newText string) []string {
 		}
 	}
 	return missing
+}
+
+// reactivated lists rules withdrawn in the old spec that are not withdrawn in
+// the new one (SDD-95).
+func reactivated(oldText, newText, id string) []string {
+	_, old := splitRules(oldText, id)
+	_, nu := splitRules(newText, id)
+	var out []string
+	for _, r := range old {
+		if !slices.Contains(nu, r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func hasPath(files []File, rel string) bool {

@@ -23,7 +23,7 @@ Interactive Linux TUI that routes each request to exactly one configured model v
 
 ## V2 (planned, specs only)
 
-Not buildable until V1 is released as `v1.0.0` (D-022). The SDD spec is `implemented` up to SDD-92, including partial runs (D-044, D-045) and the result summary (SDD-81..92, D-052..D-055, D-057); withdrawn and checkable rules (SDD-93..100, D-058) are `draft`. Scope (D-042): SDD only, plus the TUI working indicator (D-047), input recall (D-049), wheel scrolling with a scroll hint (D-050) the input box state (D-051) and the result summary (D-052).
+Not buildable until V1 is released as `v1.0.0` (D-022). The SDD spec is `implemented`, including partial runs (D-044, D-045) and the result summary (SDD-81..92, D-052..D-055, D-057), and withdrawn and checkable rules (SDD-93..100, D-058). Scope (D-042): SDD only, plus the TUI working indicator (D-047), input recall (D-049), wheel scrolling with a scroll hint (D-050) the input box state (D-051) and the result summary (D-052).
 
 - **SDD workflow** (SDD): `/sdd` scaffolds spec-driven development in the user's project (`init`) and drives it: `roadmap`, `spec`, `spec-validate`, `implement`, `spec-review`, `review`. Optional partial runs of `spec-validate` and `spec-review` (SDD-66..74, D-044, issue #19). The service tells the screen whether an approval answer calls a model (SDD-79, D-048). Each subcommand runs on its mapped model (D-034); file changes are written only after the user approves the diff (D-033, D-035).
 - **Working indicator** (TUI-29..36, D-047, D-048, issue #16): animated `working... Ns` status line above the input box while a model run is in progress.

@@ -1,6 +1,6 @@
 ---
 id: SDD
-status: draft
+status: implemented
 version: V2
 depends_on: [CFG, ROUTE, EXEC, HIST, TUI]
 modules: [internal/app/sdd, internal/cli, internal/infra/editor, internal/infra/gitcli, internal/infra/storage]
@@ -137,7 +137,7 @@ A removed rule keeps its line and id as a withdrawn rule. Active rule: any rule 
 - SDD-96 `spec-review <id> <rule-id ...>` naming a withdrawn rule MUST be refused before any model call with `<rule-id> is withdrawn` and the list of active rule ids (SDD-67). No HIST record is written. SDD-71..73 count active rule ids only, so SDD-72 proposes `implemented` without the withdrawn ones, and `status` does not list them. A feature whose rules are all withdrawn has no rule ids (SDD-75).
 - SDD-97 The whole `spec-review` instruction (SDD-41) MUST name the feature's withdrawn rule ids, when there are any, and say they need no coverage and are not gaps. A whole `pass` then proposes `implemented` as SDD-54.
 - SDD-98 When the feature has withdrawn rules, the instructions of `spec-validate` (whole and every part, SDD-69) and `implement` MUST name them. `spec-validate`: they are not checked and need no acceptance criterion. `implement`: they MUST NOT be built, and code and tests that only serve them MAY be removed (within SDD-46 paths, by rewriting files; SDD-47 still forbids deletion).
-- SDD-99 The instruction of the whole `spec-validate` and of its `rules` part MUST list the feature's `modules` entries exactly as written in the front matter (or say there are none) and MUST ask, for each active rule, whether it can be checked from the files under those entries alone, as `spec-review` sees them (SDD-41, SDD-42). A rule that cannot be checked MUST be asked for as a problem (SDD-81) with a suggested fix: reword the rule, add the path to `modules`, or move it to Out of scope.
+- SDD-99 The instruction of the whole `spec-validate` and of its `rules` part MUST list the feature's `modules` entries as read from the front matter (or say there are none) and MUST ask, for each active rule, whether it can be checked from the files under those entries alone, as `spec-review` sees them (SDD-41, SDD-42). A rule that cannot be checked MUST be asked for as a problem (SDD-81) with a suggested fix: reword the rule, add the path to `modules`, or move it to Out of scope.
 - SDD-100 The built-in `specs/templates/feature.md` and `specs/templates/change.md` (SDD-35) MUST describe the SDD-93 form and say that a removed rule keeps its line and id. Existing projects keep their templates (SDD-36 never overwrites).
 
 ## Out of scope
