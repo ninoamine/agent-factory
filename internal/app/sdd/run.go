@@ -25,26 +25,55 @@ func (j *job) answers() string {
 	return validAnswers
 }
 
-// collector forwards output to the screen and keeps the model text.
+// collector keeps the model text and forwards it to the screen through the
+// display filter (SDD-88).
 type collector struct {
-	out execution.Output
-	mu  sync.Mutex
-	buf strings.Builder
+	out  execution.Output
+	mu   sync.Mutex
+	buf  strings.Builder
+	hide hider
 }
 
-func (c *collector) Chunk(t string)  { c.add(t); c.out.Chunk(t) }
-func (c *collector) Final(t string)  { c.add(t); c.out.Final(t) }
-func (c *collector) Notice(t string) { c.out.Notice(t) }
-func (c *collector) Error(t string)  { c.out.Error(t) }
-func (c *collector) add(t string) {
+func (c *collector) Chunk(t string) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.buf.WriteString(t)
-	c.mu.Unlock()
+	if v := c.hide.feed(t); v != "" {
+		c.out.Chunk(v)
+	}
 }
+
+func (c *collector) Final(t string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.buf.WriteString(t)
+	v := c.hide.feed(t)
+	c.out.Final(v + c.hide.flush())
+}
+
+func (c *collector) Notice(t string) { c.flush(); c.out.Notice(t) }
+func (c *collector) Error(t string)  { c.flush(); c.out.Error(t) }
+
+// flush shows text held outside a file block before whatever follows the
+// stream: the usage line, or the cancel notice and error (SDD-89).
+func (c *collector) flush() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if v := c.hide.flush(); v != "" {
+		c.out.Chunk(v)
+	}
+}
+
 func (c *collector) text() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.buf.String()
+}
+
+func (c *collector) state() (hid bool, lines int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.hide.hid, c.hide.hidden()
 }
 
 // prompt assembles instruction and labeled context, and enforces the size cap
@@ -94,29 +123,41 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 	col := &collector{out: out}
 	out.Notice(fmt.Sprintf("%s (/sdd %s):", d.Model, j.sub))
 	rec := s.Runner.RunSDD(ctx, cfg, d, j.sub, col)
-	if rec.Status != execution.StatusSuccess { // a partial run records nothing (SDD-71)
-		return Reply{Lines: []string{"nothing was written"}}, nil
+	hid, hidden := col.state()
+	if rec.Status != execution.StatusSuccess { // a partial run records nothing (SDD-71); no summary (SDD-86)
+		var lines []string
+		if hidden > 0 { // SDD-91
+			lines = append(lines, fmt.Sprintf("%d lines of file content were hidden and not shown", hidden))
+		}
+		return Reply{Lines: append(lines, "nothing was written")}, nil
 	}
+	text := col.text()
+	j.res = nil
+	if checking(j.sub) {
+		j.res = newResult(j, text)
+	}
+	var reply Reply
 	if j.items != nil {
-		return s.afterPartial(j, col.text())
+		reply, err = s.afterPartial(j, text)
+	} else {
+		reply, err = s.afterRun(j, text)
 	}
-	return s.afterRun(j, col.text())
+	if !reply.Waiting { // nothing to approve: the summary comes last (SDD-84)
+		reply.Summary, reply.Pass = j.res.lines(nil), j.res.passed()
+	}
+	if _, _, perr := parseProposal(text); perr != nil && hid { // SDD-90
+		reply.Lines = append([]string{rawHeader, strings.TrimRight(text, "\n")}, reply.Lines...)
+	}
+	return reply, err
 }
 
 func (s *Service) afterRun(j *job, text string) (Reply, error) {
-	pass, found := readVerdict(text)
-	note := ""
-	if j.sub == "spec-validate" || j.sub == "spec-review" || j.sub == "review" {
-		note = "verdict: " + map[bool]string{true: "pass", false: "fail"}[pass]
-		if !found {
-			note += " (no VERDICT marker found; counted as fail)"
-		}
-	}
+	pass, _ := readVerdict(text)
 	if j.sub == "review" {
-		return Reply{Lines: []string{note, "review writes nothing"}}, nil
+		return Reply{Lines: []string{"review writes nothing"}}, nil
 	}
 	if j.sub == "spec-review" && !pass {
-		return Reply{Lines: []string{note, "the gaps are shown above; nothing was written"}}, nil
+		return Reply{Lines: []string{"the gaps are shown above; nothing was written"}}, nil
 	}
 	j.pass = pass
 
@@ -127,7 +168,7 @@ func (s *Service) afterRun(j *job, text string) (Reply, error) {
 	statusOnly := j.sub == "spec-review" || (j.sub == "spec-validate" && pass)
 	if perr != nil && !statusOnly {
 		if j.sub == "spec-validate" { // fail without a corrected spec
-			return Reply{Lines: []string{note, "no corrected spec was proposed; the problems are shown above; nothing was written"}}, nil
+			return Reply{Lines: []string{"no corrected spec was proposed; the problems are shown above; nothing was written"}}, nil
 		}
 		return Reply{}, fmt.Errorf("could not read the proposal: %v. The raw output is shown above; nothing was written", perr) // SDD-45
 	}
@@ -135,23 +176,20 @@ func (s *Service) afterRun(j *job, text string) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	r, err := s.present(j, final, text)
-	if note != "" {
-		r.Lines = append([]string{note}, r.Lines...)
-	}
-	return r, err
+	return s.present(j, final, text)
 }
 
 // present shows each changed file with a diff and waits for approval (SDD-48).
 func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 	var changed []File
-	var lines []string
+	var lines, paths []string
 	for _, f := range files {
 		old, exists := s.read(f.Path)
 		if exists && old == f.Content {
 			continue
 		}
 		changed = append(changed, f)
+		paths = append(paths, f.Path)
 		kind := "changed"
 		if !exists {
 			kind = "new"
@@ -162,11 +200,12 @@ func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 	if len(changed) == 0 {
 		return Reply{Lines: []string{"the proposal changes nothing; nothing was written"}}, nil
 	}
-	lines = append(lines, "Write these files? "+j.answers())
+	diff := strings.Join(lines, "\n")
 	s.mu.Lock()
 	s.pend = &pending{j: j, files: changed, raw: raw}
 	s.mu.Unlock()
-	return Reply{Lines: []string{strings.Join(lines, "\n")}, Waiting: true}, nil
+	return Reply{Diff: diff, Summary: j.res.lines(paths), Pass: j.res.passed(),
+		Prompt: "Write these files? " + j.answers(), Waiting: true}, nil
 }
 
 // AnswerRunsModel reports whether answering the waiting proposal with line

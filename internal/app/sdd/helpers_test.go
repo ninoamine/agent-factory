@@ -241,7 +241,18 @@ func (e *env) answer(line string, replies ...string) (Reply, error) {
 	return e.svc.Answer(context.Background(), line, e.out)
 }
 
-func joined(r Reply) string { return strings.Join(r.Lines, "\n") }
+// joined is everything the reply puts on screen, in the screen's order.
+func joined(r Reply) string {
+	all := append([]string(nil), r.Lines...)
+	if r.Diff != "" {
+		all = append(all, r.Diff)
+	}
+	all = append(all, r.Summary...)
+	if r.Prompt != "" {
+		all = append(all, r.Prompt)
+	}
+	return strings.Join(all, "\n")
+}
 
 func errText(err error) string {
 	if err == nil {

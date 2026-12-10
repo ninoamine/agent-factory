@@ -77,6 +77,8 @@ Partial runs are for models or providers that cannot finish a whole run (for exa
 
 Every file change needs your approval. The tool shows each proposed file with a diff, then you answer `yes`, `no`, `redo [feedback]` or `edit` (opens the proposal in `$VISUAL` or `$EDITOR`). Nothing is written before `yes`, files are written atomically, deletions and paths outside the allowed ones for that subcommand are rejected, and `models.json` and `strategies.json` are never written. Only one `/sdd` subcommand runs at a time. Each model run is one request on one model and one line in `history.jsonl` (with an `sdd` field and no text).
 
+While a `/sdd` run streams, the content of proposed files is hidden; it appears in the diff, or raw if the proposal cannot be read. After `spec-validate`, `spec-review` and `review`, a summary shows `PASS` or `FAIL`, the numbered problems and the proposed files, just above the approval prompt, or at the end when there is nothing to approve. Added and removed diff lines and the verdict are colored; set `NO_COLOR` to turn that color off.
+
 Each subcommand uses a routing command. Defaults: `implement` uses `/code`; the others use `/reason`. Override them with an optional `sdd` object in your `strategies.json`:
 
 ```json

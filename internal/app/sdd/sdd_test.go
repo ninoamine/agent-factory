@@ -389,7 +389,7 @@ func TestSDD54_ValidateVerdicts(t *testing.T) { // AC12
 		t.Run("SDD-54 "+name+" stays draft", func(t *testing.T) {
 			e := pass(t)
 			r, err := e.run("spec-validate AUTH", reply)
-			if err != nil || !r.Waiting || !strings.Contains(joined(r), "verdict: fail") {
+			if err != nil || !r.Waiting || !strings.Contains(joined(r), "spec-validate AUTH: FAIL") {
 				t.Fatalf("%v %q", err, joined(r))
 			}
 			e.answer("yes")
@@ -460,7 +460,7 @@ func TestSDD56_Review(t *testing.T) { // AC15
 	e.write("notes.bin", "a\x00b")
 	r, err := e.run("review", "A finding.\nVERDICT: fail\n")
 	p := e.adapter.lastPrompt()
-	if err != nil || r.Waiting || !strings.Contains(joined(r), "verdict: fail") {
+	if err != nil || r.Waiting || !strings.Contains(strings.Join(r.Summary, "\n"), "review: FAIL") {
 		t.Fatalf("%v %+v", err, r)
 	}
 	for _, want := range []string{"=== git diff HEAD ===", "=== specs/features/auth.md ===", "untracked: src/auth/new.go", "=== specs/common/conventions.md ===", "=== AGENTS.md ==="} {

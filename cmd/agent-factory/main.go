@@ -64,6 +64,9 @@ func run() error {
 	if !mouse {
 		m.DisableMouse()
 	}
+	if cli.NoColor(os.Getenv) { // TUI-75
+		m.DisableColor()
+	}
 	opts := programOptions(mouse)
 	if tty := terminalInput(os.Stdin, "/dev/tty"); tty != nil {
 		if tty != os.Stdin {

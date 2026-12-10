@@ -230,3 +230,19 @@ Prompt: the text before the typed text in the input box. Run in progress: a rout
 Out of scope for TUI-61..73: themes or colors, changes to the working indicator or scroll hint (TUI-29..36, TUI-50..60), queuing lines during a run, new keybindings.
 
 Open questions for TUI-61..73: none.
+
+### Result summary and diff display (issue #24, D-052)
+
+The summary, hidden file blocks and raw-answer fallback are SDD rules (SDD-81..91); the screen renders them as output lines (TUI-3).
+
+- TUI-74 The SDD-83 header and closing lines MUST be cut to the window width, so each takes one row at any width (they are not wrapped by TUI-22). The `─` filler MUST end the line at the window width, or in a wider window at 60 columns, or one `─` after a header text that is longer (SDD-83). The header's text is cut at the right end when it is wider than the window.
+- TUI-75 In SDD diffs (SDD-48), lines starting with `+` MAY be green and lines starting with `-` red; in the SDD-83 header, `PASS` MAY be green and `FAIL` red. The `+`, `-`, `PASS` and `FAIL` text MUST stay, so color is never the only difference (TUI-6). When `NO_COLOR` is set to a non-empty value, MUST NOT add color.
+- TUI-76 Color codes and the TUI-74 cut MUST NOT change the text in the output area beyond the cut: text copied from the screen holds the same characters as with `NO_COLOR=1` (keeps TUI-23).
+
+- AC71 (TUI-74): at 80x24 the SDD-83 header and closing line are each one row of 60 columns; at 40x24 each is one row of 40 columns; a header for `spec-validate` with a 50-character id is one row at 40x24.
+- AC72 (TUI-75): with a fake `fail` proposal and `NO_COLOR=1`, the rendered screen holds no color codes, every added diff line starts with `+`, every removed line with `-`, and the header ends in `FAIL`.
+- AC73 (TUI-75,76): without `NO_COLOR`, the same screen with color codes stripped equals the `NO_COLOR=1` screen.
+
+Out of scope for TUI-74..76: themes or configurable colors, coloring other output, side-by-side diffs, a command to show the hidden raw answer later (D-052).
+
+Open questions for TUI-74..76: none.

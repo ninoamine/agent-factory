@@ -77,6 +77,7 @@ type Model struct {
 	recall        recall // Up/Down input recall (TUI-37..49)
 	out           output
 	noMouse       bool // mouse capture is off (TUI-54); only changes the scroll hint
+	noColor       bool // NO_COLOR is set: no diff or verdict color (TUI-75)
 
 	loaded     bool
 	loadFailed bool
@@ -263,6 +264,12 @@ func (m *Model) mouse(e tea.MouseMsg) {
 		m.out.scrollLines(m.width, m.pageSize(), -wheelStep)
 	}
 }
+
+// NoColor reports whether NO_COLOR turns color off (TUI-75).
+func NoColor(getenv func(string) string) bool { return getenv("NO_COLOR") != "" }
+
+// DisableColor stops the screen from coloring diffs and verdicts (TUI-75).
+func (m *Model) DisableColor() { m.noColor = true }
 
 // MouseCapture reports whether the app should capture the mouse (TUI-54).
 func MouseCapture(getenv func(string) string) bool {
@@ -684,9 +691,12 @@ func (m *Model) onSDD(msg sddMsg) {
 	for _, l := range msg.r.Lines {
 		m.addLines(toLines(kindInfo, l))
 	}
+	m.addLines(diffLines(msg.r.Diff))
 	if msg.err != nil && !errors.Is(msg.err, context.Canceled) {
 		m.addLines(toLines(kindError, msg.err.Error()))
 	}
+	m.addLines(summaryLines(msg.r.Summary, msg.r.Pass)) // SDD-84: after any error
+	m.addLines(toLines(kindInfo, msg.r.Prompt))
 	switch {
 	case msg.r.Waiting: // TUI-25
 		m.approval = true

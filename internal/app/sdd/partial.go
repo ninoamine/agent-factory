@@ -171,30 +171,25 @@ func partialInstruction(sub string, items []string) string {
 	if sub == "spec-validate" {
 		p := items[0]
 		return "You validate one part of a feature spec: " + p + ". Check only this: " + partChecks[p] +
-			". List the problems you find. Do not return file blocks, and do not copy or rewrite the spec.\n" + verdictFormat
+			". List the problems you find. Do not return file blocks, and do not copy or rewrite the spec.\n" + problemsFormat + "\n" + verdictFormat
 	}
 	return "You review the code under the feature's modules against these rules of its spec only: " + strings.Join(items, ", ") +
-		". For each, say covered or not, and list gaps. Do not return file blocks, and do not copy the spec.\n" + verdictFormat
+		". For each, say covered or not, and list gaps. Do not return file blocks, and do not copy the spec.\n" + problemsFormat + "\n" + verdictFormat
 }
 
 // afterPartial records the verdict and proposes the status change once all
 // items pass (SDD-70, SDD-71, SDD-72).
 func (s *Service) afterPartial(j *job, text string) (Reply, error) {
-	pass, found := readVerdict(text)
-	note := "verdict: " + map[bool]string{true: "pass", false: "fail"}[pass]
-	if !found {
-		note += " (no VERDICT marker found; counted as fail)"
-	}
-	note += " for " + strings.Join(j.items, ", ")
+	pass, _ := readVerdict(text)
 	if j.refp != nil && j.refp() != j.fp { // SDD-78
-		return Reply{Lines: []string{note, "warning: the files changed during the run; the result was not kept and nothing was written. Run it again"}}, nil
+		return Reply{Lines: []string{"warning: the files changed during the run; the result was not kept and nothing was written. Run it again"}}, nil
 	}
 	if !s.record(partialKey(j.sub, j.id), j.fp, j.items, pass, j.all) {
 		msg := "partial run: nothing was written. See /sdd " + j.sub + " " + j.id + " status"
 		if !pass {
 			msg = "the problems are shown above; " + msg
 		}
-		return Reply{Lines: []string{note, msg}}, nil
+		return Reply{Lines: []string{msg}}, nil
 	}
 	j.allPassed = true // no redo on this proposal (SDD-77)
 	j.pass = true      // an `edit` re-check keeps the status-only proposal (SDD-72, SDD-49)
@@ -203,6 +198,6 @@ func (s *Service) afterPartial(j *job, text string) (Reply, error) {
 		return Reply{}, err
 	}
 	r, err := s.present(j, final, text)
-	r.Lines = append([]string{note, "all parts passed on the current files"}, r.Lines...)
+	r.Lines = append([]string{"all parts passed on the current files"}, r.Lines...)
 	return r, err
 }
