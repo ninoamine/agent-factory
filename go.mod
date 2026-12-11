@@ -3,9 +3,9 @@ module github.com/ninoamine/agent-factory
 go 1.27.5
 
 require (
-	github.com/charmbracelet/bubbles v0.21.1
-	github.com/charmbracelet/bubbletea v1.3.11
-	github.com/charmbracelet/lipgloss v1.1.1
+	github.com/charmbracelet/bubbles/v2 v2.2.2
+	github.com/charmbracelet/bubbletea/v2 v2.3.0
+	github.com/charmbracelet/lipgloss/v2 v2.1.1
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/muesli/termenv v0.16.0
