@@ -288,3 +288,8 @@ func errText(err error) string {
 
 // fakeFilesCheck only proves that the Files interface can be implemented by tests.
 type fakeFilesCheck struct{ storage.ProjectFiles }
+
+// decisionBlock is a DECISIONS block with the given entries (SDD-127).
+func decisionBlock(entries ...string) string {
+	return "=== DECISIONS ===\n" + strings.Join(entries, "\n") + "\n=== END DECISIONS ===\n"
+}

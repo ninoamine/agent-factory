@@ -211,6 +211,9 @@ func partialInstruction(sub string, items []string) string {
 // items pass (SDD-70, SDD-71, SDD-72).
 func (s *Service) afterPartial(j *job, text string) (Reply, error) {
 	pass, _ := readVerdict(text)
+	if _, err := j.readEntries(text); err != nil { // SDD-131
+		return Reply{}, j.reject(err)
+	}
 	if j.refp != nil && j.refp() != j.fp { // SDD-78
 		return Reply{Lines: []string{"warning: the files changed during the run; the result was not kept and nothing was written. Run it again"}}, nil
 	}

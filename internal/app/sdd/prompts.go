@@ -10,6 +10,15 @@ const proposalFormat = `Return file changes in exactly this format, one block pe
 
 Do not change the status of a feature; the tool does that. Text outside the blocks is allowed and is shown to the user.`
 
+// decisionsFormat asks for new decision entries only (SDD-127).
+const decisionsFormat = `New decisions go in one block, one line per decision (the decision and its reason), in exactly this format:
+
+=== DECISIONS ===
+<decision and reason>
+=== END DECISIONS ===
+
+Give no id, date, table markup or status: the tool adds them. Do not repeat existing entries. Leave the block out when no decision was made. Never put specs/decisions.md in a file block.`
+
 const verdictFormat = `End your answer with one line, exactly "VERDICT: pass" or "VERDICT: fail".`
 
 // problemsFormat is the problem list the checking subcommands ask for (SDD-81).
@@ -24,14 +33,14 @@ If a problem lies in a dependency feature (a feature the checked feature depends
 
 // instructions are the built-in instruction per subcommand (SDD-41).
 var instructions = map[string]string{
-	"roadmap": `You maintain the project roadmap. Using the project description, the current roadmap, the template and the decisions, update specs/roadmap.md for the request in the input. If a decision was made, append it to specs/decisions.md (append only: keep every existing line).
-` + proposalFormat,
+	"roadmap": `You maintain the project roadmap. Using the project description, the current roadmap, the template and the decisions, update specs/roadmap.md for the request in the input. If a decision was made, add it as one line in the decisions block described below; never return specs/decisions.md as a file.
+` + proposalFormat + "\n\n" + decisionsFormat,
 
 	"spec": `You write a new feature spec. Follow specs/templates/feature.md. Use a unique feature id that is not in specs/index.md, put the file at specs/features/<name>.md, and add a matching row to specs/index.md (keep every existing row). Number rules as <ID>-1, <ID>-2, ... and add acceptance criteria.
 ` + proposalFormat,
 
-	"spec-change": `You change an existing feature spec. Follow specs/templates/change.md. Keep the feature id. Never renumber or reuse rule IDs. To remove a rule, replace its line with "- <ID>-<n> (withdrawn) <reason>"; never delete a rule line, and never reuse or reactivate a withdrawn id. A new rule takes the number after the highest existing rule id, withdrawn ones included. Acceptance criteria that cite only withdrawn rules may be removed. You may append decision lines to specs/decisions.md (append only: keep every existing line). The tool resets the feature status to draft.
-` + proposalFormat,
+	"spec-change": `You change an existing feature spec. Follow specs/templates/change.md. Keep the feature id. Never renumber or reuse rule IDs. To remove a rule, replace its line with "- <ID>-<n> (withdrawn) <reason>"; never delete a rule line, and never reuse or reactivate a withdrawn id. A new rule takes the number after the highest existing rule id, withdrawn ones included. Acceptance criteria that cite only withdrawn rules may be removed. If a decision was made, add it as one line in the decisions block described below; never return specs/decisions.md as a file. The tool resets the feature status to draft.
+` + proposalFormat + "\n\n" + decisionsFormat,
 
 	"spec-validate": `You validate a feature spec: rules are testable and unambiguous, ids are unique, depends_on and modules are right, no open questions affect the build, and it does not contradict the common specs or the dependencies. If it is ready to implement, say so. If not, list the problems and return a corrected spec file.
 ` + proposalFormat + "\n" + problemsFormat + "\n" + verdictFormat,
