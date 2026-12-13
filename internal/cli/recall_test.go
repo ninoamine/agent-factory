@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/ninoamine/agent-factory/internal/app/execution"
 	"github.com/ninoamine/agent-factory/internal/app/history"
@@ -16,15 +16,15 @@ import (
 )
 
 func (h *harness) typeText(s string) {
-	h.feed(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)})
+	h.feed(keyText(s))
 }
 
 // press sends one key and checks the input box content afterwards.
-func (h *harness) press(k tea.KeyType, want string) {
+func (h *harness) press(k tea.Key, want string) {
 	h.t.Helper()
 	h.key(k)
 	if got := h.m.input.Value(); got != want {
-		h.t.Fatalf("after %s: input %q, want %q", k, got, want)
+		h.t.Fatalf("after %s: input %q, want %q", k.String(), got, want)
 	}
 }
 
@@ -47,23 +47,23 @@ func TestTUI37_TUI43_RefusedLineIsRecalled(t *testing.T) { // AC31
 		if !strings.Contains(h.all(), "unknown command") {
 			t.Fatalf("expected a refusal:\n%s", h.all())
 		}
-		h.press(tea.KeyUp, "/ssd roadmap x")
+		h.press(keyUp, "/ssd roadmap x")
 	})
 }
 
 func TestTUI43_TUI44_UpAndDownWalkTheList(t *testing.T) { // AC32
 	t.Run("TUI-43 TUI-44 up and down walk the list", func(t *testing.T) {
 		h := recallReady(t)
-		h.press(tea.KeyUp, "")
+		h.press(keyUp, "")
 		h.typeText("kept")
-		h.press(tea.KeyUp, "kept") // empty list
+		h.press(keyUp, "kept") // empty list
 		h.m.input.SetValue("")
 		h.submit("a", "b")
-		h.press(tea.KeyUp, "b")
-		h.press(tea.KeyUp, "a")
-		h.press(tea.KeyUp, "a")
-		h.press(tea.KeyDown, "b")
-		h.press(tea.KeyDown, "")
+		h.press(keyUp, "b")
+		h.press(keyUp, "a")
+		h.press(keyUp, "a")
+		h.press(keyDown, "b")
+		h.press(keyDown, "")
 	})
 }
 
@@ -72,9 +72,9 @@ func TestTUI44_TUI45_DraftIsRestored(t *testing.T) { // AC33
 		h := recallReady(t)
 		h.submit("a")
 		h.typeText("dra")
-		h.press(tea.KeyDown, "dra")
-		h.press(tea.KeyUp, "a")
-		h.press(tea.KeyDown, "dra")
+		h.press(keyDown, "dra")
+		h.press(keyUp, "a")
+		h.press(keyDown, "dra")
 	})
 }
 
@@ -84,7 +84,7 @@ func TestTUI41_ConfirmationAnswerNotRecorded(t *testing.T) { // AC34
 		h.send("/history clear")
 		h.waitScreen("Delete all history entries?")
 		h.submit("n")
-		h.press(tea.KeyUp, "/history clear")
+		h.press(keyUp, "/history clear")
 	})
 }
 
@@ -102,7 +102,7 @@ func TestTUI40_InMemoryOnly(t *testing.T) { // AC35
 		h := ready(t, b)
 		h.send("/code secret-text")
 		h.waitFor("the run to end", func() bool { return !h.m.running })
-		h.press(tea.KeyUp, "/code secret-text")
+		h.press(keyUp, "/code secret-text")
 		h.m.Wait()
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("history.jsonl not written: %v", err)
@@ -120,7 +120,7 @@ func TestTUI40_InMemoryOnly(t *testing.T) { // AC35
 		if err != nil {
 			t.Fatal(err)
 		}
-		recallReady(t).press(tea.KeyUp, "")
+		recallReady(t).press(keyUp, "")
 	})
 }
 
@@ -128,15 +128,15 @@ func TestTUI39_BlankAndRepeatedLines(t *testing.T) { // AC36
 	t.Run("TUI-39 blank and repeated lines", func(t *testing.T) {
 		h := recallReady(t)
 		h.submit("a", "a", "", "   ")
-		h.press(tea.KeyUp, "a")
-		h.press(tea.KeyUp, "a")
+		h.press(keyUp, "a")
+		h.press(keyUp, "a")
 		if n := len(h.m.recall.entries); n != 1 {
 			t.Fatalf("%d entries, want 1", n)
 		}
 		h.submit("b", "a")
-		h.press(tea.KeyUp, "a")
-		h.press(tea.KeyUp, "b")
-		h.press(tea.KeyUp, "a")
+		h.press(keyUp, "a")
+		h.press(keyUp, "b")
+		h.press(keyUp, "a")
 	})
 }
 
@@ -144,7 +144,7 @@ func TestTUI38_LineKeptAsTyped(t *testing.T) { // AC37
 	t.Run("TUI-38 line kept as typed", func(t *testing.T) {
 		h := recallReady(t)
 		h.submit("  /models  ")
-		h.press(tea.KeyUp, "  /models  ")
+		h.press(keyUp, "  /models  ")
 	})
 }
 
@@ -152,27 +152,27 @@ func TestTUI46_TUI47_EditingARecalledLine(t *testing.T) { // AC38
 	t.Run("TUI-46 TUI-47 editing a recalled line", func(t *testing.T) {
 		h := recallReady(t)
 		h.submit("a", "b")
-		h.press(tea.KeyUp, "b")
+		h.press(keyUp, "b")
 		h.typeText("x")
 		if got := h.m.input.Value(); got != "bx" {
 			t.Fatalf("cursor not at the end: %q", got)
 		}
-		h.press(tea.KeyUp, "a")
-		h.press(tea.KeyDown, "b")
+		h.press(keyUp, "a")
+		h.press(keyDown, "b")
 		h.typeText("y")
-		h.key(tea.KeyEnter)
+		h.key(keyEnter)
 		h.settle()
 		if !strings.Contains(h.all(), "> by") {
 			t.Fatalf("edited line not submitted:\n%s", h.all())
 		}
-		h.press(tea.KeyUp, "by")
-		h.press(tea.KeyUp, "b")
+		h.press(keyUp, "by")
+		h.press(keyUp, "b")
 	})
 	t.Run("TUI-46 cursor moves to the end over a shorter draft", func(t *testing.T) {
 		h := recallReady(t)
 		h.submit("hello")
 		h.typeText("d") // the cursor is after one character
-		h.press(tea.KeyUp, "hello")
+		h.press(keyUp, "hello")
 		h.typeText("!")
 		if got := h.m.input.Value(); got != "hello!" {
 			t.Fatalf("cursor not at the end: %q", got)
@@ -184,15 +184,15 @@ func TestTUI48_EnterEndsNavigation(t *testing.T) { // AC39
 	t.Run("TUI-48 enter ends navigation", func(t *testing.T) {
 		h := recallReady(t)
 		h.submit("a", "b")
-		h.press(tea.KeyUp, "b")
-		h.press(tea.KeyUp, "a")
-		h.key(tea.KeyEnter)
+		h.press(keyUp, "b")
+		h.press(keyUp, "a")
+		h.key(keyEnter)
 		h.settle()
-		h.press(tea.KeyUp, "a")
-		h.press(tea.KeyUp, "b")
+		h.press(keyUp, "a")
+		h.press(keyUp, "b")
 		h.m.input.SetValue("")
-		h.key(tea.KeyEnter) // an empty line ends navigation too
-		h.press(tea.KeyUp, "a")
+		h.key(keyEnter) // an empty line ends navigation too
+		h.press(keyUp, "a")
 	})
 }
 
@@ -203,7 +203,7 @@ func TestTUI37_RefusedAndFailedLinesRecorded(t *testing.T) { // AC40
 		defer close(b.loadGate)
 		h := newHarness(t, b)
 		h.send("/models")
-		h.press(tea.KeyUp, "/models")
+		h.press(keyUp, "/models")
 	})
 	t.Run("TUI-37 refused while a request runs", func(t *testing.T) {
 		a := newAdapter()
@@ -211,7 +211,7 @@ func TestTUI37_RefusedAndFailedLinesRecorded(t *testing.T) { // AC40
 		h.send("/code first")
 		h.waitScreen("Hel")
 		h.send("/code hi")
-		h.press(tea.KeyUp, "/code hi")
+		h.press(keyUp, "/code hi")
 		close(a.gate)
 		h.waitFor("the run to end", func() bool { return !h.m.running })
 	})
@@ -221,7 +221,7 @@ func TestTUI37_RefusedAndFailedLinesRecorded(t *testing.T) { // AC40
 		h := ready(t, newBackend(a))
 		h.send("/code fails")
 		h.waitScreen("provider_failure")
-		h.press(tea.KeyUp, "/code fails")
+		h.press(keyUp, "/code fails")
 	})
 }
 
@@ -235,12 +235,12 @@ func TestTUI41_TUI42_Prompts(t *testing.T) { // AC41
 			h.send(tc.command)
 			h.waitScreen(tc.prompt)
 			h.typeText("ye")
-			h.press(tea.KeyUp, "ye")
-			h.press(tea.KeyDown, "ye")
+			h.press(keyUp, "ye")
+			h.press(keyDown, "ye")
 			h.typeText("s")
-			h.key(tea.KeyEnter)
+			h.key(keyEnter)
 			h.settle()
-			h.press(tea.KeyUp, tc.command)
+			h.press(keyUp, tc.command)
 		})
 	}
 }
@@ -252,10 +252,10 @@ func TestTUI49_RecallDuringStream(t *testing.T) { // AC42
 		h.submit("a", "b")
 		h.send("/code go")
 		h.waitScreen("Hel")
-		h.press(tea.KeyUp, "/code go")
-		h.press(tea.KeyUp, "b")
-		h.press(tea.KeyUp, "a")
-		h.press(tea.KeyDown, "b")
+		h.press(keyUp, "/code go")
+		h.press(keyUp, "b")
+		h.press(keyUp, "a")
+		h.press(keyDown, "b")
 		if !h.m.running {
 			t.Fatal("the stream must keep going")
 		}
@@ -273,21 +273,21 @@ func TestTUI49_ScrollingUnchanged(t *testing.T) { // AC43
 		}
 		h.m.add(kindInfo, "newest")
 		h.typeText("dra")
-		bottom := h.m.View()
-		h.press(tea.KeyUp, "a")
-		h.press(tea.KeyDown, "dra")
-		if h.m.View() != bottom {
+		bottom := h.m.screen()
+		h.press(keyUp, "a")
+		h.press(keyDown, "dra")
+		if h.m.screen() != bottom {
 			t.Fatal("Up/Down must not scroll the output")
 		}
-		h.press(tea.KeyPgUp, "dra")
+		h.press(keyPgUp, "dra")
 		if h.m.out.scroll != h.m.pageSize() {
 			t.Fatalf("PgUp scrolled %d lines, want one page of %d", h.m.out.scroll, h.m.pageSize())
 		}
-		if strings.Contains(h.m.View(), "newest") {
+		if strings.Contains(h.m.screen(), "newest") {
 			t.Fatal("PgUp must scroll up")
 		}
-		h.press(tea.KeyPgDown, "dra")
-		if h.m.View() != bottom {
+		h.press(keyPgDn, "dra")
+		if h.m.screen() != bottom {
 			t.Fatal("PgDn must return by one page")
 		}
 	})

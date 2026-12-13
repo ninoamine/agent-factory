@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
 
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
@@ -67,7 +67,7 @@ func run() error {
 	if cli.NoColor(os.Getenv) { // TUI-75
 		m.DisableColor()
 	}
-	opts := programOptions(mouse)
+	var opts []tea.ProgramOption
 	if tty := terminalInput(os.Stdin, "/dev/tty"); tty != nil {
 		if tty != os.Stdin {
 			defer tty.Close()
@@ -104,25 +104,8 @@ func terminalInput(stdin *os.File, ttyPath string) *os.File {
 	return tty
 }
 
-// programOptions sets up the full-screen program, with mouse capture when on (TUI-54).
-func programOptions(mouse bool) []tea.ProgramOption {
-	opts := []tea.ProgramOption{tea.WithAltScreen()}
-	if mouse {
-		opts = append(opts, tea.WithMouseCellMotion())
-	}
-	return opts
-}
-
-// resume restores the screen after the editor. Bubble Tea turns mouse capture
-// off on release but not back on, so ask for it again (TUI-50, TUI-54).
+// resume restores the screen after the editor. The view sets mouse capture, so
+// the repaint turns it back on (TUI-50, TUI-54).
 func resume(p *tea.Program, mouse bool) func() error {
-	return func() error {
-		if err := p.RestoreTerminal(); err != nil {
-			return err
-		}
-		if mouse {
-			p.Send(tea.EnableMouseCellMotion())
-		}
-		return nil
-	}
+	return func() error { return p.RestoreTerminal() }
 }

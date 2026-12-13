@@ -5,7 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
@@ -214,6 +215,9 @@ var (
 )
 
 func (l line) render(noColor bool) string {
+	if noColor { // TUI-75; color never changes the text (TUI-76)
+		return l.text
+	}
 	switch l.kind {
 	case kindWarning:
 		return warnStyle.Render(l.text)
@@ -221,9 +225,6 @@ func (l line) render(noColor bool) string {
 		return errStyle.Render(l.text)
 	case kindEcho:
 		return dimStyle.Render(l.text)
-	}
-	if noColor { // TUI-75; color never changes the text (TUI-76)
-		return l.text
 	}
 	switch l.kind {
 	case kindAdded:
@@ -249,8 +250,26 @@ func colorWord(text, word string, style lipgloss.Style) string {
 	return text[:i] + style.Render(word) + text[i+len(word):]
 }
 
-// View draws the output area above a one-line input box (TUI-1).
-func (m *Model) View() string {
+// View is the full-screen view; mouse capture follows TUI-54.
+func (m *Model) View() tea.View {
+	v := tea.NewView(m.screen())
+	v.AltScreen = true
+	if c := m.input.Cursor(); c != nil {
+		c.Y = m.pageSize()
+		if m.showStatus() {
+			c.Y++
+		}
+		c.X = max(0, c.X-m.inputCut())
+		v.Cursor = c
+	}
+	if !m.noMouse {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
+	return v
+}
+
+// screen draws the output area above a one-line input box (TUI-1).
+func (m *Model) screen() string {
 	h := m.pageSize()
 	rl := m.out.wrapped(m.width)
 	scroll := min(m.out.scroll, max(0, len(rl)-h))
@@ -264,7 +283,11 @@ func (m *Model) View() string {
 		rows = append(rows, "")
 	}
 	if m.showStatus() { // TUI-32, TUI-59: status line, never part of the output area
-		rows = append(rows, dimStyle.Render(m.statusLine()))
+		if m.noColor {
+			rows = append(rows, m.statusLine())
+		} else {
+			rows = append(rows, dimStyle.Render(m.statusLine()))
+		}
 	}
 	return strings.Join(rows, "\n") + "\n" + m.inputView()
 }
@@ -273,10 +296,15 @@ func (m *Model) View() string {
 // the cursor it drops columns from the left, so the cursor stays (TUI-70).
 func (m *Model) inputView() string {
 	v := m.input.View()
-	if over := ansi.StringWidth(v) - m.width; over > 0 {
+	if over := m.inputCut(); over > 0 {
 		v = ansi.TruncateLeft(v, over, "")
 	}
 	return v
+}
+
+// inputCut is how many columns inputView drops from the left.
+func (m *Model) inputCut() int {
+	return max(0, ansi.StringWidth(m.input.View())-m.width)
 }
 
 var routingHelp = map[domain.RoutingCommand]string{
