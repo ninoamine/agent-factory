@@ -213,3 +213,7 @@ Enter sends. Up/Down recall previously sent lines (kept in memory only, lost on 
 | `type` missing error | Every provider needs `"type"`: `anthropic`, `openai` or `ollama` |
 
 Other providers (Anthropic, OpenRouter, Ollama, ...) are covered in the [README](../README.md#providers).
+
+## 5. Next: build a project with `/sdd`
+
+Once your models work, the [SDD tutorial](tutorial-sdd.md) walks through spec-driven development with `/sdd`: a small FastAPI and PostgreSQL API built from an empty folder, step by step, with the usual errors and their fixes.

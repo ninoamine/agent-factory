@@ -2,7 +2,7 @@
 
 Run several AI models as one team from a terminal. You choose the model for each request with an explicit routing command; nothing is chosen for you.
 
-New here? Read the **[guide](docs/guide.md)**: how routing and `/suggest` work, and a step-by-step Groq tutorial.
+New here? Read the **[guide](docs/guide.md)**: how routing and `/suggest` work, and a step-by-step Groq tutorial. To build a project with `/sdd`, follow the **[SDD tutorial](docs/tutorial-sdd.md)**: a small FastAPI API from an empty folder to two implemented features.
 
 ## Install and run
 
@@ -55,7 +55,7 @@ To scroll with the wheel the app captures the mouse. Shift+drag still selects te
 
 ## Spec-driven development (`/sdd`)
 
-`/sdd` helps you build a product with specs. The project dir is the directory you launched `agent-factory` from. Run `/sdd` to list the subcommands.
+`/sdd` helps you build a product with specs. The project dir is the directory you launched `agent-factory` from. Run `/sdd` to list the subcommands. For a walkthrough from an empty folder, with the usual errors and their fixes, see the [SDD tutorial](docs/tutorial-sdd.md).
 
 | Subcommand | What it does |
 |---|---|
