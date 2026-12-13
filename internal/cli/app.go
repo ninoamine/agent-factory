@@ -11,9 +11,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
@@ -112,6 +112,9 @@ var (
 func New(b Backend) *Model {
 	in := textinput.New()
 	in.Prompt = idlePrompt
+	// A plain input box: no colors, and the terminal's own cursor (see View).
+	in.SetStyles(textinput.Styles{})
+	in.SetVirtualCursor(false)
 	in.Focus()
 	return &Model{backend: b, width: 80, height: 24, input: in, now: time.Now}
 }
@@ -174,8 +177,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break
 		}
 		m.width, m.height = msg.Width, msg.Height
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.key(msg)
+	case tea.PasteMsg: // Bubble Tea v2 sends pasted text apart from key presses
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
+		return m, cmd
 	case tea.MouseMsg:
 		m.mouse(msg)
 	case loadedMsg:
@@ -228,16 +235,16 @@ func (m *Model) prompt() string {
 func (m *Model) syncInput() {
 	p := m.prompt()
 	w := max(1, m.width-ansi.StringWidth(p)-1) // one column for the cursor
-	if p == m.input.Prompt && w == m.input.Width {
+	if p == m.input.Prompt && w == m.input.Width() {
 		return
 	}
 	pos := m.input.Position()
 	m.input.Prompt = p
 	// textinput keeps its old visible window when the width shrinks, so show
 	// everything first, then narrow it from the end and move back to the cursor.
-	m.input.Width = 0
+	m.input.SetWidth(0)
 	m.input.CursorEnd()
-	m.input.Width = w
+	m.input.SetWidth(w)
 	m.input.CursorEnd()
 	m.input.SetCursor(pos)
 }
@@ -257,10 +264,10 @@ const wheelStep = 3
 // mouse scrolls the output area on wheel steps, in any state (TUI-50, TUI-51).
 // It touches nothing else, and other mouse events are ignored (TUI-52, TUI-53).
 func (m *Model) mouse(e tea.MouseMsg) {
-	switch e.Button {
-	case tea.MouseButtonWheelUp:
+	switch e.Mouse().Button {
+	case tea.MouseWheelUp:
 		m.out.scrollLines(m.width, m.pageSize(), wheelStep)
-	case tea.MouseButtonWheelDown:
+	case tea.MouseWheelDown:
 		m.out.scrollLines(m.width, m.pageSize(), -wheelStep)
 	}
 }
@@ -279,9 +286,9 @@ func MouseCapture(getenv func(string) string) bool {
 // DisableMouse tells the screen that mouse capture is off (TUI-55).
 func (m *Model) DisableMouse() { m.noMouse = true }
 
-func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch k.Type {
-	case tea.KeyCtrlC:
+func (m *Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "ctrl+c":
 		switch {
 		case m.confirm != nil: // TUI-19: cancels the prompt, does not exit
 			m.confirm = nil
@@ -297,21 +304,21 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.exit()
 		}
 		return m, nil
-	case tea.KeyCtrlD:
+	case "ctrl+d":
 		if m.input.Value() == "" { // TUI-18
 			return m.exit()
 		}
 		return m, nil
-	case tea.KeyPgUp:
+	case "pgup":
 		m.out.scrollUp(m.width, m.pageSize())
 		return m, nil
-	case tea.KeyPgDown:
+	case "pgdown":
 		m.out.scrollDown(m.pageSize())
 		return m, nil
-	case tea.KeyUp, tea.KeyDown:
-		m.recallKey(k.Type)
+	case "up", "down":
+		m.recallKey(k.String())
 		return m, nil
-	case tea.KeyEnter:
+	case "enter":
 		text := m.input.Value()
 		m.input.SetValue("")
 		if !m.prompting() { // TUI-37, TUI-41: recorded whatever the outcome
@@ -329,13 +336,13 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m *Model) prompting() bool { return m.confirm != nil || m.approval }
 
 // recallKey replaces the input box content on Up or Down (TUI-43..47).
-func (m *Model) recallKey(k tea.KeyType) {
+func (m *Model) recallKey(k string) {
 	if m.prompting() { // TUI-42
 		return
 	}
 	var text string
 	var ok bool
-	if k == tea.KeyUp {
+	if k == "up" {
 		text, ok = m.recall.older(m.input.Value())
 	} else {
 		text, ok = m.recall.newer()

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 type syncBuffer struct {
@@ -29,11 +29,21 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-type idle struct{ started chan struct{} }
+type idle struct {
+	started chan struct{}
+	mouse   bool
+}
 
 func (m idle) Init() tea.Cmd                       { close(m.started); return nil }
 func (m idle) Update(tea.Msg) (tea.Model, tea.Cmd) { return m, nil }
-func (m idle) View() string                        { return "" }
+func (m idle) View() tea.View {
+	v := tea.NewView("")
+	v.AltScreen = true
+	if m.mouse {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
+	return v
+}
 
 func TestTUI54_MouseCaptureAfterTheEditor(t *testing.T) {
 	const enable = "\x1b[?1002h"
@@ -42,7 +52,7 @@ func TestTUI54_MouseCaptureAfterTheEditor(t *testing.T) {
 			in, w := io.Pipe()
 			defer w.Close()
 			out := &syncBuffer{}
-			m := idle{started: make(chan struct{})}
+			m := idle{started: make(chan struct{}), mouse: mouse}
 			p := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out), tea.WithoutSignals())
 			done := make(chan error, 1)
 			go func() { _, err := p.Run(); done <- err }()
@@ -73,9 +83,8 @@ func TestTUI54_CaptureAtStartup(t *testing.T) {
 			in, w := io.Pipe()
 			defer w.Close()
 			out := &syncBuffer{}
-			m := idle{started: make(chan struct{})}
-			opts := append(programOptions(mouse), tea.WithInput(in), tea.WithOutput(out), tea.WithoutSignals())
-			p := tea.NewProgram(m, opts...)
+			m := idle{started: make(chan struct{}), mouse: mouse}
+			p := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out), tea.WithoutSignals())
 			done := make(chan error, 1)
 			go func() { _, err := p.Run(); done <- err }()
 			<-m.started

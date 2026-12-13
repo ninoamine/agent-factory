@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ninoamine/agent-factory/internal/app/history"
@@ -22,14 +22,14 @@ const (
 
 func (h *harness) wheel(b tea.MouseButton, steps int) {
 	for range steps {
-		h.feed(tea.MouseMsg{Button: b, Action: tea.MouseActionPress})
+		h.feed(tea.MouseWheelMsg{Button: b})
 	}
 }
 
-func (h *harness) up(n int)   { h.wheel(tea.MouseButtonWheelUp, n) }
-func (h *harness) down(n int) { h.wheel(tea.MouseButtonWheelDown, n) }
+func (h *harness) up(n int)   { h.wheel(tea.MouseWheelUp, n) }
+func (h *harness) down(n int) { h.wheel(tea.MouseWheelDown, n) }
 
-func (h *harness) rows() []string { return strings.Split(ansi.Strip(h.m.View()), "\n") }
+func (h *harness) rows() []string { return strings.Split(ansi.Strip(h.m.screen()), "\n") }
 
 // status is the row directly above the input box.
 func (h *harness) status() string { r := h.rows(); return r[len(r)-2] }
@@ -154,19 +154,19 @@ func TestTUI52_WheelLeavesInputAndRecall(t *testing.T) { // AC48
 		if h.m.input.Value() != "dra" {
 			t.Fatalf("input %q", h.m.input.Value())
 		}
-		h.press(tea.KeyUp, "b")
+		h.press(keyUp, "b")
 	})
 	t.Run("TUI-52 wheel in the middle of recall navigation", func(t *testing.T) {
 		h := recallReady(t)
 		h.submit("a", "b")
 		h.numbered(100)
 		h.typeText("dra")
-		h.press(tea.KeyUp, "b")
+		h.press(keyUp, "b")
 		h.up(1)
 		h.down(1)
-		h.press(tea.KeyUp, "a")
-		h.press(tea.KeyDown, "b")
-		h.press(tea.KeyDown, "dra")
+		h.press(keyUp, "a")
+		h.press(keyDown, "b")
+		h.press(keyDown, "dra")
 	})
 }
 
@@ -176,17 +176,17 @@ func TestTUI53_OtherMouseEventsIgnored(t *testing.T) { // AC49
 		h.numbered(100)
 		h.up(2)
 		h.typeText("dra")
-		before := h.m.View()
-		for _, e := range []tea.MouseMsg{
-			{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress},
-			{Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion, X: 5, Y: 5},
-			{Button: tea.MouseButtonNone, Action: tea.MouseActionMotion},
-			{Button: tea.MouseButtonWheelLeft},
-			{Button: tea.MouseButtonWheelRight},
+		before := h.m.screen()
+		for _, e := range []tea.Msg{
+			tea.MouseClickMsg{Button: tea.MouseLeft},
+			tea.MouseMotionMsg{Button: tea.MouseLeft, X: 5, Y: 5},
+			tea.MouseMotionMsg{Button: tea.MouseNone},
+			tea.MouseWheelMsg{Button: tea.MouseWheelLeft},
+			tea.MouseWheelMsg{Button: tea.MouseWheelRight},
 		} {
 			h.feed(e)
 		}
-		if h.m.View() != before || h.m.input.Value() != "dra" {
+		if h.m.screen() != before || h.m.input.Value() != "dra" {
 			t.Fatal("ignored mouse event changed the screen")
 		}
 	})
@@ -212,15 +212,15 @@ func TestTUI55_HintOnlyOnOverflow(t *testing.T) { // AC51
 	t.Run("TUI-55 fits, overflows, capture off", func(t *testing.T) {
 		h := recallReady(t)
 		h.numbered(23)
-		if strings.Contains(h.m.View(), "to scroll") || h.rows()[0] != "1" || h.rows()[22] != "23" {
-			t.Fatalf("unexpected screen:\n%s", h.m.View())
+		if strings.Contains(h.m.screen(), "to scroll") || h.rows()[0] != "1" || h.rows()[22] != "23" {
+			t.Fatalf("unexpected screen:\n%s", h.m.screen())
 		}
 		h.numbered(24)
 		if h.status() != hintMouse || h.m.pageSize() != 22 || len(h.rows()) != 24 {
 			t.Fatalf("status %q, page %d", h.status(), h.m.pageSize())
 		}
 		h.m.DisableMouse()
-		if h.status() != hintKeys || strings.Contains(h.m.View(), "mouse") {
+		if h.status() != hintKeys || strings.Contains(h.m.screen(), "mouse") {
 			t.Fatalf("status %q", h.status())
 		}
 	})
@@ -249,7 +249,7 @@ func TestTUI56_NewerOutputBelow(t *testing.T) { // AC52, AC53
 		h.numbered(30)
 		h.up(1)
 		h.feed(tea.WindowSizeMsg{Width: 80, Height: 40})
-		if v := h.m.View(); strings.Contains(v, "to scroll") || strings.Contains(v, "newer output below") {
+		if v := h.m.screen(); strings.Contains(v, "to scroll") || strings.Contains(v, "newer output below") {
 			t.Fatalf("hint left:\n%s", v)
 		}
 	})
@@ -272,11 +272,11 @@ func TestTUI57_TUI58_HintWithIndicator(t *testing.T) { // AC54, AC55
 		}
 		for _, height := range []int{2, 1} {
 			h.feed(tea.WindowSizeMsg{Width: 20, Height: height})
-			if v := h.m.View(); strings.Contains(v, "working") || strings.Contains(v, "PgUp") {
+			if v := h.m.screen(); strings.Contains(v, "working") || strings.Contains(v, "PgUp") {
 				t.Fatalf("height %d draws a status line:\n%s", height, v)
 			}
 		}
-		h.key(tea.KeyCtrlC)
+		h.key(keyCtrlC)
 		h.settle()
 	})
 }
@@ -285,9 +285,9 @@ func TestTUI58_PageSizeWithHint(t *testing.T) { // AC56
 	t.Run("TUI-58 PgUp and PgDn use the reduced page", func(t *testing.T) {
 		h := recallReady(t)
 		h.numbered(100)
-		h.key(tea.KeyPgUp)
+		h.key(keyPgUp)
 		h.first("57")
-		h.key(tea.KeyPgDown)
+		h.key(keyPgDn)
 		h.first("79")
 	})
 }
@@ -303,7 +303,7 @@ func TestTUI59_HintNeverInOutput(t *testing.T) { // AC57
 		h.numbered(100)
 		h.send("/code hi")
 		h.up(2)
-		_ = h.m.View()
+		_ = h.m.screen()
 		h.waitFor("the run to end", func() bool { return !h.m.running })
 		h.m.Wait()
 		record, err := os.ReadFile(path)
@@ -340,7 +340,7 @@ func TestTUI20_ViewThatFitsFollowsNewOutput(t *testing.T) {
 			h.feed(toolMsg{lines: toLines(kindPlain, "new")})
 		}
 		h.feed(toolMsg{lines: toLines(kindPlain, "NEWEST")})
-		if !strings.Contains(h.m.View(), "NEWEST") {
+		if !strings.Contains(h.m.screen(), "NEWEST") {
 			h.t.Fatalf("TUI-20: newest line hidden, scroll=%d", h.m.out.scroll)
 		}
 	}

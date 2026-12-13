@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ninoamine/agent-factory/internal/app/history"
@@ -22,7 +22,7 @@ const (
 
 // inputRow is the rendered input box, without styling.
 func inputRow(h *harness) string {
-	rows := strings.Split(h.m.View(), "\n")
+	rows := strings.Split(h.m.screen(), "\n")
 	return ansi.Strip(rows[len(rows)-1])
 }
 
@@ -75,7 +75,7 @@ func TestTUI63_64_66_PromptFollowsRun(t *testing.T) { // AC59
 		h := ready(t, newBackend(newAdapter()))
 		h.send("/code hi")
 		h.waitScreen("Hel")
-		h.key(tea.KeyCtrlC)
+		h.key(keyCtrlC)
 		waitIdle(h)
 		wantPrompt(h, idlePrompt)
 	})
@@ -95,7 +95,7 @@ func TestTUI62_63_ApprovalPrompt(t *testing.T) { // AC60, AC61
 			b.answerGate = make(chan struct{})
 			h.send(answer)
 			wantPrompt(h, runningPrompt)
-			if strings.Contains(h.m.View(), "working") {
+			if strings.Contains(h.m.screen(), "working") {
 				t.Fatal("no working indicator for this answer")
 			}
 			close(b.answerGate)
@@ -163,7 +163,7 @@ func TestTUI61_65_ConfirmationPrompt(t *testing.T) { // AC63, AC64
 		wantPrompt(h, confirmPrompt)
 		h.send("n")
 		wantPrompt(h, runningPrompt)
-		h.key(tea.KeyCtrlC)
+		h.key(keyCtrlC)
 		waitIdle(h)
 	})
 }
@@ -191,7 +191,7 @@ func TestTUI72_73_RefusalsDuringRun(t *testing.T) { // AC65, AC66
 		if a.calls.Load() != 1 {
 			t.Fatalf("provider calls: %d", a.calls.Load())
 		}
-		h.key(tea.KeyCtrlC)
+		h.key(keyCtrlC)
 		waitIdle(h)
 	})
 	t.Run("TUI-72 sdd run names the subcommand", func(t *testing.T) {
@@ -222,21 +222,21 @@ func TestTUI72_73_RefusalsDuringRun(t *testing.T) { // AC65, AC66
 		if !strings.Contains(h.all(), "error: a request is already running") || strings.Contains(h.all(), "still in progress") {
 			t.Fatal(h.all())
 		}
-		h.key(tea.KeyCtrlC)
+		h.key(keyCtrlC)
 		waitIdle(h)
 	})
 }
 
 func TestTUI67_68_69_PromptLeavesInputAlone(t *testing.T) { // AC67, AC68
-	typeText := func(h *harness, s string) { h.feed(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}) }
+	typeText := func(h *harness, s string) { h.feed(keyText(s)) }
 	for _, cmd := range []string{"/code hi", "/sdd spec x"} {
 		t.Run("TUI-68 text and cursor kept: "+cmd, func(t *testing.T) {
 			a := newAdapter()
 			h := ready(t, newBackend(a))
 			h.send(cmd)
 			typeText(h, "abc")
-			h.key(tea.KeyLeft)
-			h.key(tea.KeyLeft)
+			h.key(keyLeft)
+			h.key(keyLeft)
 			if cmd == "/code hi" {
 				close(a.gate)
 			}
@@ -252,10 +252,10 @@ func TestTUI67_68_69_PromptLeavesInputAlone(t *testing.T) { // AC67, AC68
 		h := ready(t, newBackend(a))
 		h.send("a")
 		h.send("/code hi")
-		h.key(tea.KeyUp)
+		h.key(keyUp)
 		close(a.gate)
 		waitIdle(h)
-		h.key(tea.KeyUp)
+		h.key(keyUp)
 		if got := h.m.input.Value(); got != "a" {
 			t.Fatal(got)
 		}
@@ -300,7 +300,7 @@ func TestTUI70_71_InputFitsWindow(t *testing.T) { // AC69, AC70
 	check := func(h *harness, width int, visible string) {
 		h.t.Helper()
 		row := inputRow(h)
-		if len(strings.Split(h.m.View(), "\n")) != 24 || ansi.StringWidth(row) > width || !strings.Contains(row, visible) {
+		if len(strings.Split(h.m.screen(), "\n")) != 24 || ansi.StringWidth(row) > width || !strings.Contains(row, visible) {
 			h.t.Fatalf("width %d: row %q (%d)", width, row, ansi.StringWidth(row))
 		}
 	}
@@ -313,7 +313,7 @@ func TestTUI70_71_InputFitsWindow(t *testing.T) { // AC69, AC70
 		h.m.input.SetValue("")
 		h.send("/sdd spec x")
 		h.m.input.SetValue(long)
-		h.feed(tea.KeyMsg{Type: tea.KeyEnd})
+		h.feed(tea.KeyPressMsg{Code: tea.KeyEnd})
 		check(h, 80, "END")
 		close(b.sddGate)
 		waitApproval(h)
@@ -344,7 +344,7 @@ func TestTUI70_71_InputFitsWindow(t *testing.T) { // AC69, AC70
 				wantPrompt(h, idlePrompt)
 			}
 		}
-		h.key(tea.KeyCtrlC)
+		h.key(keyCtrlC)
 		waitIdle(h)
 		h.feed(tea.WindowSizeMsg{Width: 50, Height: 24})
 		h.m.input.SetValue("")

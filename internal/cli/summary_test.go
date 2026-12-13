@@ -1,14 +1,12 @@
 package cli
 
 import (
-	"io"
+	"os"
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 const testDiff = "changed file: specs/features/setup.md\n  kept\n- old line\n+ new line"
@@ -63,12 +61,9 @@ func TestTUI74_FrameLinesTakeOneRow(t *testing.T) {
 }
 
 func TestTUI75_76_Color(t *testing.T) {
-	old := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.ANSI)
-	t.Cleanup(func() { lipgloss.SetColorProfile(old) })
-
+	// lipgloss v2 always renders the escape codes; Bubble Tea downsamples on output.
 	h := proposal(t, 80, "spec-validate SETUP: FAIL")
-	colorView := h.m.View()
+	colorView := h.m.screen()
 	rendered := map[string]string{}
 	for _, l := range h.m.out.wrapped(80) {
 		rendered[l.text] = l.render(false)
@@ -88,7 +83,7 @@ func TestTUI75_76_Color(t *testing.T) {
 			t.Fatalf("TUI-75: no color with NO_COLOR: %q", l.render(true))
 		}
 	}
-	if ansi.Strip(colorView) != ansi.Strip(h.m.View()) {
+	if ansi.Strip(colorView) != ansi.Strip(h.m.screen()) {
 		t.Fatal("TUI-76: color must not change the text")
 	}
 }
@@ -96,7 +91,7 @@ func TestTUI75_76_Color(t *testing.T) {
 func TestTUI75_NoColorScreen(t *testing.T) {
 	h := proposal(t, 80, "spec-validate SETUP: FAIL")
 	h.m.DisableColor()
-	view := h.m.View()
+	view := h.m.screen()
 	for _, want := range []string{"\n+ new line", "\n- old line", ": FAIL ─"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("TUI-75: missing %q:\n%s", want, view)
@@ -107,17 +102,14 @@ func TestTUI75_NoColorScreen(t *testing.T) {
 // AC72: with the app's own color detection on a color terminal, NO_COLOR leaves
 // no escape code anywhere on the screen.
 func TestTUI75_NoColorScreenHasNoEscapeCodes(t *testing.T) {
-	old := lipgloss.ColorProfile()
-	t.Cleanup(func() { lipgloss.SetColorProfile(old) })
-	t.Setenv("TERM", "xterm-256color")
-	t.Setenv("CLICOLOR_FORCE", "")
-	t.Setenv("CI", "")
 	view := func(noColor string) string {
 		t.Setenv("NO_COLOR", noColor)
-		lipgloss.SetColorProfile(termenv.NewOutput(io.Discard, termenv.WithTTY(true)).EnvColorProfile())
 		h := proposal(t, 80, "spec-validate SETUP: FAIL")
+		if NoColor(os.Getenv) { // what main does at startup
+			h.m.DisableColor()
+		}
 		h.send("maybe") // an echoed line, which is dimmed when color is on
-		return h.m.View()
+		return h.m.screen()
 	}
 	if !strings.Contains(view(""), "\x1b[") {
 		t.Fatal("the check is meaningless: no color without NO_COLOR")

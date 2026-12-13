@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -17,12 +17,12 @@ func TestTUI77_ImplementReportWithoutApproval(t *testing.T) {
 		t.Fatalf("TUI-77: running prompt during the run: %q", h.m.prompt())
 	}
 	h.send("/sdd review")
-	if !strings.Contains(h.m.View(), "/sdd implement is") {
-		t.Fatalf("TUI-77: refusal names implement:\n%s", h.m.View())
+	if !strings.Contains(h.m.screen(), "/sdd implement is") {
+		t.Fatalf("TUI-77: refusal names implement:\n%s", h.m.screen())
 	}
 	close(b.sddGate)
 	h.waitFor("report", func() bool { return h.m.sdd == "" })
-	view := h.m.View()
+	view := h.m.screen()
 	if h.m.approval || h.m.running || h.m.prompt() != idlePrompt || !strings.Contains(view, "created a.go") ||
 		strings.Contains(view, "Write these files?") || strings.Contains(view, "(yes/no") {
 		t.Fatalf("TUI-77: idle with the report and no approval:\n%s", view)

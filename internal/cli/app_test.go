@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
 	"github.com/ninoamine/agent-factory/internal/app/execution"
@@ -298,10 +298,26 @@ func (h *harness) feed(msg tea.Msg) {
 
 func (h *harness) send(text string) {
 	h.m.input.SetValue(text)
-	h.feed(tea.KeyMsg{Type: tea.KeyEnter})
+	h.feed(tea.KeyPressMsg{Code: tea.KeyEnter})
 }
 
-func (h *harness) key(k tea.KeyType) { h.feed(tea.KeyMsg{Type: k}) }
+func (h *harness) key(k tea.Key) { h.feed(tea.KeyPressMsg(k)) }
+
+// keyText is a key press that types s.
+func keyText(s string) tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
+}
+
+var (
+	keyCtrlC = tea.Key{Code: 'c', Mod: tea.ModCtrl}
+	keyCtrlD = tea.Key{Code: 'd', Mod: tea.ModCtrl}
+	keyEnter = tea.Key{Code: tea.KeyEnter}
+	keyUp    = tea.Key{Code: tea.KeyUp}
+	keyDown  = tea.Key{Code: tea.KeyDown}
+	keyLeft  = tea.Key{Code: tea.KeyLeft}
+	keyPgUp  = tea.Key{Code: tea.KeyPgUp}
+	keyPgDn  = tea.Key{Code: tea.KeyPgDown}
+)
 
 // waitFor processes messages until cond holds (2 s limit).
 func (h *harness) waitFor(what string, cond func() bool) {
@@ -313,14 +329,14 @@ func (h *harness) waitFor(what string, cond func() bool) {
 			h.feed(msg)
 		case <-time.After(5 * time.Millisecond):
 		case <-deadline:
-			h.t.Fatalf("timed out waiting for %s; screen:\n%s", what, h.m.View())
+			h.t.Fatalf("timed out waiting for %s; screen:\n%s", what, h.m.screen())
 		}
 	}
 }
 
 func (h *harness) waitScreen(sub string) {
 	h.t.Helper()
-	h.waitFor("screen to contain "+sub, func() bool { return strings.Contains(h.m.View(), sub) })
+	h.waitFor("screen to contain "+sub, func() bool { return strings.Contains(h.m.screen(), sub) })
 }
 
 // settle processes pending messages for a short moment.
@@ -357,7 +373,7 @@ func lineIndex(s, sub string) int { return strings.Index(s, sub) }
 func TestTUI1_LayoutOutputAboveOneLineInput(t *testing.T) { // AC1
 	t.Run("TUI-1", func(t *testing.T) {
 		h := ready(t, newBackend(newAdapter()))
-		rows := strings.Split(h.m.View(), "\n")
+		rows := strings.Split(h.m.screen(), "\n")
 		if len(rows) != 24 {
 			t.Fatalf("want 24 rows, got %d", len(rows))
 		}
@@ -376,7 +392,7 @@ func TestTUI3_TUI4_StreamedOutputLabelAndUsage(t *testing.T) { // AC2
 		h := ready(t, newBackend(a))
 		h.send("/code hi")
 		h.waitScreen("Hel")
-		if scr := h.m.View(); strings.Contains(scr, "Hello") || !strings.Contains(scr, "m2:") {
+		if scr := h.m.screen(); strings.Contains(scr, "Hello") || !strings.Contains(scr, "m2:") {
 			t.Fatalf("TUI-3/4: want label and partial chunk before the rest arrives:\n%s", scr)
 		}
 		close(a.gate)
@@ -404,7 +420,7 @@ func TestTUI5_TUI16_CtrlCCancelsAndReturnsToIdle(t *testing.T) { // AC3
 				h := ready(t, newBackend(tc.adapter(a)))
 				h.send("/code hi")
 				h.waitScreen("Hel")
-				h.key(tea.KeyCtrlC)
+				h.key(keyCtrlC)
 				h.waitScreen("error: interrupted")
 				h.waitFor("idle input", func() bool { return !h.m.running })
 				if h.m.Quitting() {
@@ -424,7 +440,7 @@ func TestTUI9_TUI7_ModelsListsFieldsWithoutKeys(t *testing.T) { // AC4
 		h.send("/models")
 		h.waitScreen("m1 | provider: p | commands: /fast")
 		h.waitScreen("m2 | provider: p | commands: /code, /reason")
-		if strings.Contains(h.all(), secret) || strings.Contains(h.m.View(), secret) {
+		if strings.Contains(h.all(), secret) || strings.Contains(h.m.screen(), secret) {
 			t.Fatal("TUI-7: the key must never be displayed")
 		}
 	})
@@ -505,8 +521,8 @@ func TestTUI10_TUI11_LoadingLineThenOrderedResults(t *testing.T) { // AC9
 			Summary:          "SUMMARY-LINE",
 		}
 		h := newHarness(t, b)
-		if !strings.Contains(h.m.View(), "loading") {
-			t.Fatalf("TUI-10: want a loading line:\n%s", h.m.View())
+		if !strings.Contains(h.m.screen(), "loading") {
+			t.Fatalf("TUI-10: want a loading line:\n%s", h.m.screen())
 		}
 		close(b.loadGate)
 		h.waitScreen("SUMMARY-LINE")
@@ -529,8 +545,8 @@ func TestTUI12_LineBeforeLoadingFinishesIsRefused(t *testing.T) { // AC10
 		b.loadGate = make(chan struct{})
 		h := newHarness(t, b)
 		h.send("/models")
-		if !strings.Contains(h.m.View(), "startup is in progress") {
-			t.Fatalf("want a refusal:\n%s", h.m.View())
+		if !strings.Contains(h.m.screen(), "startup is in progress") {
+			t.Fatalf("want a refusal:\n%s", h.m.screen())
 		}
 		if b.configCalls.Load() != 0 {
 			t.Fatal("TUI-12: nothing may be dispatched")
@@ -615,7 +631,7 @@ func TestTUI17_TUI18_ExitKeys(t *testing.T) { // AC13
 	t.Run("TUI-17 TUI-18", func(t *testing.T) {
 		t.Run("TUI-17 Ctrl+C idle", func(t *testing.T) {
 			h := ready(t, newBackend(newAdapter()))
-			h.key(tea.KeyCtrlC)
+			h.key(keyCtrlC)
 			if !h.m.Quitting() {
 				t.Fatal("want exit")
 			}
@@ -624,14 +640,14 @@ func TestTUI17_TUI18_ExitKeys(t *testing.T) { // AC13
 			b := newBackend(newAdapter())
 			b.loadGate = make(chan struct{})
 			h := newHarness(t, b)
-			h.key(tea.KeyCtrlC)
+			h.key(keyCtrlC)
 			if !h.m.Quitting() {
 				t.Fatal("want exit")
 			}
 		})
 		t.Run("TUI-18 Ctrl+D empty", func(t *testing.T) {
 			h := ready(t, newBackend(newAdapter()))
-			h.key(tea.KeyCtrlD)
+			h.key(keyCtrlD)
 			if !h.m.Quitting() {
 				t.Fatal("want exit")
 			}
@@ -639,7 +655,7 @@ func TestTUI17_TUI18_ExitKeys(t *testing.T) { // AC13
 		t.Run("TUI-18 Ctrl+D with text", func(t *testing.T) {
 			h := ready(t, newBackend(newAdapter()))
 			h.m.input.SetValue("abc")
-			h.key(tea.KeyCtrlD)
+			h.key(keyCtrlD)
 			if h.m.Quitting() {
 				t.Fatal("must do nothing")
 			}
@@ -687,7 +703,7 @@ func TestTUI19_ConfirmationPrompt(t *testing.T) { // AC14
 			h := ready(t, newBackend(newAdapter()))
 			h.send("/history clear")
 			h.waitFor("prompt", func() bool { return h.m.confirm != nil })
-			h.key(tea.KeyCtrlC)
+			h.key(keyCtrlC)
 			if h.m.confirm != nil || h.m.Quitting() {
 				t.Fatal("TUI-19: the prompt is cancelled and the app keeps running")
 			}
@@ -706,20 +722,20 @@ func TestTUI20_TUI21_Scrolling(t *testing.T) { // AC15
 		h := ready(t, b)
 		h.send("/suggest x")
 		h.waitScreen("row-100")
-		h.key(tea.KeyPgUp)
-		if strings.Contains(h.m.View(), "row-100") {
+		h.key(keyPgUp)
+		if strings.Contains(h.m.screen(), "row-100") {
 			t.Fatal("TUI-21: PgUp should move the view up")
 		}
-		before := h.m.View()
+		before := h.m.screen()
 		h.feed(outMsg{kind: kindInfo, text: "NEWEST"})
-		if h.m.View() != before {
+		if h.m.screen() != before {
 			t.Fatal("TUI-20: new output must not move a scrolled-up view")
 		}
 		for range 10 {
-			h.key(tea.KeyPgDown)
+			h.key(keyPgDn)
 		}
 		h.feed(outMsg{kind: kindInfo, text: "NEWEST-2"})
-		if !strings.Contains(h.m.View(), "NEWEST-2") {
+		if !strings.Contains(h.m.screen(), "NEWEST-2") {
 			t.Fatal("TUI-20: at the bottom the newest line must show")
 		}
 	})
@@ -746,7 +762,7 @@ func TestTUI23_LongModelIDKeepsJSONValid(t *testing.T) {
 		h.waitScreen("Paste into")
 		var block []string
 		in := false
-		for _, r := range strings.Split(h.m.View(), "\n") {
+		for _, r := range strings.Split(h.m.screen(), "\n") {
 			switch {
 			case strings.HasPrefix(r, "```json"):
 				in = true
@@ -775,7 +791,7 @@ func TestTUI22_SoftWrapAndReflow(t *testing.T) { // AC16
 		h.waitScreen(strings.Repeat("a", 40))
 		widths := func() []int {
 			var w []int
-			for _, r := range strings.Split(h.m.View(), "\n") {
+			for _, r := range strings.Split(h.m.screen(), "\n") {
 				if r != "" && strings.Trim(r, "a") == "" {
 					w = append(w, len(r))
 				}
@@ -797,7 +813,7 @@ func TestTUI22_SoftWrapAndReflow(t *testing.T) { // AC16
 		h.send("/suggest x")
 		h.waitScreen("words")
 		rows := 0
-		for _, r := range strings.Split(h.m.View(), "\n") {
+		for _, r := range strings.Split(h.m.screen(), "\n") {
 			if !strings.Contains(r, "words") || strings.HasPrefix(r, "> ") {
 				continue
 			}
@@ -834,7 +850,7 @@ func TestTUI23_SuggestJSONCopiesAsValidJSON(t *testing.T) { // AC17
 		h.send("/suggest capability")
 		h.waitScreen("Paste into")
 
-		rows := strings.Split(h.m.View(), "\n")
+		rows := strings.Split(h.m.screen(), "\n")
 		var block []string
 		in := false
 		for _, r := range rows {
@@ -889,7 +905,7 @@ func TestTUI12_FailedLoadKeepsLinesRefused(t *testing.T) {
 		if !strings.Contains(h.all(), "startup failed, nothing can run") || b.configCalls.Load() != 0 {
 			t.Fatalf("nothing may be dispatched after a failed load:\n%s", h.all())
 		}
-		h.key(tea.KeyCtrlC)
+		h.key(keyCtrlC)
 		if !h.m.Quitting() {
 			t.Fatal("TUI-17: Ctrl+C must still exit")
 		}
@@ -958,7 +974,7 @@ func TestTUI25_CtrlCAnswersNoAndKeepsRunning(t *testing.T) { // AC19
 	h := ready(t, b)
 	h.send("/sdd spec add x")
 	h.waitFor("approval prompt", func() bool { return h.m.approval })
-	h.key(tea.KeyCtrlC)
+	h.key(keyCtrlC)
 	h.waitFor("no answered", func() bool { return len(b.answers()) == 1 && h.m.sdd == "" })
 	if b.answers()[0] != "no" || h.m.Quitting() {
 		t.Fatalf("TUI-25: Ctrl+C answers no and does not exit: %v", b.answers())
@@ -1037,7 +1053,7 @@ func withClock(h *harness) *fakeClock {
 }
 
 func statusRow(h *harness) string {
-	rows := strings.Split(h.m.View(), "\n")
+	rows := strings.Split(h.m.screen(), "\n")
 	return rows[len(rows)-2]
 }
 
@@ -1069,8 +1085,8 @@ func TestTUI29_TUI30_IndicatorBeforeFirstChunkAndFrameAdvances(t *testing.T) { /
 	if !strings.Contains(st, "working...") || !strings.Contains(st, "(Ctrl+C to cancel)") {
 		t.Fatalf("TUI-29/30: indicator above the input before any chunk, got %q", st)
 	}
-	if rows := strings.Split(h.m.View(), "\n"); len(rows) != 24 || !strings.HasPrefix(rows[23], runningPrompt) {
-		t.Fatalf("TUI-29: status line must sit directly above the input box:\n%s", h.m.View())
+	if rows := strings.Split(h.m.screen(), "\n"); len(rows) != 24 || !strings.HasPrefix(rows[23], runningPrompt) {
+		t.Fatalf("TUI-29: status line must sit directly above the input box:\n%s", h.m.screen())
 	}
 	before := h.m.frame
 	h.feed(tickMsg{id: h.m.tickID})
@@ -1110,8 +1126,8 @@ func TestTUI29_TUI34_ElapsedFromFakeClock(t *testing.T) { // AC22
 func TestTUI31_IndicatorGoneAfterSuccessFailureCancel(t *testing.T) { // AC23
 	gone := func(h *harness, what string) {
 		t.Helper()
-		if strings.Contains(h.m.View(), "working") {
-			t.Fatalf("TUI-31: indicator must be gone after %s:\n%s", what, h.m.View())
+		if strings.Contains(h.m.screen(), "working") {
+			t.Fatalf("TUI-31: indicator must be gone after %s:\n%s", what, h.m.screen())
 		}
 	}
 	t.Run("success", func(t *testing.T) {
@@ -1137,7 +1153,7 @@ func TestTUI31_IndicatorGoneAfterSuccessFailureCancel(t *testing.T) { // AC23
 		h := ready(t, newBackend(a))
 		h.send("/code hi")
 		h.waitScreen("Hel")
-		h.key(tea.KeyCtrlC)
+		h.key(keyCtrlC)
 		h.waitFor("done", func() bool { return !h.m.running })
 		h.settle()
 		gone(h, "Ctrl+C")
@@ -1153,8 +1169,8 @@ func TestTUI31_NoIndicatorWhileApprovalWaitsAndBackOnRedo(t *testing.T) { // AC2
 		t.Fatalf("TUI-29: SDD model run shows the indicator, got %q", statusRow(h))
 	}
 	h.waitFor("approval prompt", func() bool { return h.m.approval })
-	if strings.Contains(h.m.View(), "working") {
-		t.Fatalf("TUI-31: no indicator while waiting for approval:\n%s", h.m.View())
+	if strings.Contains(h.m.screen(), "working") {
+		t.Fatalf("TUI-31: no indicator while waiting for approval:\n%s", h.m.screen())
 	}
 	c.t = c.t.Add(30 * time.Second)
 	h.send("redo shorter")
@@ -1195,17 +1211,17 @@ func TestTUI33_InputAndScrollingWithIndicator(t *testing.T) { // AC26
 		h.m.add(kindInfo, fmt.Sprintf("line %03d", i))
 	}
 	h.send("/code hi")
-	if rows := strings.Split(h.m.View(), "\n"); len(rows) != 24 {
+	if rows := strings.Split(h.m.screen(), "\n"); len(rows) != 24 {
 		t.Fatalf("TUI-33: screen must stay 24 rows, got %d", len(rows))
 	}
 	if h.m.pageSize() != 22 {
 		t.Fatalf("TUI-33: page size must be 22 with the indicator, got %d", h.m.pageSize())
 	}
-	h.key(tea.KeyPgUp)
+	h.key(keyPgUp)
 	if h.m.out.scroll != 22 {
 		t.Fatalf("TUI-33: PgUp must scroll by the reduced page, got %d", h.m.out.scroll)
 	}
-	h.feed(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("abc")})
+	h.feed(keyText("abc"))
 	if h.m.input.Value() != "abc" {
 		t.Fatalf("TUI-33: input must stay editable, got %q", h.m.input.Value())
 	}
@@ -1218,8 +1234,8 @@ func TestTUI35_ApprovalAnswersWithoutModelShowNoIndicator(t *testing.T) { // AC2
 			h.send("/sdd spec add x")
 			h.waitFor("approval prompt", func() bool { return h.m.approval })
 			h.send(ans)
-			if h.m.working || strings.Contains(h.m.View(), "working") {
-				t.Fatalf("TUI-35: %q must not show the indicator:\n%s", ans, h.m.View())
+			if h.m.working || strings.Contains(h.m.screen(), "working") {
+				t.Fatalf("TUI-35: %q must not show the indicator:\n%s", ans, h.m.screen())
 			}
 			h.settle()
 		})
@@ -1242,7 +1258,7 @@ func TestTUI36_StatusLineCutToWidth(t *testing.T) { // AC28
 	h := ready(t, newBackend(a))
 	h.feed(tea.WindowSizeMsg{Width: 20, Height: 24})
 	h.send("/code hi")
-	rows := strings.Split(h.m.View(), "\n")
+	rows := strings.Split(h.m.screen(), "\n")
 	if len(rows) != 24 {
 		t.Fatalf("TUI-36: want 24 rows, got %d", len(rows))
 	}
@@ -1270,8 +1286,8 @@ func TestTUI35_RefusedRedoShowsNoIndicator(t *testing.T) {
 	h.send("/sdd spec add x")
 	h.waitFor("approval prompt", func() bool { return h.m.approval })
 	h.send("redo")
-	if h.m.working || strings.Contains(h.m.View(), "working") {
-		t.Fatalf("TUI-35: a refused redo calls no model and shows no indicator:\n%s", h.m.View())
+	if h.m.working || strings.Contains(h.m.screen(), "working") {
+		t.Fatalf("TUI-35: a refused redo calls no model and shows no indicator:\n%s", h.m.screen())
 	}
 	h.settle()
 }
@@ -1285,10 +1301,10 @@ func TestTUI36_TinyWindowNeverExceedsHeight(t *testing.T) { // AC30
 	// input box, V1 behavior); the indicator must add nothing on top of it.
 	for _, ht := range []int{1, 2, 3} {
 		h.feed(tea.WindowSizeMsg{Width: 20, Height: ht})
-		if rows := strings.Split(h.m.View(), "\n"); len(rows) > max(ht, 2) {
+		if rows := strings.Split(h.m.screen(), "\n"); len(rows) > max(ht, 2) {
 			t.Fatalf("TUI-36: height %d gives %d rows", ht, len(rows))
 		}
-		if ht < 3 && strings.Contains(h.m.View(), "working") {
+		if ht < 3 && strings.Contains(h.m.screen(), "working") {
 			t.Fatalf("TUI-36: no status line below 3 rows (height %d)", ht)
 		}
 	}
