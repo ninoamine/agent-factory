@@ -87,6 +87,7 @@ type fakeBackend struct {
 	suggestText string
 	recorder    execution.Recorder // run history, when a test needs it
 	noRedo      bool               // redo is refused at the prompt (SDD-77)
+	v26         bool               // the fake follows issue #26: short list, show, open, next line
 
 	configCalls  atomic.Int32
 	refreshCalls atomic.Int32
@@ -192,6 +193,8 @@ func (b *fakeBackend) SDD(ctx context.Context, args string, out execution.Output
 	case strings.HasPrefix(args, "init"):
 		return SDDReply{Confirm: &Confirmation{Prompt: "SDD init will create files. Create them? (yes/no)",
 			Run: func(context.Context) ([]string, error) { return []string{"created specs/index.md"}, nil }}}, nil
+	case args == "last": // SDD-122: the fake has no editor
+		return SDDReply{Lines: []string{"no editor: set VISUAL or EDITOR to open the result"}}, nil
 	case args == "":
 		return SDDReply{Lines: []string{"SDD subcommands: init, roadmap"}}, nil
 	}
@@ -207,6 +210,10 @@ func (b *fakeBackend) SDD(ctx context.Context, args string, out execution.Output
 		return SDDReply{Report: &sdd.Report{Header: head("implement AUTH: written"),
 			Files: []string{"  created a.go (+1 -0)"}, Next: "Next: x", Footer: strings.Repeat("─", 60)}}, nil
 	}
+	if b.v26 { // SDD-119: a short list, no diff
+		return SDDReply{Changes: []string{"  changed specs/index.md (+1 -1)"}, Summary: []string{"── spec-validate AUTH: FAIL ──"},
+			Prompt: "Write these files? valid answers: yes | no | redo [feedback] | edit | show | open", Waiting: true}, nil
+	}
 	return SDDReply{Lines: []string{"new file: specs/features/x.md\n+ hello\nWrite these files? valid answers: yes | no | redo [feedback] | edit"}, Waiting: true}, nil
 }
 
@@ -218,7 +225,12 @@ func (b *fakeBackend) SDDAnswerRunsModel(line string) bool {
 }
 
 func (b *fakeBackend) SDDAnswers() []string {
-	if b.noRedo {
+	switch {
+	case b.v26 && b.noRedo:
+		return []string{"yes", "no", "edit", "show", "open"}
+	case b.v26:
+		return []string{"yes", "no", "redo", "edit", "show", "open"}
+	case b.noRedo:
 		return []string{"yes", "no", "edit"}
 	}
 	return []string{"yes", "no", "redo", "edit"}
@@ -241,8 +253,12 @@ func (b *fakeBackend) SDDAnswer(ctx context.Context, line string, out execution.
 		return SDDReply{Lines: []string{"valid answers: yes | no | redo [feedback] | edit"}, Waiting: true}, nil
 	case "edit":
 		return SDDReply{Lines: []string{"edited proposal shown again"}, Waiting: true}, nil
+	case "show":
+		return SDDReply{Changes: []string{"  changed specs/index.md (+1 -1)"}, Diff: "changed file: specs/index.md\n- old\n+ new", Waiting: true}, nil
+	case "open":
+		return SDDReply{Lines: []string{"no editor: set VISUAL or EDITOR to open the result"}, Waiting: true}, nil
 	case "yes":
-		return SDDReply{Lines: []string{"written: specs/features/x.md"}}, nil
+		return SDDReply{Lines: []string{"written: specs/features/x.md"}, Next: "next: /sdd implement AUTH"}, nil
 	}
 	return SDDReply{Lines: []string{"discarded; nothing was written"}}, nil
 }

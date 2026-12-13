@@ -291,8 +291,12 @@ func (m *Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+c":
 		switch {
 		case m.confirm != nil: // TUI-19: cancels the prompt, does not exit
+			decline := m.confirm.Decline // TUI-82
 			m.confirm = nil
 			m.add(kindInfo, "cancelled")
+			if decline != "" {
+				m.add(kindInfo, decline)
+			}
 		case m.approval: // TUI-25: Ctrl+C answers no
 			m.add(kindEcho, "> no")
 			return m, m.sddAnswer("no")
@@ -508,6 +512,9 @@ func (m *Model) answer(line string) (tea.Model, tea.Cmd) {
 	m.add(kindEcho, "> "+line)
 	if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
 		m.add(kindInfo, "cancelled")
+		if c.Decline != "" { // TUI-82: the decline line comes last
+			m.add(kindInfo, c.Decline)
+		}
 		return m, nil
 	}
 	if m.running { // TUI-15: a request started after the prompt was asked
@@ -698,6 +705,7 @@ func (m *Model) onSDD(msg sddMsg) {
 	for _, l := range msg.r.Lines {
 		m.addLines(toLines(kindInfo, l))
 	}
+	m.addLines(toLines(kindInfo, strings.Join(msg.r.Changes, "\n"))) // TUI-78
 	m.addLines(diffLines(msg.r.Diff))
 	if msg.err != nil && !errors.Is(msg.err, context.Canceled) {
 		m.addLines(toLines(kindError, msg.err.Error()))
@@ -705,6 +713,9 @@ func (m *Model) onSDD(msg sddMsg) {
 	m.addLines(summaryLines(msg.r.Summary, msg.r.Pass)) // SDD-84: after any error
 	m.addLines(toLines(kindInfo, msg.r.Prompt))
 	m.addLines(reportLines(msg.r.Report))
+	if msg.r.Next != "" { // TUI-81: the last line of the run's output
+		m.addLines(toLines(kindInfo, msg.r.Next))
+	}
 	switch {
 	case msg.r.Waiting: // TUI-25
 		m.approval = true

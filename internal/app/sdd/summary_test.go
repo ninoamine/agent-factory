@@ -366,7 +366,7 @@ func TestSDD82_83_IndentedProblemAndLongHeader(t *testing.T) {
 
 func TestSDD92_ReplyKeepsPartsApart(t *testing.T) {
 	_, _, r, _ := stream(t, "spec-validate AUTH", nil, fixedAuth()+"VERDICT: fail\n")
-	if r.Lines != nil || r.Pass || !strings.HasPrefix(r.Diff, "changed file:") || !strings.HasPrefix(r.Summary[0], "── ") ||
+	if r.Lines != nil || r.Pass || r.Diff != "" || !strings.HasPrefix(r.diff, "changed file:") || len(r.Changes) == 0 || !strings.HasPrefix(r.Summary[0], "── ") ||
 		!strings.HasPrefix(r.Prompt, "Write these files?") {
 		t.Fatalf("%+v", r)
 	}

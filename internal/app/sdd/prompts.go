@@ -18,7 +18,9 @@ const problemsFormat = `Before the verdict line, list the problems in exactly th
 === PROBLEMS ===
 1. <first problem>
 2. <second problem>
-=== END PROBLEMS ===`
+=== END PROBLEMS ===
+
+If a problem lies in a dependency feature (a feature the checked feature depends on), start its line with [<ID>] (the dependency's id) and describe it in words. Never return the file of a dependency feature.`
 
 // instructions are the built-in instruction per subcommand (SDD-41).
 var instructions = map[string]string{
@@ -93,7 +95,7 @@ func ruleNotes(sub string, items []string, f Feature, text string) string {
 	return out
 }
 
-var subList = []string{"init", "roadmap <input>", "spec <input>", "spec <id> <input>", "spec-validate <id> [rules|acceptance|consistency|status]", "implement <id>", "spec-review <id> [rule-id ...|status]", "review"}
+var subList = []string{"init", "roadmap <input>", "spec <input>", "spec <id> <input>", "spec-validate <id> [rules|acceptance|consistency|status]", "implement <id>", "spec-review <id> [rule-id ...|status]", "review", "last"}
 
 func subcommandList() string {
 	return "  /sdd " + strings.Join(subList, "\n  /sdd ")

@@ -11,6 +11,8 @@ import (
 type Confirmation struct {
 	Prompt string
 	Run    func(ctx context.Context) ([]string, error)
+	// Decline is shown after the user declines or cancels the prompt (SDD-114). May be empty.
+	Decline string
 }
 
 // Reply is the outcome of a /history command, ready to display.
