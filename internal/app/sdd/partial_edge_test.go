@@ -166,7 +166,7 @@ func TestSDD80Answers(t *testing.T) { // AC36
 			t.Fatalf("nothing waiting: %v", got)
 		}
 		e.run("spec-validate AUTH", "VERDICT: pass")
-		if got := strings.Join(e.svc.Answers(), ","); got != "yes,no,redo,edit" {
+		if got := strings.Join(e.svc.Answers(), ","); got != "yes,no,redo,edit,show,open" {
 			t.Fatal(got)
 		}
 	})
@@ -176,7 +176,7 @@ func TestSDD80Answers(t *testing.T) { // AC36
 		for _, part := range []string{"rules", "acceptance", "consistency"} {
 			e.run("spec-validate AUTH "+part, "VERDICT: pass")
 		}
-		if got := strings.Join(e.svc.Answers(), ","); got != "yes,no,edit" {
+		if got := strings.Join(e.svc.Answers(), ","); got != "yes,no,edit,show,open" {
 			t.Fatal(got)
 		}
 	})

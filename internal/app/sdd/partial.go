@@ -192,7 +192,7 @@ func (s *Service) statusReply(j *job) Reply {
 	if len(j.all) == 0 {
 		lines = append(lines, "  no rule ids found in the ## Rules section")
 	}
-	return Reply{Lines: []string{strings.Join(lines, "\n")}}
+	return Reply{Lines: []string{strings.Join(lines, "\n")}, noNext: true}
 }
 
 // partialInstruction limits the run to a part or rule ids and asks for

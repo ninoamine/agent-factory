@@ -87,13 +87,13 @@ None.
 V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - TUI-24 `/help` MUST also list `/sdd` and its subcommands (extends TUI-8).
-- TUI-25 When SDD asks for approval (SDD-49), MUST show the proposed files with their diffs, then the answers the proposal accepts (SDD-80): `yes`, `no`, `redo [feedback]`, `edit`, without `redo` on the SDD-77 status-only proposal. The next submitted line is the answer and MUST NOT be dispatched as a command. Ctrl+C at this prompt answers `no` and does not exit the app (like TUI-19). Not shown for `implement` (TUI-77).
-- TUI-26 For `edit` (SDD-50), MUST suspend the screen, run the editor in the terminal, then restore the screen and show the result. The editor launch sits behind an interface (SDD-60).
+- TUI-25 When SDD asks for approval (SDD-49), MUST show the proposed files with their diffs, then the answers the proposal accepts (SDD-80): `yes`, `no`, `redo [feedback]`, `edit`, without `redo` on the SDD-77 status-only proposal. The next submitted line is the answer and MUST NOT be dispatched as a command. Ctrl+C at this prompt answers `no` and does not exit the app (like TUI-19). Not shown for `implement` (TUI-77). (Issue #26: TUI-78 supersedes the diff display and answer list; the diff comes only with `show`.)
+- TUI-26 For `edit` (SDD-50), MUST suspend the screen, run the editor in the terminal, then restore the screen and show the result. The editor launch sits behind an interface (SDD-60). (Issue #26: also applies to `open` and `/sdd last`, TUI-80.)
 - TUI-27 While an SDD subcommand runs or waits for approval, a routing request or another `/sdd` subcommand MUST be refused with an error naming the active subcommand (extends TUI-14). `/help`, `/models`, `/suggest` and `/history` (list) still run (TUI-13). `/history delete`, `/history clear` and `/refresh` are refused (TUI-15, REFRESH-10).
 - TUI-28 `/sdd init` confirmation (SDD-36) uses the TUI-19 prompt.
 
 - AC18 (TUI-24): `/help` lists `/sdd`.
-- AC19 (TUI-25,26): a fake proposal shows its diff and the four answers; `maybe` re-shows them; `edit` suspends and restores the screen with a fake editor; Ctrl+C answers `no` and the app keeps running.
+- AC19 (TUI-25,26): a fake proposal shows its diff and the four answers; `maybe` re-shows them; `edit` suspends and restores the screen with a fake editor; Ctrl+C answers `no` and the app keeps running. (Issue #26: superseded by AC75 for the diff and the answer list.)
 - AC20 (TUI-27): during a fake SDD stream, `/code hi`, `/sdd review`, `/history clear` and `/refresh` are refused; `/models` runs.
 
 ### Working indicator (issue #16, D-047)
@@ -201,7 +201,7 @@ Open questions for TUI-50..60: none.
 Prompt: the text before the typed text in the input box. Run in progress: a routing request, a `/sdd` subcommand or an SDD approval answer is executing, including those without the working indicator (TUI-35) such as handling `yes` or `edit`. The action run after a confirmation answer (TUI-19, TUI-28), such as the `/sdd init` file creation, is not a run. Typing columns: window width minus prompt width minus one column for the cursor.
 
 - TUI-61 While a confirmation prompt (TUI-19, TUI-28) waits, the prompt MUST be `(y/n) > `.
-- TUI-62 While an SDD approval prompt (TUI-25) waits, the prompt MUST list the answers the proposal accepts (SDD-80): `(yes/no/redo/edit) > `, or `(yes/no/edit) > ` on the SDD-77 status-only proposal.
+- TUI-62 While an SDD approval prompt (TUI-25) waits, the prompt MUST list the answers the proposal accepts (SDD-80): `(yes/no/redo/edit) > `, or `(yes/no/edit) > ` on the SDD-77 status-only proposal. (Issue #26: TUI-79 adds `show` and `open` to the list.)
 - TUI-63 While a run is in progress, the prompt MUST be `(running, Ctrl+C to cancel) > `.
 - TUI-64 Otherwise, including during startup loading, the prompt MUST be `> `.
 - TUI-65 When several states apply, MUST use the first of TUI-61, TUI-62, TUI-63, which is what Enter and Ctrl+C act on.
@@ -215,9 +215,9 @@ Prompt: the text before the typed text in the input box. Run in progress: a rout
 - TUI-73 The refusals of TUI-14, TUI-15, TUI-27 and REFRESH-9 MUST keep their wording and MUST NOT get the TUI-72 line.
 
 - AC59 (TUI-63,64,66): before loading finishes the prompt is `> `. With a fake provider that has sent no chunk, and again after one chunk, it is `(running, Ctrl+C to cancel) > `. It is `> ` after a successful run, after a `provider_failure` error and after a run cancelled with Ctrl+C.
-- AC60 (TUI-62,66): when a fake SDD proposal waits, the prompt is `(yes/no/redo/edit) > `. `maybe` leaves it there. `redo` shows the running prompt, then the approval prompt again. Separately, `yes` and `no` each show the running prompt while handled, then `> `.
+- AC60 (TUI-62,66): when a fake SDD proposal waits, the prompt is `(yes/no/redo/edit) > `. `maybe` leaves it there. `redo` shows the running prompt, then the approval prompt again. Separately, `yes` and `no` each show the running prompt while handled, then `> `. (Issue #26: with `show` and `open` the prompt is as in AC75.)
 - AC61 (TUI-63): while a fake `yes` or `edit` answer is being handled, the prompt is the running prompt and no line contains `working`.
-- AC62 (TUI-62): on a fake status-only proposal the prompt is `(yes/no/edit) > `, also after `redo` is rejected.
+- AC62 (TUI-62): on a fake status-only proposal the prompt is `(yes/no/edit) > `, also after `redo` is rejected. (Issue #26: with `show` and `open` the prompt is as in AC76.)
 - AC63 (TUI-61,64): after `/history clear` and after `/sdd init`, the prompt is `(y/n) > `; after the answer it is no longer shown. After answering `yes` to `/sdd init`, the prompt is `> ` while the files are created and afterwards.
 - AC64 (TUI-65): `/history clear` is submitted, then `/code hi` before the confirmation arrives. The prompt is `(y/n) > `. Answering `n` shows the running prompt while the fake stream continues.
 - AC65 (TUI-72): during a fake routing run, `hello` shows the ROUTE-4 reason, then `error: a run is still in progress`. During a fake `/sdd spec x` run, the second line is `error: a run is still in progress (/sdd spec)`. In each case the provider is called once in total. `/code` with no text also gets the second line. Idle, `hello` does not.
@@ -252,5 +252,22 @@ Open questions for TUI-74..76: none.
 - TUI-77 `/sdd implement` MUST NOT show an approval prompt or the `(yes/no/redo/edit) > ` prompt (TUI-25, TUI-26, TUI-62 do not apply, SDD-101). The prompt MUST stay the running prompt (TUI-63) through the git checks, the model run and the writes, and return to `> ` when the write report, rejection or refusal is shown (SDD-106, SDD-109). TUI-27 refusals apply until then. The write report's header and closing lines are cut like TUI-74; in the header, `written` MAY be green and `write failed` red, under TUI-75's rules.
 
 - AC74 (TUI-77): a fake `implement` run shows the running prompt, then the write report and `> `, with no `Write these files?` line and no `(yes/no` prompt. At 40x24 the report's header and closing lines are each one row of 40 columns. During the run, `/sdd review` is refused naming `/sdd implement`.
+
+### Next step and reading results (issue #26, D-060)
+
+- TUI-78 At an SDD approval prompt (extends TUI-25), MUST show the short file list (SDD-119), then the SDD-83 summary, then the answers the proposal accepts (SDD-80, SDD-121): `yes`, `no`, `redo [feedback]`, `edit`, `show`, `open`, without `redo` on the SDD-77 status-only proposal. The full diff MUST appear only after `show` (SDD-120), and then TUI-75's coloring applies to it. In the short list, `+<a>` MAY be green and `-<r>` red under TUI-75's rules; the text stays (TUI-6).
+- TUI-79 The TUI-62 prompt MUST list the same answers: `(yes/no/redo/edit/show/open) > `, or `(yes/no/edit/show/open) > ` on the status-only proposal. TUI-71 still applies. `show` and `open` MUST NOT show the working indicator (TUI-35) and MUST keep the approval state: the prompt stays `(...) > ` and the next line is still an approval answer (TUI-25, TUI-61..65).
+- TUI-80 `open` and `/sdd last` MUST suspend the screen, run the editor and restore the screen as TUI-26 does, then show the lines the service returns (SDD-124: no editor, no result yet, editor failed). The suspend and restore sit in the editor interface (SDD-60) and are covered by its own test (TUI-26). The editor launch sits behind the SDD-60 interface.
+- TUI-81 The `next: ...` line (SDD-113) MUST be the last line of the run's output, wrapped like other output (TUI-22), and the prompt MUST return to `> ` after it (TUI-61). `/help` MUST list `/sdd last` with the other subcommands (extends TUI-24). For `implement` the write report's `Next:` line (SDD-107) is its next line, so no `next:` line follows the report (SDD-113).
+- TUI-82 When a confirmation (TUI-19, TUI-28) is declined or cancelled with Ctrl+C and the service gave a decline line (SDD-114, `/sdd init` declined: `next: /sdd init`), MUST show `cancelled` and then that line as the last line of the output.
+
+- AC75 (TUI-78,79): a fake proposal shows `  changed specs/index.md (+1 -1)`, the summary, and the prompt `(yes/no/redo/edit/show/open) > `, with no diff lines. `show` prints the diff and the prompt stays; with `NO_COLOR=1` no color codes appear.
+- AC76 (TUI-79): a fake status-only proposal shows `(yes/no/edit/show/open) > `; `redo` is refused and the prompt stays. At 50x24 the prompt falls back to `> ` as TUI-71 and `show` still works.
+- AC77 (TUI-80): with a fake editor, `open` and `/sdd last` each suspend and restore the screen once and show no `working` line; with no editor variable the `no editor: set VISUAL or EDITOR to open the result` line shows and the prompt is unchanged.
+- AC78 (TUI-81): after a fake `/sdd review` run the last output row is `next: /sdd review`, followed by the prompt `> `; `/help` lists `/sdd last`.
+- AC79 (TUI-82): answering `no` to the `/sdd init` confirmation, or Ctrl+C at it, shows `cancelled` then `next: /sdd init` as the last output line. A `/history clear` confirmation shows only `cancelled`.
+- AC80 (TUI-79,71): at 52x24 the approval prompt is `(yes/no/redo/edit/show/open) > `; at 51x24 and 50x24 it is `> ` and `show` still works. `open` and `/sdd last` show no `working` line.
+
+Open questions for TUI-78..82: none (D-060).
 
 Open questions for TUI-77: none.

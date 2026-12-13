@@ -90,7 +90,7 @@ func TestSDD96PartialReview(t *testing.T) {
 		t.Fatalf("SDD-96 (AC64) %s", got)
 	}
 	r, err := e.run("spec-review AUTH AUTH-1 AUTH-2 AUTH-3", "VERDICT: pass")
-	if err != nil || !r.Waiting || !strings.Contains(r.Diff, "implemented") {
+	if err != nil || !r.Waiting || !strings.Contains(r.diff, "implemented") {
 		t.Fatalf("SDD-96 (AC64) err=%v %s", err, joined(r))
 	}
 
@@ -107,7 +107,7 @@ func TestSDD97WholeReview(t *testing.T) {
 	e := newEnv(t)
 	e.withdrawnProject("ready", "src/auth", withGone)
 	r, err := e.run("spec-review AUTH", "VERDICT: pass")
-	if err != nil || !r.Waiting || !strings.Contains(r.Diff, "implemented") ||
+	if err != nil || !r.Waiting || !strings.Contains(r.diff, "implemented") ||
 		!strings.Contains(e.adapter.lastPrompt(), "Withdrawn rules: AUTH-4. They need no coverage") {
 		t.Fatalf("SDD-97 (AC63) err=%v", err)
 	}

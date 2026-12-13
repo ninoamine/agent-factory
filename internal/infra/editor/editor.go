@@ -25,7 +25,7 @@ func (e Editor) Edit(ctx context.Context, command, content string) (string, erro
 	if len(argv) == 0 {
 		return "", errors.New("no editor command")
 	}
-	f, err := os.CreateTemp("", "agent-factory-proposal-*.txt") // mode 0600
+	f, err := os.CreateTemp("", "agent-factory-*.txt") // mode 0600
 	if err != nil {
 		return "", fmt.Errorf("creating temp file: %w", err)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -13,10 +14,12 @@ import (
 	"github.com/ninoamine/agent-factory/internal/app/history"
 )
 
-const validAnswers = "valid answers: yes | no | redo [feedback] | edit"
+const initNext = "next: /sdd roadmap <input>"
+
+const validAnswers = "valid answers: yes | no | redo [feedback] | edit | show | open"
 
 // statusOnlyAnswers are the answers for the SDD-72 proposal (SDD-77).
-const statusOnlyAnswers = "valid answers: yes | no | edit"
+const statusOnlyAnswers = "valid answers: yes | no | edit | show | open"
 
 func (j *job) answers() string {
 	if j.allPassed {
@@ -114,7 +117,7 @@ func (j *job) prompt() (string, error) {
 func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Reply, error) {
 	prompt, err := j.prompt()
 	if err != nil {
-		return Reply{}, err
+		return Reply{Next: nextOf(err)}, err // a refusal (SDD-43, SDD-113)
 	}
 	cfg, release := s.Config()
 	defer release()
@@ -132,7 +135,7 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 		if hidden > 0 { // SDD-91
 			lines = append(lines, fmt.Sprintf("%d lines of file content were hidden and not shown", hidden))
 		}
-		return Reply{Lines: append(lines, "nothing was written")}, nil
+		return Reply{Lines: append(lines, "nothing was written"), Next: j.next(outFailed)}, nil
 	}
 	text := col.text()
 	j.res = nil
@@ -147,11 +150,23 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 	}
 	if !reply.Waiting { // nothing to approve: the summary comes last (SDD-84)
 		reply.Summary, reply.Pass = j.res.lines(nil), j.res.passed()
+		if reply.Report == nil { // implement's write report has its own next line (SDD-113)
+			reply.Next = cond(rejectNext(err), j.next(outcomeOf(err)))
+		}
 	}
 	if _, _, perr := parseProposal(text); perr != nil && hid { // SDD-90
 		reply.Lines = append([]string{rawHeader, strings.TrimRight(text, "\n")}, reply.Lines...)
 	}
+	s.remember(text, reply) // SDD-123
 	return reply, err
+}
+
+// cond returns a if it is set, else b.
+func cond(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 func (s *Service) afterRun(ctx context.Context, j *job, text string) (Reply, error) {
@@ -166,18 +181,22 @@ func (s *Service) afterRun(ctx context.Context, j *job, text string) (Reply, err
 
 	files, deletes, perr := parseProposal(text)
 	if len(deletes) > 0 { // SDD-47
-		return Reply{}, fmt.Errorf("proposal rejected, nothing written: it asks to delete files: %s", strings.Join(deletes, ", "))
+		return Reply{}, j.reject(fmt.Errorf("it asks to delete files: %s", strings.Join(deletes, ", ")))
 	}
 	statusOnly := j.sub == "spec-review" || (j.sub == "spec-validate" && pass)
 	if perr != nil && !statusOnly {
 		if j.sub == "spec-validate" { // fail without a corrected spec
 			return Reply{Lines: []string{"no corrected spec was proposed; the problems are shown above; nothing was written"}}, nil
 		}
-		return Reply{}, fmt.Errorf("could not read the proposal: %v. The raw output is shown above; nothing was written", perr) // SDD-45
+		return Reply{}, j.reject(fmt.Errorf("could not read the proposal: %v. The raw output is shown above", perr)) // SDD-45
+	}
+	j.rejDep = ""
+	if err := j.checkDeps(files, pass); err != nil { // SDD-117
+		return Reply{}, err
 	}
 	final, err := j.build(files, pass)
 	if err != nil {
-		return Reply{}, err
+		return Reply{}, j.reject(err)
 	}
 	if j.sub == "implement" { // SDD-101
 		return s.apply(ctx, j, final)
@@ -185,13 +204,32 @@ func (s *Service) afterRun(ctx context.Context, j *job, text string) (Reply, err
 	return s.present(j, final, text)
 }
 
-// present shows each changed file with a diff and waits for approval (SDD-48).
+// checkDeps rejects a spec-validate proposal that holds a dependency feature's file (SDD-117).
+func (j *job) checkDeps(files []File, pass bool) error {
+	if j.sub != "spec-validate" || pass { // a pass ignores the model's file blocks (SDD-54)
+		return nil
+	}
+	for _, f := range files {
+		if id, ok := j.depFiles[path.Clean(filepath.ToSlash(f.Path))]; ok {
+			j.rejDep = id
+			return &rejectErr{
+				reason: f.Path + " belongs to dependency " + id,
+				advice: "run /sdd spec " + id + " <change> to fix the dependency, then run the check again",
+			}
+		}
+	}
+	return nil
+}
+
+// present lists the changed files with line counts and waits for approval; the
+// full diff comes with `show` (SDD-119, SDD-120).
 func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 	var changed []File
-	var lines, paths []string
+	var lines, paths, short []string
 	for _, f := range files {
 		old, exists := s.read(f.Path)
 		if exists && old == f.Content {
+			short = append(short, "  unchanged "+f.Path)
 			continue
 		}
 		changed = append(changed, f)
@@ -200,6 +238,8 @@ func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 		if !exists {
 			kind = "new"
 		}
+		a, r := countChanges(old, f.Content)
+		short = append(short, changeLine(kind, f.Path, a, r))
 		lines = append(lines, fmt.Sprintf("%s file: %s", kind, f.Path))
 		lines = append(lines, unifiedDiff(old, f.Content)...)
 	}
@@ -208,9 +248,9 @@ func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 	}
 	diff := strings.Join(lines, "\n")
 	s.mu.Lock()
-	s.pend = &pending{j: j, files: changed, raw: raw}
+	s.pend = &pending{j: j, files: changed, raw: raw, changes: short, diff: diff}
 	s.mu.Unlock()
-	return Reply{Diff: diff, Summary: j.res.lines(paths), Pass: j.res.passed(),
+	return Reply{Changes: short, diff: diff, Summary: j.res.lines(paths), Pass: j.res.passed(),
 		Prompt: "Write these files? " + j.answers(), Waiting: true}, nil
 }
 
@@ -234,9 +274,9 @@ func (s *Service) Answers() []string {
 	case p == nil:
 		return nil
 	case p.j.allPassed: // SDD-77
-		return []string{"yes", "no", "edit"}
+		return []string{"yes", "no", "edit", "show", "open"}
 	}
-	return []string{"yes", "no", "redo", "edit"}
+	return []string{"yes", "no", "redo", "edit", "show", "open"}
 }
 
 // Answer handles the approval prompt (SDD-49). Ctrl+C at the prompt is "no".
@@ -250,12 +290,22 @@ func (s *Service) Answer(ctx context.Context, line string, out execution.Output)
 	word, rest := splitFirst(strings.TrimSpace(line))
 	switch strings.ToLower(word) {
 	case "yes", "y":
-		return s.settle(s.write(ctx, p))
+		r, err := s.write(ctx, p)
+		o := outWritten
+		if err != nil {
+			o = outFailed
+		}
+		r.Next = p.j.next(o)
+		return s.settle(r, err)
 	case "no", "n":
-		return s.settle(Reply{Lines: []string{"discarded; nothing was written"}}, nil)
+		return s.settle(Reply{Lines: []string{"discarded; nothing was written"}, Next: p.j.next(outDiscarded)}, nil)
+	case "show": // SDD-120
+		return Reply{Changes: p.changes, Diff: p.diff, Prompt: "Write these files? " + p.j.answers(), Waiting: true}, nil
+	case "open": // SDD-124
+		return s.rewait(p, s.openLast(ctx)...), nil
 	case "redo":
 		if p.j.allPassed { // SDD-77
-			return Reply{Lines: []string{"redo is not available for this status change. " + p.j.answers()}, Waiting: true}, nil
+			return s.rewait(p, "redo is not available for this status change. "+p.j.answers()), nil
 		}
 		s.mu.Lock()
 		s.pend = nil
@@ -265,7 +315,12 @@ func (s *Service) Answer(ctx context.Context, line string, out execution.Output)
 	case "edit":
 		return s.edit(ctx, p)
 	}
-	return Reply{Lines: []string{p.j.answers()}, Waiting: true}, nil
+	return s.rewait(p, p.j.answers()), nil
+}
+
+// rewait keeps the proposal waiting and shows the short list again (SDD-119).
+func (s *Service) rewait(p *pending, lines ...string) Reply {
+	return Reply{Lines: lines, Changes: p.changes, Waiting: true}
 }
 
 func (s *Service) edit(ctx context.Context, p *pending) (Reply, error) {
@@ -273,7 +328,7 @@ func (s *Service) edit(ctx context.Context, p *pending) (Reply, error) {
 	if strings.TrimSpace(command) == "" {
 		command = s.Getenv("EDITOR")
 	}
-	wait := func(lines ...string) Reply { return Reply{Lines: lines, Waiting: true} }
+	wait := func(lines ...string) Reply { return s.rewait(p, lines...) }
 	if strings.TrimSpace(command) == "" {
 		return wait("no editor is set: set $VISUAL or $EDITOR to use edit. " + p.j.answers()), nil // SDD-50
 	}
@@ -293,10 +348,13 @@ func (s *Service) edit(ctx context.Context, p *pending) (Reply, error) {
 		final, perr = p.j.build(files, p.j.pass) // SDD-46 re-check
 	}
 	if perr != nil {
-		return Reply{Lines: []string{"the edited proposal was rejected and the previous one is kept. " + p.j.answers()}, Waiting: true},
+		return s.rewait(p, "the edited proposal was rejected and the previous one is kept. "+p.j.answers()),
 			fmt.Errorf("edited proposal rejected: %w", perr)
 	}
 	r, err := s.present(p.j, final, formatProposal(final))
+	if !r.Waiting {
+		r.Next = p.j.next(outDone)
+	}
 	return s.settle(r, err) // an edit that removes every change ends the run
 }
 
@@ -363,13 +421,15 @@ func (s *Service) init(ctx context.Context) (Reply, error) {
 		}
 	}
 	if len(create) == 0 && len(dirs) == 0 {
-		return Reply{Lines: []string{"nothing to create: the SDD files already exist"}}, nil
+		return Reply{Lines: []string{"nothing to create: the SDD files already exist"}, Next: initNext}, nil
 	}
 	b.WriteString("Create them? (yes/no)")
 	return Reply{Confirm: &history.Confirmation{
-		Prompt: b.String(),
+		Prompt:  b.String(),
+		Decline: "next: /sdd init",
 		Run: func(ctx context.Context) ([]string, error) {
-			return s.createInit(ctx, create, dirs)
+			done, err := s.createInit(ctx, create, dirs)
+			return append(done, initNext), err // SDD-113
 		},
 	}}, nil
 }

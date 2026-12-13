@@ -72,7 +72,7 @@ func (s *Service) checkClean(ctx context.Context, modules []string) error {
 		}
 	}
 	if len(dirty) > 0 {
-		return fmt.Errorf("uncommitted changes under the feature's modules; commit or stash them first:\n  %s", strings.Join(dirty, "\n  "))
+		return withNext(fmt.Errorf("uncommitted changes under the feature's modules; commit or stash them first:\n  %s", strings.Join(dirty, "\n  ")), "git status")
 	}
 	return nil
 }
@@ -89,6 +89,7 @@ func (s *Service) apply(ctx context.Context, j *job, files []File) (Reply, error
 		return Reply{}, err
 	}
 	var bad []string
+	dirty := false
 	for _, f := range files {
 		for _, e := range entries {
 			if !e.covers(f.Path) {
@@ -96,6 +97,7 @@ func (s *Service) apply(ctx context.Context, j *job, files []File) (Reply, error
 			}
 			switch {
 			case !e.Ignored:
+				dirty = true
 				bad = append(bad, f.Path+" (has uncommitted changes; commit or stash it first)")
 			case s.exists(f.Path):
 				bad = append(bad, f.Path+" (existing git-ignored file: git cannot restore it)")
@@ -106,7 +108,11 @@ func (s *Service) apply(ctx context.Context, j *job, files []File) (Reply, error
 		}
 	}
 	if len(bad) > 0 {
-		return Reply{}, fmt.Errorf("proposal rejected, nothing written; offending paths:\n  %s", strings.Join(bad, "\n  "))
+		re := &rejectErr{reason: "offending paths:\n  " + strings.Join(bad, "\n  "), advice: "fix the paths above, then run " + j.rerun() + " again"}
+		if dirty {
+			re.advice, re.next = "commit or stash the files above, then run "+j.rerun()+" again", "git status"
+		}
+		return Reply{}, re
 	}
 	if ctx.Err() != nil {
 		return Reply{}, errors.New("cancelled; nothing was written")

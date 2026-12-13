@@ -77,6 +77,8 @@ type Service struct {
 	mu      sync.Mutex
 	active  string
 	pend    *pending
+	last    string // last full result, in memory only (SDD-123)
+	hasLast bool
 	partial map[string]*partialResult // in memory only (SDD-71, D-045)
 }
 
@@ -91,12 +93,20 @@ type Reply struct {
 	Pass    bool     // verdict of the summary
 	Prompt  string   // approval prompt line
 	Report  *Report  // write report of implement (SDD-112)
+	// Changes is the short list of proposed files with line counts (SDD-119).
+	Changes []string
+	// Next is the `next: <command>` line, the last part of the output (SDD-113).
+	Next   string
+	diff   string // full diff, shown by `show` (SDD-120) and kept in the last result
+	noNext bool   // `status` replies get no next line (SDD-113)
 }
 
 type pending struct {
-	j     *job
-	files []File // changed files only
-	raw   string
+	j       *job
+	files   []File // changed files only
+	raw     string
+	changes []string // short list (SDD-119)
+	diff    string   // full diff for `show` (SDD-120)
 }
 
 // job is one prepared model run.
@@ -123,6 +133,12 @@ type job struct {
 	refp func() string
 	// allPassed marks the SDD-72 status-only proposal, which takes no redo (SDD-77).
 	allPassed bool
+	args      string // the full /sdd arguments, to repeat the run (SDD-114)
+	isChange  bool   // `spec <id> <change>`
+	// dependency features of the checked feature: id list and file to id (SDD-117, SDD-118)
+	depIDs   []string
+	depFiles map[string]string
+	rejDep   string // dependency whose file a rejected proposal touched
 }
 
 type part struct {
@@ -181,7 +197,7 @@ func (s *Service) settle(r Reply, err error) (Reply, error) {
 // Run handles `/sdd <args>` (SDD-31).
 func (s *Service) Run(ctx context.Context, args string, out execution.Output) (Reply, error) {
 	sub, rest := splitFirst(strings.TrimSpace(args))
-	known := sub == "init"
+	known := sub == "init" || sub == "last"
 	for _, m := range modelSubs {
 		known = known || m == sub
 	}
@@ -199,12 +215,19 @@ func (s *Service) Run(ctx context.Context, args string, out execution.Output) (R
 	}
 	rows, err := s.loadRows()
 	if err != nil {
-		return s.settle(Reply{}, err)
+		return s.settle(Reply{Next: nextOf(err)}, err)
+	}
+	if sub == "last" { // SDD-122
+		return s.settle(Reply{Lines: s.openLast(ctx)}, nil)
 	}
 	j, reply, err := s.prepare(ctx, sub, rest, rows)
 	if err != nil || j == nil {
+		if !reply.noNext && reply.Next == "" { // a refusal ends with a next line (SDD-113)
+			reply.Next = nextOf(err)
+		}
 		return s.settle(reply, err)
 	}
+	j.args = strings.TrimSpace(args)
 	return s.settle(s.execute(ctx, j, out))
 }
 
@@ -235,7 +258,7 @@ func (s *Service) read(rel string) (string, bool) {
 func (s *Service) loadRows() ([]IndexRow, error) {
 	text, ok := s.read(indexPath)
 	if !ok {
-		return nil, errors.New("this project is not initialized: specs/index.md does not exist. Run /sdd init first")
+		return nil, withNext(errors.New("this project is not initialized: specs/index.md does not exist. Run /sdd init first"), "/sdd init")
 	}
 	return parseIndex(text), nil
 }
@@ -296,7 +319,7 @@ func (s *Service) prepare(ctx context.Context, sub, rest string, rows []IndexRow
 func (s *Service) prepRoadmap(j *job, rest string) error {
 	in, err := s.input(rest)
 	if err != nil {
-		return err
+		return withNext(err, "/sdd roadmap <input>") // SDD-114
 	}
 	j.parts = s.parts("AGENTS.md", "specs/common/project.md", "specs/roadmap.md", "specs/templates/roadmap.md", "specs/decisions.md")
 	j.parts = append(j.parts, in)
@@ -313,26 +336,34 @@ func (s *Service) prepSpec(j *job, rest string, rows []IndexRow) error {
 	}
 	in, err := s.input(rest)
 	if err != nil {
-		return err
+		return withNext(err, "/sdd spec <input>") // SDD-114
 	}
 	j.parts = s.parts("AGENTS.md", "specs/index.md", "specs/roadmap.md")
 	j.parts = append(j.parts, s.common()...)
 	j.parts = append(j.parts, s.parts("specs/templates/feature.md")...)
 	j.parts = append(j.parts, in)
-	j.build = s.buildNewSpec
+	j.build = func(files []File, pass bool) ([]File, error) {
+		out, err := s.buildNewSpec(files, pass)
+		for _, f := range out { // the new feature's id, for the next line (SDD-114)
+			if feat, perr := parseFeature(f.Content); f.Path != indexPath && perr == nil {
+				j.id = feat.ID
+			}
+		}
+		return out, err
+	}
 	return nil
 }
 
 func (s *Service) prepChange(j *job, row IndexRow, tail string, rows []IndexRow) error {
 	in, err := s.input(tail)
 	if err != nil {
-		return err
+		return withNext(err, "/sdd spec "+row.ID+" <change>") // SDD-114
 	}
 	_, fp, err := s.featureParts(row, rows)
 	if err != nil {
 		return err
 	}
-	j.id, j.instr = row.ID, instructions["spec-change"]
+	j.id, j.instr, j.isChange = row.ID, instructions["spec-change"], true
 	j.parts = append(fp, s.parts("specs/templates/change.md", "specs/index.md", "specs/decisions.md")...)
 	j.parts = append(j.parts, s.common()...)
 	j.parts = append(j.parts, in)
@@ -355,6 +386,13 @@ func (s *Service) prepFeature(ctx context.Context, j *job, rest string, rows []I
 		return err
 	}
 	j.id = id
+	j.depFiles = map[string]string{}
+	for _, dep := range f.DependsOn {
+		if d, ok := findRow(rows, dep); ok {
+			j.depIDs = append(j.depIDs, dep)
+			j.depFiles[d.File] = dep
+		}
+	}
 	if j.sub != "implement" { // SDD-66, SDD-67
 		rules, withdrawn := splitRules(fp[0].text, f.ID)
 		if j.sub == "spec-review" && len(tokens) > 0 && len(rules) == 0 { // SDD-75
@@ -365,7 +403,7 @@ func (s *Service) prepFeature(ctx context.Context, j *job, rest string, rows []I
 			return err
 		}
 		if j.sub == "spec-review" && !j.status && f.Status != "ready" && f.Status != "implemented" { // SDD-76, after SDD-67
-			return fmt.Errorf("%s has status %q: only a ready or implemented feature can be spec-reviewed. Run /sdd spec-validate %s", id, f.Status, id)
+			return withNext(fmt.Errorf("%s has status %q: only a ready or implemented feature can be spec-reviewed. Run /sdd spec-validate %s", id, f.Status, id), "/sdd spec-validate "+id)
 		}
 		j.all = allItems(j.sub, rules)
 		if j.items != nil {
@@ -447,9 +485,9 @@ func checkReady(f Feature, id string) error {
 	case "ready":
 		return nil
 	case "implemented":
-		return fmt.Errorf("%s is already implemented. Change the spec first with /sdd spec %s <change>, then /sdd spec-validate %s", id, id, id)
+		return withNext(fmt.Errorf("%s is already implemented. Change the spec first with /sdd spec %s <change>, then /sdd spec-validate %s", id, id, id), "/sdd spec "+id+" <change>")
 	}
-	return fmt.Errorf("%s has status %q: only a ready feature can be implemented. Run /sdd spec-validate %s", id, f.Status, id)
+	return withNext(fmt.Errorf("%s has status %q: only a ready feature can be implemented. Run /sdd spec-validate %s", id, f.Status, id), "/sdd spec-validate "+id)
 }
 
 // featureParts reads a feature file and its depends_on feature files (SDD-41).

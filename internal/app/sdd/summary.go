@@ -49,6 +49,45 @@ type result struct {
 	title       string // subcommand, id and partial items
 	pass, found bool
 	problems    []string
+	deps        []depProblem // problems in dependency features (SDD-118)
+}
+
+// depProblem is a problem tagged `[<ID>] ` with a dependency feature id (SDD-118).
+type depProblem struct{ id, text string }
+
+// firstDep is the dependency of the first dependency problem, or "".
+func (r *result) firstDep() string {
+	if r == nil || len(r.deps) == 0 {
+		return ""
+	}
+	return r.deps[0].id
+}
+
+// splitDeps separates own problems from those tagged with a depends_on id (SDD-118).
+// Any other text, including `[X] ` with an unknown id, stays an own problem.
+func splitDeps(all, depIDs []string) (own []string, deps []depProblem) {
+	for _, p := range all {
+		if strings.HasPrefix(p, "[") {
+			if end := strings.Index(p, "] "); end > 1 {
+				id, rest := p[1:end], strings.TrimSpace(p[end+2:])
+				if rest != "" && contains(depIDs, id) {
+					deps = append(deps, depProblem{id: id, text: rest})
+					continue
+				}
+			}
+		}
+		own = append(own, p)
+	}
+	return own, deps
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
 
 func newResult(j *job, text string) *result {
@@ -60,7 +99,8 @@ func newResult(j *job, text string) *result {
 		title += " " + strings.Join(j.items, " ")
 	}
 	pass, found := readVerdict(text)
-	return &result{title: title, pass: pass, found: found, problems: readProblems(text)}
+	own, deps := splitDeps(readProblems(text), j.depIDs)
+	return &result{title: title, pass: pass, found: found, problems: own, deps: deps}
 }
 
 // passed is false for subcommands without a verdict.
@@ -82,12 +122,20 @@ func (r *result) lines(changes []string) []string {
 	}
 	switch {
 	case r.pass:
-	case len(r.problems) == 0:
+	case len(r.problems) == 0 && len(r.deps) == 0:
 		out = append(out, "Problems: could not be extracted; see the answer above")
 	default:
-		out = append(out, "Problems:")
-		for i, p := range r.problems {
-			out = append(out, fmt.Sprintf("  %d. %s", i+1, p))
+		if len(r.problems) > 0 {
+			out = append(out, "Problems:")
+			for i, p := range r.problems {
+				out = append(out, fmt.Sprintf("  %d. %s", i+1, p))
+			}
+		}
+		if len(r.deps) > 0 { // SDD-118
+			out = append(out, "Dependency problems:")
+			for i, d := range r.deps {
+				out = append(out, fmt.Sprintf("  %d. %s: %s", i+1, d.id, d.text))
+			}
 		}
 	}
 	if len(changes) > 0 {

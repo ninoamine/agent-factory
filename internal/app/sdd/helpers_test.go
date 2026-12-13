@@ -258,8 +258,12 @@ func (e *env) answer(line string, replies ...string) (Reply, error) {
 // joined is everything the reply puts on screen, in the screen's order.
 func joined(r Reply) string {
 	all := append([]string(nil), r.Lines...)
-	if r.Diff != "" {
+	all = append(all, r.Changes...)
+	switch { // the test view always holds the full diff, shown or kept for `show` (SDD-119, SDD-120)
+	case r.Diff != "":
 		all = append(all, r.Diff)
+	case r.diff != "":
+		all = append(all, r.diff)
 	}
 	all = append(all, r.Summary...)
 	if r.Prompt != "" {
