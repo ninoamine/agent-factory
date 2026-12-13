@@ -65,10 +65,13 @@ func parseProposal(text string) (files []File, deletes []string, err error) {
 		files = append(files, File{Path: path, Content: content})
 	}
 	if len(files) == 0 && len(deletes) == 0 {
-		return nil, nil, fmt.Errorf("no %q block found", "=== FILE: <path> ===")
+		return nil, nil, errNoFileBlock
 	}
 	return files, deletes, nil
 }
+
+// errNoFileBlock is the unparsable-output error of an answer with no file block.
+var errNoFileBlock = fmt.Errorf("no %q block found", "=== FILE: <path> ===")
 
 func looksLikeDiff(body []string) bool {
 	hunk, header := false, false

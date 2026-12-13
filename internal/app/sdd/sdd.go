@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
@@ -73,6 +74,8 @@ type Service struct {
 	// Config returns the active configuration and a release func for the run (REFRESH-9).
 	Config func() (configuration.Config, func())
 	Getenv func(string) string
+	// Now is the clock for decision dates (SDD-128); nil means time.Now.
+	Now func() time.Time
 
 	mu      sync.Mutex
 	active  string
@@ -105,6 +108,7 @@ type pending struct {
 	j       *job
 	files   []File // changed files only
 	raw     string
+	entries []string // decision entries shown by edit (SDD-133)
 	changes []string // short list (SDD-119)
 	diff    string   // full diff for `show` (SDD-120)
 }
@@ -120,7 +124,9 @@ type job struct {
 	// and applying status edits (SDD-46, SDD-52). Called again after `edit`.
 	build func(files []File, pass bool) ([]File, error)
 	pass  bool
-	res   *result // outcome of the last completed checking run (SDD-83)
+	// entries are the new decision entries of the proposal (SDD-127).
+	entries []string
+	res     *result // outcome of the last completed checking run (SDD-83)
 	// redo state (SDD-49)
 	prev, feedback string
 	// partial run state (SDD-66..74): items is the part or rule ids of this
@@ -324,7 +330,11 @@ func (s *Service) prepRoadmap(j *job, rest string) error {
 	j.parts = s.parts("AGENTS.md", "specs/common/project.md", "specs/roadmap.md", "specs/templates/roadmap.md", "specs/decisions.md")
 	j.parts = append(j.parts, in)
 	j.build = func(files []File, _ bool) ([]File, error) {
-		return s.checkPaths(files, func(p string) bool { return p == "specs/roadmap.md" || p == "specs/decisions.md" })
+		files, err := s.applyDecisions(files, j.entries) // SDD-127..135
+		if err != nil {
+			return nil, err
+		}
+		return s.checkPaths(files, func(p string) bool { return p == "specs/roadmap.md" || p == decisionsPath })
 	}
 	return nil
 }
@@ -367,7 +377,13 @@ func (s *Service) prepChange(j *job, row IndexRow, tail string, rows []IndexRow)
 	j.parts = append(fp, s.parts("specs/templates/change.md", "specs/index.md", "specs/decisions.md")...)
 	j.parts = append(j.parts, s.common()...)
 	j.parts = append(j.parts, in)
-	j.build = func(files []File, _ bool) ([]File, error) { return s.buildChange(row, files) }
+	j.build = func(files []File, _ bool) ([]File, error) {
+		files, err := s.applyDecisions(files, j.entries) // SDD-127..135
+		if err != nil {
+			return nil, err
+		}
+		return s.buildChange(row, files)
+	}
 	return nil
 }
 

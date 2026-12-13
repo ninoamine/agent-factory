@@ -171,6 +171,9 @@ func cond(a, b string) string {
 
 func (s *Service) afterRun(ctx context.Context, j *job, text string) (Reply, error) {
 	pass, _ := readVerdict(text)
+	if _, err := j.readEntries(text); err != nil { // SDD-131, every subcommand
+		return Reply{}, j.reject(err)
+	}
 	if j.sub == "review" {
 		return Reply{Lines: []string{"review writes nothing"}}, nil
 	}
@@ -182,6 +185,9 @@ func (s *Service) afterRun(ctx context.Context, j *job, text string) (Reply, err
 	files, deletes, perr := parseProposal(text)
 	if len(deletes) > 0 { // SDD-47
 		return Reply{}, j.reject(fmt.Errorf("it asks to delete files: %s", strings.Join(deletes, ", ")))
+	}
+	if errors.Is(perr, errNoFileBlock) && j.sub == "roadmap" && len(j.entries) > 0 {
+		perr = nil // decision entries alone are a proposal
 	}
 	statusOnly := j.sub == "spec-review" || (j.sub == "spec-validate" && pass)
 	if perr != nil && !statusOnly {
@@ -202,6 +208,21 @@ func (s *Service) afterRun(ctx context.Context, j *job, text string) (Reply, err
 		return s.apply(ctx, j, final)
 	}
 	return s.present(j, final, text)
+}
+
+// readEntries reads the decision entries of the answer into j.entries; only
+// roadmap and spec <id> may have a DECISIONS block (SDD-127, SDD-131).
+func (j *job) readEntries(text string) ([]string, error) {
+	j.entries = nil
+	entries, found, err := parseDecisions(text)
+	if err != nil {
+		return nil, err
+	}
+	if found && j.sub != "roadmap" && !j.isChange {
+		return nil, errors.New("a === DECISIONS === block is not allowed in /sdd " + j.sub)
+	}
+	j.entries = entries
+	return entries, nil
 }
 
 // checkDeps rejects a spec-validate proposal that holds a dependency feature's file (SDD-117).
@@ -248,7 +269,7 @@ func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 	}
 	diff := strings.Join(lines, "\n")
 	s.mu.Lock()
-	s.pend = &pending{j: j, files: changed, raw: raw, changes: short, diff: diff}
+	s.pend = &pending{j: j, files: changed, raw: raw, changes: short, diff: diff, entries: j.entries}
 	s.mu.Unlock()
 	return Reply{Changes: short, diff: diff, Summary: j.res.lines(paths), Pass: j.res.passed(),
 		Prompt: "Write these files? " + j.answers(), Waiting: true}, nil
@@ -332,7 +353,7 @@ func (s *Service) edit(ctx context.Context, p *pending) (Reply, error) {
 	if strings.TrimSpace(command) == "" {
 		return wait("no editor is set: set $VISUAL or $EDITOR to use edit. " + p.j.answers()), nil // SDD-50
 	}
-	text, err := s.Editor.Edit(ctx, command, formatProposal(p.files))
+	text, err := s.Editor.Edit(ctx, command, formatProposalWith(p.files, p.entries))
 	if err != nil {
 		return wait("the editor failed: "+err.Error(), "the proposal is unchanged. "+p.j.answers()), nil
 	}
@@ -344,14 +365,24 @@ func (s *Service) edit(ctx context.Context, p *pending) (Reply, error) {
 		perr = fmt.Errorf("it asks to delete files: %s", strings.Join(deletes, ", "))
 	}
 	var final []File
-	if perr == nil {
-		final, perr = p.j.build(files, p.j.pass) // SDD-46 re-check
+	prev := p.j.entries
+	if perr == nil || errors.Is(perr, errNoFileBlock) && p.j.sub == "roadmap" {
+		entries, eerr := p.j.readEntries(text)
+		switch {
+		case eerr != nil:
+			perr = eerr
+		case perr != nil && len(entries) == 0:
+			// no file block and no entry: the original error stands
+		default:
+			final, perr = p.j.build(files, p.j.pass) // SDD-46 re-check
+		}
 	}
 	if perr != nil {
+		p.j.entries = prev
 		return s.rewait(p, "the edited proposal was rejected and the previous one is kept. "+p.j.answers()),
 			fmt.Errorf("edited proposal rejected: %w", perr)
 	}
-	r, err := s.present(p.j, final, formatProposal(final))
+	r, err := s.present(p.j, final, formatProposalWith(final, p.j.entries))
 	if !r.Waiting {
 		r.Next = p.j.next(outDone)
 	}

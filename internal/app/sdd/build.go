@@ -177,7 +177,7 @@ func (s *Service) buildNewSpec(files []File, _ bool) ([]File, error) {
 	return s.setStatuses(cleaned, IndexRow{ID: f.ID, File: feat.Path}, "draft")
 }
 
-// buildChange checks a spec change (SDD-64): same id, decisions append-only,
+// buildChange checks a spec change (SDD-64): same id, decisions only as entries (SDD-127),
 // status reset to draft in both places.
 func (s *Service) buildChange(row IndexRow, files []File) ([]File, error) {
 	cleaned, err := s.checkPaths(files, func(p string) bool { return p == row.File || p == indexPath || p == decisionsPath })
@@ -197,13 +197,6 @@ func (s *Service) buildChange(row IndexRow, files []File) ([]File, error) {
 		}
 		if back := reactivated(old, text, row.ID); len(back) > 0 { // SDD-95
 			return nil, fmt.Errorf("proposal rejected: withdrawn rules must stay withdrawn, as such lines in the ## Rules section: %s", strings.Join(back, ", "))
-		}
-	}
-	if hasPath(cleaned, decisionsPath) {
-		old, _ := s.read(decisionsPath)
-		nu, _ := s.find(cleaned, decisionsPath)
-		if !strings.HasPrefix(nu, old) {
-			return nil, errors.New("proposal rejected: specs/decisions.md may only get new lines appended")
 		}
 	}
 	return s.setStatuses(cleaned, row, "draft")

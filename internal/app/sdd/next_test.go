@@ -230,17 +230,17 @@ func TestSDD119_UnchangedAndRedoEdit(t *testing.T) {
 	e := newEnv(t)
 	e.project("draft")
 	e.write("specs/roadmap.md", "# R\n")
-	r, _ := e.run("roadmap x", block("specs/roadmap.md", "# R\n")+block("specs/decisions.md", "# Decisions\n\n- D-001 first\n- D-002 new\n"))
+	r, _ := e.run("roadmap x", block("specs/roadmap.md", "# R\n")+decisionBlock("new"))
 	want(t, strings.Join(r.Changes, "\n"), "  unchanged specs/roadmap.md", "  changed specs/decisions.md (+1 -0)")
 	// after edit the short list is shown again for the edited proposal
 	e.vars["EDITOR"] = "ed"
-	e.editor.result = block("specs/decisions.md", "# Decisions\n\n- D-001 first\n- D-002 new\n- D-003 more\n")
+	e.editor.result = decisionBlock("new", "more")
 	r, _ = e.answer("edit")
 	if !r.Waiting || r.Diff != "" || len(r.Changes) != 1 || !strings.Contains(r.Changes[0], "(+2 -0)") {
 		t.Fatalf("SDD-119 %+v", r)
 	}
 	// redo lists the new proposal's files
-	r, _ = e.answer("redo more", block("specs/decisions.md", "# Decisions\n\n- D-001 first\n- D-009 z\n"))
+	r, _ = e.answer("redo more", decisionBlock("z"))
 	if !r.Waiting || len(r.Changes) != 1 || !strings.Contains(r.Changes[0], "specs/decisions.md") {
 		t.Fatalf("SDD-119 %+v", r)
 	}

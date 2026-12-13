@@ -605,8 +605,7 @@ func TestSDD64_ChangeExistingFeature(t *testing.T) { // AC22
 	e.project("ready")
 	e.write("specs/templates/change.md", "# CHANGE-TEMPLATE\n")
 	changed := featureText("AUTH", "ready", "src/auth") + "- AUTH-2 rate limit\n"
-	dec := e.read("specs/decisions.md") + "- D-002 rate limit\n"
-	good := block("specs/features/auth.md", changed) + block("specs/decisions.md", dec)
+	good := block("specs/features/auth.md", changed) + decisionBlock("rate limit")
 
 	r, err := e.run("spec AUTH add rate limit", good)
 	if err != nil || !r.Waiting {
@@ -619,7 +618,7 @@ func TestSDD64_ChangeExistingFeature(t *testing.T) { // AC22
 	e.answer("yes")
 	feat := e.read("specs/features/auth.md")
 	if !strings.Contains(feat, "status: draft") || !strings.Contains(feat, "AUTH-1 first rule") || !strings.Contains(feat, "AUTH-2") ||
-		!strings.Contains(e.read("specs/index.md"), "| AUTH | features/auth.md | draft |") || !strings.Contains(e.read("specs/decisions.md"), "D-002") {
+		!strings.Contains(e.read("specs/index.md"), "| AUTH | features/auth.md | draft |") || !strings.Contains(e.read("specs/decisions.md"), "- D-002 ") {
 		t.Fatal("status must reset to draft in both places, existing rule ids stay")
 	}
 
@@ -629,7 +628,7 @@ func TestSDD64_ChangeExistingFeature(t *testing.T) { // AC22
 		t.Fatal("renaming the id must be rejected")
 	}
 	edited := block("specs/features/auth.md", changed) + block("specs/decisions.md", strings.Replace(e.read("specs/decisions.md"), "D-001 first", "D-001 CHANGED", 1))
-	if _, err := e.run("spec AUTH edit decisions", edited); err == nil || !strings.Contains(err.Error(), "appended") {
+	if _, err := e.run("spec AUTH edit decisions", edited); err == nil || !strings.Contains(err.Error(), "line 3 on disk") {
 		t.Fatalf("editing an existing decisions line must be rejected: %v", err)
 	}
 	if strings.Contains(e.read("specs/decisions.md"), "CHANGED") {
@@ -693,7 +692,7 @@ func TestSDD46_RoadmapAllowedPaths(t *testing.T) {
 	if _, err := e.run("roadmap x", block("specs/index.md", "x\n")); err == nil {
 		t.Fatal("roadmap may not write the index")
 	}
-	r, err := e.run("roadmap x", block("specs/roadmap.md", "# R\n")+block("specs/decisions.md", "# D\n"))
+	r, err := e.run("roadmap x", block("specs/roadmap.md", "# R\n")+decisionBlock("d"))
 	if err != nil || !r.Waiting {
 		t.Fatal(err)
 	}
@@ -824,7 +823,7 @@ func TestSDD_RuleLabels(t *testing.T) {
 		e := newEnv(t)
 		e.project("ready")
 		e.write("specs/roadmap.md/keep", "x\n")
-		_, err := e.run("roadmap plan", block("specs/decisions.md", "# D\n")+block("specs/roadmap.md", "x\n"))
+		_, err := e.run("roadmap plan", decisionBlock("d")+block("specs/roadmap.md", "x\n"))
 		if err != nil {
 			t.Fatal(err)
 		}
