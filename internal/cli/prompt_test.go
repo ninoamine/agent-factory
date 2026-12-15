@@ -119,6 +119,14 @@ func TestTUI62_63_ApprovalPrompt(t *testing.T) { // AC60, AC61
 		waitApproval(h)
 		wantPrompt(h, approvalPrompt)
 	})
+	t.Run("TUI-62 TUI-78 an out-of-date proposal lists only no, show, open", func(t *testing.T) {
+		b := newBackend(newAdapter())
+		b.v26, b.stale = true, true
+		h := ready(t, b)
+		h.send("/sdd spec x")
+		waitApproval(h)
+		wantPrompt(h, "(no/show/open) > ")
+	})
 	t.Run("TUI-62 status-only proposal", func(t *testing.T) { // AC62
 		b := newBackend(newAdapter())
 		b.noRedo = true

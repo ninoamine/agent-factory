@@ -104,7 +104,15 @@ type Reply struct {
 	noNext bool   // `status` replies get no next line (SDD-113)
 }
 
+// baseFile is a target file as it was when the proposal was built (SDD-143).
+type baseFile struct {
+	content string
+	exists  bool
+}
+
 type pending struct {
+	base    map[string]baseFile
+	stale   bool // a target file changed: only no, show and open work (SDD-143)
 	j       *job
 	files   []File // changed files only
 	raw     string
@@ -139,8 +147,12 @@ type job struct {
 	refp func() string
 	// allPassed marks the SDD-72 status-only proposal, which takes no redo (SDD-77).
 	allPassed bool
-	args      string // the full /sdd arguments, to repeat the run (SDD-114)
-	isChange  bool   // `spec <id> <change>`
+	snap      map[string]string // context files as read for the first prompt (SDD-143)
+	file      string            // the feature file (SDD-139)
+	cur       string            // the feature's front matter status: at run start, then when the run completes (SDD-138, SDD-139)
+	stays     string            // set when every item passed but the status stays (SDD-139, SDD-140)
+	args      string            // the full /sdd arguments, to repeat the run (SDD-114)
+	isChange  bool              // `spec <id> <change>`
 	// dependency features of the checked feature: id list and file to id (SDD-117, SDD-118)
 	depIDs   []string
 	depFiles map[string]string
@@ -402,6 +414,7 @@ func (s *Service) prepFeature(ctx context.Context, j *job, rest string, rows []I
 		return err
 	}
 	j.id = id
+	j.cur, j.file = f.Status, row.File
 	j.depFiles = map[string]string{}
 	for _, dep := range f.DependsOn {
 		if d, ok := findRow(rows, dep); ok {
@@ -432,7 +445,7 @@ func (s *Service) prepFeature(ctx context.Context, j *job, rest string, rows []I
 	case "spec-validate":
 		j.parts = append(fp, s.parts("specs/index.md", "specs/roadmap.md", "specs/decisions.md")...)
 		j.parts = append(j.parts, s.common()...)
-		j.fp = fingerprint(fp[:1])                                                 // the feature file (SDD-71)
+		j.fp = fingerprint([]part{noStatus(fp[0])})                                // the feature file (SDD-71)
 		j.refp = func() string { return s.inputFingerprint(row.File, false, nil) } // SDD-78
 		j.build = func(files []File, pass bool) ([]File, error) {
 			return s.buildStatus(row, files, pass, "ready", allowFeature)
@@ -457,7 +470,7 @@ func (s *Service) prepFeature(ctx context.Context, j *job, rest string, rows []I
 	}
 	j.parts = append(j.parts, src...)
 	if j.sub == "spec-review" {
-		j.fp = fingerprint(append(fp[:1:1], src...)) // feature file and source files (SDD-71)
+		j.fp = fingerprint(append([]part{noStatus(fp[0])}, withoutFile(src, row.File)...)) // feature file and source files (SDD-71)
 		mods := f.Modules
 		j.refp = func() string { return s.inputFingerprint(row.File, true, mods) } // SDD-78
 		j.build = func(files []File, pass bool) ([]File, error) {
@@ -485,13 +498,13 @@ func (s *Service) inputFingerprint(file string, withSource bool, modules []strin
 	if !ok {
 		return ""
 	}
-	in := []part{{label: file, text: text}}
+	in := []part{noStatus(part{label: file, text: text})}
 	if withSource {
 		src, err := s.sourceParts(modules)
 		if err != nil {
 			return ""
 		}
-		in = append(in, src...)
+		in = append(in, withoutFile(src, file)...)
 	}
 	return fingerprint(in)
 }

@@ -23,9 +23,10 @@ var ErrNoCommits = sdd.ErrNoCommits
 // Git implements the sdd.Git interface.
 type Git struct{}
 
-// Diff returns the output of `git diff HEAD` run in dir.
+// Diff returns the output of `git diff HEAD --relative` run in dir, with the
+// options of SDD-142 so the user's git config cannot change the paths.
 func (Git) Diff(ctx context.Context, dir string) (string, error) {
-	out, err := run(ctx, dir, "diff", "HEAD")
+	out, err := run(ctx, dir, "-c", "core.quotePath=false", "diff", "HEAD", "--relative", "--src-prefix=a/", "--dst-prefix=b/", "--no-ext-diff", "--no-color")
 	return string(out), err
 }
 

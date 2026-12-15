@@ -56,6 +56,32 @@ func TestSDD56_DiffAndUntracked(t *testing.T) {
 	}
 }
 
+func TestSDD142_DiffPathsAreRelativeToTheProjectDir(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	root := t.TempDir()
+	run := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	os.MkdirAll(filepath.Join(root, "sub", "src"), 0o755)
+	os.WriteFile(filepath.Join(root, "sub", "src", "x.go"), []byte("a\n"), 0o644)
+	os.WriteFile(filepath.Join(root, "outside.txt"), []byte("a\n"), 0o644)
+	run("init", "-q")
+	run("add", ".")
+	run("commit", "-q", "-m", "init")
+	os.WriteFile(filepath.Join(root, "sub", "src", "x.go"), []byte("b\n"), 0o644)
+	os.WriteFile(filepath.Join(root, "outside.txt"), []byte("b\n"), 0o644)
+	diff, err := (Git{}).Diff(context.Background(), filepath.Join(root, "sub"))
+	if err != nil || !strings.Contains(diff, "diff --git a/src/x.go b/src/x.go") || strings.Contains(diff, "outside.txt") {
+		t.Fatalf("%q %v", diff, err)
+	}
+}
+
 func TestSDD56_NoCommits(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")

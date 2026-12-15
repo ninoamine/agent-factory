@@ -102,6 +102,10 @@ func (j *job) nextCmd(o outcome) string {
 			return j.rerun()
 		case o == outDiscarded:
 			return "/sdd spec-validate " + j.id
+		case j.stays == "ready" && o == outDone: // SDD-140
+			return "/sdd implement " + j.id
+		case j.stays == "implemented" && o == outDone:
+			return "/sdd spec-review " + j.id
 		case j.items != nil && o == outDone:
 			return "/sdd spec-validate " + j.id + " status"
 		}
@@ -118,6 +122,8 @@ func (j *job) nextCmd(o outcome) string {
 			return j.rerun()
 		case o == outDiscarded:
 			return "/sdd spec-review " + j.id
+		case j.stays == "implemented" && o == outDone: // SDD-140
+			return "/sdd review"
 		case j.items != nil && o == outDone:
 			return "/sdd spec-review " + j.id + " status"
 		}

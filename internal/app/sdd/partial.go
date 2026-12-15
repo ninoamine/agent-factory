@@ -42,7 +42,7 @@ var withdrawnRe = regexp.MustCompile(`^ \(withdrawn\)( .*)?$`)
 // splitRules separates the rule ids of the `## Rules` section into active and
 // withdrawn ones (SDD-93). An id with any line not in the withdrawn form is active.
 func splitRules(text, id string) (active, withdrawn []string) {
-	re := regexp.MustCompile(`^-\s+(` + regexp.QuoteMeta(id) + `-\d+)\b(.*)$`)
+	re := regexp.MustCompile(`^[-*]\s+(` + regexp.QuoteMeta(id) + `-\d+)\b(.*)$`)
 	var order []string
 	isActive := map[string]bool{}
 	seen := map[string]bool{}
@@ -85,6 +85,75 @@ func fingerprint(parts []part) string {
 		fmt.Fprintf(h, "%s\x00%d\x00%d\x00%s\x00", p.label, p.size, len(p.text), p.text)
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// noStatus returns the part without the front matter `status:` line, so that
+// writing a status keeps partial results (SDD-136).
+func noStatus(p part) part {
+	p.text = stripStatus(p.text)
+	return p
+}
+
+// stripStatus removes the status line(s) of the front matter block; a text
+// with no front matter is returned whole (SDD-136).
+func stripStatus(text string) string {
+	m := frontRe.FindStringSubmatchIndex(text)
+	if m == nil {
+		return text
+	}
+	lines := strings.SplitAfter(text[m[2]:m[3]], "\n")
+	var kept strings.Builder
+	for i, l := range lines {
+		if !strings.HasPrefix(strings.TrimSpace(l), "status:") {
+			kept.WriteString(l)
+		} else if i == len(lines)-1 {
+			// the block has no final line break: drop the one before the removed last line
+			s := strings.TrimSuffix(kept.String(), "\n")
+			kept.Reset()
+			kept.WriteString(strings.TrimSuffix(s, "\r"))
+		}
+	}
+	return text[:m[2]] + kept.String() + text[m[3]:]
+}
+
+// withoutFile drops the source part that is the feature file itself: it is
+// already counted, without its status line (SDD-136).
+func withoutFile(src []part, file string) []part {
+	var out []part
+	for _, p := range src {
+		if p.label != file {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// currentStatus is the front matter status of the feature file now, "" when
+// it cannot be read (SDD-139).
+func (s *Service) currentStatus(file string) string {
+	text, ok := s.read(file)
+	if !ok {
+		return ""
+	}
+	f, err := parseFeature(text)
+	if err != nil {
+		return ""
+	}
+	return f.Status
+}
+
+// forwardMove reports whether passing every item moves the status forward:
+// spec-validate from draft, spec-review from ready (SDD-139).
+func forwardMove(sub, cur string) bool {
+	return (sub == "spec-validate" && cur == "draft") || (sub == "spec-review" && cur == "ready")
+}
+
+// targetStatus is the status a passing subcommand writes (SDD-138).
+func targetStatus(sub string) string {
+	if sub == "spec-validate" {
+		return "ready"
+	}
+	return "implemented"
 }
 
 // parsePartialArgs checks the tokens after `<id>` (SDD-66, SDD-67).
@@ -192,6 +261,15 @@ func (s *Service) statusReply(j *job) Reply {
 	if len(j.all) == 0 {
 		lines = append(lines, "  no rule ids found in the ## Rules section")
 	}
+	if len(j.all) > 0 && j.cur == targetStatus(j.sub) { // SDD-138
+		all := true
+		for _, it := range j.all {
+			all = all && res[it]
+		}
+		if all {
+			lines = append(lines, "(status is now "+j.cur+")")
+		}
+	}
 	return Reply{Lines: []string{strings.Join(lines, "\n")}, noNext: true}
 }
 
@@ -223,6 +301,13 @@ func (s *Service) afterPartial(j *job, text string) (Reply, error) {
 			msg = "the problems are shown above; " + msg
 		}
 		return Reply{Lines: []string{msg}}, nil
+	}
+	j.cur = s.currentStatus(j.file) // the status now, not at run start (SDD-139)
+	if !forwardMove(j.sub, j.cur) { // SDD-139, SDD-140
+		j.stays = j.cur
+		shown := cond(j.cur, "(none)")
+		what := map[string]string{"spec-validate": "parts", "spec-review": "rules"}[j.sub]
+		return Reply{Lines: []string{"all " + what + " passed on the current files; status stays " + shown}}, nil
 	}
 	j.allPassed = true // no redo on this proposal (SDD-77)
 	j.pass = true      // an `edit` re-check keeps the status-only proposal (SDD-72, SDD-49)
