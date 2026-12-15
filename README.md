@@ -16,6 +16,33 @@ CGO_ENABLED=0 go build -o agent-factory ./cmd/agent-factory
 
 Release binaries (Linux, macOS and Windows; amd64 and arm64 except Windows, amd64 only) are attached to each GitHub Release for a `v*` tag. Tags containing a `-` (such as `v1.0.0-rc.1`) are published as pre-releases.
 
+### Windows
+
+Use the release binary `agent-factory-windows-amd64.exe` in PowerShell, preferably inside Windows Terminal. WSL is not needed; inside WSL, use the Linux binary.
+
+1. Download the binary and `checksums.txt` from the same [release](https://github.com/ninoamine/agent-factory/releases), then check the hash. This must print `True`:
+
+   ```powershell
+   $expected = (Select-String -Path checksums.txt -Pattern "agent-factory-windows-amd64.exe").Line.Split(" ")[0]
+   (Get-FileHash .\agent-factory-windows-amd64.exe -Algorithm SHA256).Hash -eq $expected
+   ```
+
+2. Run it from its folder, or put it in a folder on your `PATH`. The binary is not signed, so SmartScreen may warn when it was downloaded with a browser.
+
+   ```powershell
+   .\agent-factory-windows-amd64.exe --version
+   ```
+
+3. Create the configuration folder, then add `models.json` and `strategies.json` to it:
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:USERPROFILE\.agent-factory"
+   ```
+
+API keys go in `models.json`; the tool does not read them from environment variables. The [guide](docs/guide.md#3-tutorial-first-run-with-groq) shows every step with Windows commands, and its [Windows notes](docs/guide.md#windows-notes) list the known limits and what `/sdd` needs.
+
+### The screen
+
 The screen has a scrollable output area and an input box at the bottom. Configuration loads in the background after the screen opens; type once the summary appears.
 
 ## Files in `~/.agent-factory/`

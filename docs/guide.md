@@ -108,18 +108,57 @@ Create an API key at <https://console.groq.com/keys>.
 
 Download the binary for your platform from the [GitHub Releases](https://github.com/ninoamine/agent-factory/releases) page (Linux, macOS, Windows), then:
 
+Linux and macOS:
+
 ```sh
-chmod +x agent-factory-linux-amd64      # Linux/macOS only
+chmod +x agent-factory-linux-amd64
 ./agent-factory-linux-amd64 --version
 ```
 
+Windows (PowerShell). This downloads the binary, checks it and puts it in its own folder; set `$version` to the release you want:
+
+```powershell
+$version = "v2.0.0-rc.5"
+$base = "https://github.com/ninoamine/agent-factory/releases/download/$version"
+$dir = "$env:LOCALAPPDATA\agent-factory"
+New-Item -ItemType Directory -Force $dir
+Set-Location $dir
+Invoke-WebRequest "$base/agent-factory-windows-amd64.exe" -OutFile agent-factory-windows-amd64.exe -UseBasicParsing
+Invoke-WebRequest "$base/checksums.txt" -OutFile checksums.txt -UseBasicParsing
+$expected = (Select-String -Path checksums.txt -Pattern "agent-factory-windows-amd64.exe").Line.Split(" ")[0]
+(Get-FileHash .\agent-factory-windows-amd64.exe -Algorithm SHA256).Hash -eq $expected
+```
+
+The last line must print `True`. If it prints `False`, delete the file and download it again. Then:
+
+```powershell
+.\agent-factory-windows-amd64.exe --version
+```
+
+To start it from any folder, add its folder to the `PATH`. For the current window:
+
+```powershell
+$env:Path += ";$env:LOCALAPPDATA\agent-factory"
+```
+
+To keep it, open "Edit environment variables for your account" from the Start menu and add `%LOCALAPPDATA%\agent-factory` to `Path`.
+
 ### Step 3: write `models.json`
+
+Linux and macOS:
 
 ```sh
 mkdir -p ~/.agent-factory
 ```
 
-`~/.agent-factory/models.json`:
+Windows (PowerShell); answer Yes when Notepad offers to create the file:
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.agent-factory"
+notepad "$env:USERPROFILE\.agent-factory\models.json"
+```
+
+`~/.agent-factory/models.json` (on Windows, `%USERPROFILE%\.agent-factory\models.json`):
 
 ```json
 {
@@ -157,11 +196,21 @@ mkdir -p ~/.agent-factory
 - `type: "openai"` means "any OpenAI-compatible server". Groq is one.
 - `id` is the name you use in `strategies.json`. `model` is the exact name sent to Groq.
 - Keep this file private: it contains your key. Never commit it.
+- Write the key itself. The tool does not read keys from environment variables, and text such as `$env:GROQ_API_KEY` is sent as is.
+- On Windows, save as `UTF-8`, not `UTF-8 with BOM` (see [Windows notes](#windows-notes)).
 
 ### Step 4: start and generate metadata
 
+Linux and macOS:
+
 ```sh
 ./agent-factory-linux-amd64
+```
+
+Windows (PowerShell):
+
+```powershell
+.\agent-factory-windows-amd64.exe
 ```
 
 Wait for the summary to appear. Metadata is generated at startup when absent. Run `/models` to see your models; none is assigned to a command yet.
@@ -178,7 +227,13 @@ Try `/suggest cost` and `/suggest speed` to compare.
 
 ### Step 6: apply it
 
-Copy the JSON block into `~/.agent-factory/strategies.json`, then in the tool:
+Copy the JSON block into `~/.agent-factory/strategies.json`. On Windows, open that file from a second PowerShell window:
+
+```powershell
+notepad "$env:USERPROFILE\.agent-factory\strategies.json"
+```
+
+Then in the tool:
 
 ```
 /refresh
@@ -189,6 +244,7 @@ You can edit the file freely first, for example to force a different model on on
 ### Step 7: use it
 
 ```
+/reason say hello
 /code write a Go function that reverses a string
 /reason why is the sky blue?
 /fast one-line summary of what a mutex is
@@ -199,6 +255,21 @@ You can edit the file freely first, for example to force a different model on on
 ### Keys
 
 Enter sends. Up/Down recall previously sent lines (kept in memory only, lost on exit). PgUp/PgDn scroll. Ctrl+C cancels a running request (exits when idle). Ctrl+D on an empty input exits.
+
+### Windows notes
+
+- **Terminal**: use Windows Terminal or PowerShell. WSL is not needed.
+- **SmartScreen**: the binary is not signed, so Windows may warn when it was downloaded with a browser. Check the hash first, then choose "More info" and "Run anyway", or run `Unblock-File .\agent-factory-windows-amd64.exe`.
+- **`chmod 600` warning**: the tool always warns that `models.json` has permissions 0666. Windows does not use these permission bits and has no `chmod`, so ignore it. Keep the file in your user folder.
+- **`invalid character '\ufeff'`**: the file was saved with a byte order mark. Save it again as `UTF-8`. In Windows PowerShell 5.1, `Set-Content -Encoding UTF8` adds this mark, so use an editor instead.
+- **Selecting text**: the tool captures the mouse for the wheel. Try Shift+drag, or turn capture off before starting with `$env:AGENT_FACTORY_NO_MOUSE = "1"`.
+- **`/sdd`**: it needs `v2.0.0-rc.1` or later. `/sdd review` and `/sdd implement` also need [Git for Windows](https://gitforwindows.org), with `git` on the `PATH`.
+- **Editor for `/sdd`**: the answers `edit` and `open`, and `/sdd last`, need `EDITOR` or `VISUAL`. The command must wait until you close the file, and its path must not contain spaces. With VS Code:
+
+  ```powershell
+  $env:EDITOR = "code --wait"      # this window only
+  setx EDITOR "code --wait"        # new windows
+  ```
 
 ## 4. Troubleshooting
 
