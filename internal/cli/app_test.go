@@ -87,6 +87,7 @@ type fakeBackend struct {
 	suggestText string
 	recorder    execution.Recorder // run history, when a test needs it
 	noRedo      bool               // redo is refused at the prompt (SDD-77)
+	stale       bool               // the proposal is out of date (SDD-143)
 	v26         bool               // the fake follows issue #26: short list, show, open, next line
 
 	configCalls  atomic.Int32
@@ -226,6 +227,8 @@ func (b *fakeBackend) SDDAnswerRunsModel(line string) bool {
 
 func (b *fakeBackend) SDDAnswers() []string {
 	switch {
+	case b.stale:
+		return []string{"no", "show", "open"}
 	case b.v26 && b.noRedo:
 		return []string{"yes", "no", "edit", "show", "open"}
 	case b.v26:

@@ -18,8 +18,18 @@ const initNext = "next: /sdd roadmap <input>"
 
 const validAnswers = "valid answers: yes | no | redo [feedback] | edit | show | open"
 
+// staleAnswers are the answers left once a target file changed (SDD-143).
+const staleAnswers = "valid answers: no | show | open"
+
 // statusOnlyAnswers are the answers for the SDD-72 proposal (SDD-77).
 const statusOnlyAnswers = "valid answers: yes | no | edit | show | open"
+
+func (p *pending) answerLine() string {
+	if p.stale {
+		return staleAnswers
+	}
+	return p.j.answers()
+}
 
 func (j *job) answers() string {
 	if j.allPassed {
@@ -115,6 +125,14 @@ func (j *job) prompt() (string, error) {
 // execute runs the model once (SDD-39) and turns its answer into a verdict
 // and/or a proposal waiting for approval.
 func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Reply, error) {
+	if j.snap == nil { // the text the model is sent, kept once for SDD-143
+		j.snap = map[string]string{}
+		for _, p := range j.parts {
+			if p.size == 0 {
+				j.snap[p.label] = p.text
+			}
+		}
+	}
 	prompt, err := j.prompt()
 	if err != nil {
 		return Reply{Next: nextOf(err)}, err // a refusal (SDD-43, SDD-113)
@@ -247,6 +265,7 @@ func (j *job) checkDeps(files []File, pass bool) error {
 func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 	var changed []File
 	var lines, paths, short []string
+	base := map[string]baseFile{} // the same read as the diff (SDD-143)
 	for _, f := range files {
 		old, exists := s.read(f.Path)
 		if exists && old == f.Content {
@@ -254,6 +273,10 @@ func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 			continue
 		}
 		changed = append(changed, f)
+		base[f.Path] = baseFile{old, exists}
+		if was, ok := j.snap[f.Path]; ok { // read when the context was built (SDD-143)
+			base[f.Path] = baseFile{was, true}
+		}
 		paths = append(paths, f.Path)
 		kind := "changed"
 		if !exists {
@@ -269,10 +292,16 @@ func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 	}
 	diff := strings.Join(lines, "\n")
 	s.mu.Lock()
-	s.pend = &pending{j: j, files: changed, raw: raw, changes: short, diff: diff, entries: j.entries}
+	p := &pending{j: j, base: base, files: changed, raw: raw, changes: short, diff: diff, entries: j.entries}
+	var warn []string
+	if stale := s.changedFiles(p); len(stale) > 0 { // edited while the model ran (SDD-143)
+		p.stale = true
+		warn = []string{(&staleError{paths: stale}).Error()}
+	}
+	s.pend = p
 	s.mu.Unlock()
-	return Reply{Changes: short, diff: diff, Summary: j.res.lines(paths), Pass: j.res.passed(),
-		Prompt: "Write these files? " + j.answers(), Waiting: true}, nil
+	return Reply{Lines: warn, Changes: short, diff: diff, Summary: j.res.lines(paths), Pass: j.res.passed(),
+		Prompt: "Write these files? " + p.answerLine(), Waiting: true}, nil
 }
 
 // AnswerRunsModel reports whether answering the waiting proposal with line
@@ -282,7 +311,7 @@ func (s *Service) AnswerRunsModel(line string) bool {
 	p := s.pend
 	s.mu.Unlock()
 	word, _ := splitFirst(strings.TrimSpace(line))
-	return p != nil && strings.ToLower(word) == "redo" && !p.j.allPassed
+	return p != nil && !p.stale && strings.ToLower(word) == "redo" && !p.j.allPassed
 }
 
 // Answers lists the approval answers the waiting proposal accepts (SDD-80).
@@ -294,6 +323,8 @@ func (s *Service) Answers() []string {
 	switch {
 	case p == nil:
 		return nil
+	case p.stale: // SDD-143
+		return []string{"no", "show", "open"}
 	case p.j.allPassed: // SDD-77
 		return []string{"yes", "no", "edit", "show", "open"}
 	}
@@ -309,6 +340,21 @@ func (s *Service) Answer(ctx context.Context, line string, out execution.Output)
 		return Reply{}, errors.New("no SDD proposal is waiting for approval")
 	}
 	word, rest := splitFirst(strings.TrimSpace(line))
+	if w := strings.ToLower(word); w == "yes" || w == "y" || w == "redo" || w == "edit" { // SDD-143
+		s.mu.Lock()
+		stale := p.stale
+		if !stale {
+			if changed := s.changedFiles(p); len(changed) > 0 {
+				p.stale = true
+				s.mu.Unlock()
+				return s.rewait(p, (&staleError{paths: changed}).Error(), staleAnswers), nil
+			}
+		}
+		s.mu.Unlock()
+		if stale {
+			return s.rewait(p, "the proposal is out of date: answer no, then run /sdd "+p.j.args+" again", staleAnswers), nil
+		}
+	}
 	switch strings.ToLower(word) {
 	case "yes", "y":
 		r, err := s.write(ctx, p)
@@ -321,7 +367,7 @@ func (s *Service) Answer(ctx context.Context, line string, out execution.Output)
 	case "no", "n":
 		return s.settle(Reply{Lines: []string{"discarded; nothing was written"}, Next: p.j.next(outDiscarded)}, nil)
 	case "show": // SDD-120
-		return Reply{Changes: p.changes, Diff: p.diff, Prompt: "Write these files? " + p.j.answers(), Waiting: true}, nil
+		return Reply{Changes: p.changes, Diff: p.diff, Prompt: "Write these files? " + p.answerLine(), Waiting: true}, nil
 	case "open": // SDD-124
 		return s.rewait(p, s.openLast(ctx)...), nil
 	case "redo":
@@ -336,7 +382,25 @@ func (s *Service) Answer(ctx context.Context, line string, out execution.Output)
 	case "edit":
 		return s.edit(ctx, p)
 	}
-	return s.rewait(p, p.j.answers()), nil
+	return s.rewait(p, p.answerLine()), nil
+}
+
+// changedFiles lists the target files that no longer match the base the proposal was built on (SDD-143).
+func (s *Service) changedFiles(p *pending) []string {
+	var changed []string
+	for _, f := range p.files {
+		if now, exists := s.read(f.Path); now != p.base[f.Path].content || exists != p.base[f.Path].exists {
+			changed = append(changed, f.Path)
+		}
+	}
+	return changed
+}
+
+// staleError is the SDD-143 refusal: a target file changed since the proposal was built.
+type staleError struct{ paths []string }
+
+func (e *staleError) Error() string {
+	return "the files changed since the proposal was built: " + strings.Join(e.paths, ", ") + "; nothing was written"
 }
 
 // rewait keeps the proposal waiting and shows the short list again (SDD-119).
@@ -393,6 +457,9 @@ func (s *Service) edit(ctx context.Context, p *pending) (Reply, error) {
 func (s *Service) write(ctx context.Context, p *pending) (Reply, error) {
 	var written, failed []string
 	var firstErr error
+	if changed := s.changedFiles(p); len(changed) > 0 { // SDD-143, checked again just before writing
+		return Reply{}, &staleError{paths: changed}
+	}
 	for _, f := range p.files {
 		err := s.resolvesInside(f.Path)
 		if err == nil {

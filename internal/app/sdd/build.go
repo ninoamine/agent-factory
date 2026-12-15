@@ -192,7 +192,7 @@ func (s *Service) buildChange(row IndexRow, files []File) ([]File, error) {
 		return nil, fmt.Errorf("proposal rejected: the feature id must stay %s", row.ID)
 	}
 	if old, ok := s.read(row.File); ok {
-		if missing := missingRuleIDs(old, text); len(missing) > 0 {
+		if missing := missingRuleIDs(old, text, row.ID); len(missing) > 0 {
 			return nil, fmt.Errorf("proposal rejected: existing rule IDs must stay (never renumber, remove or reuse): missing %s", strings.Join(missing, ", "))
 		}
 		if back := reactivated(old, text, row.ID); len(back) > 0 { // SDD-95
@@ -202,22 +202,52 @@ func (s *Service) buildChange(row IndexRow, files []File) ([]File, error) {
 	return s.setStatuses(cleaned, row, "draft")
 }
 
-var ruleIDRe = regexp.MustCompile(`(?m)^\s*[-*]\s+([A-Z][A-Z0-9]*-\d+)\b`)
+// ruleIDsIn returns the `<id>-<n>` list items of a spec (SDD-141): those of its
+// `## Rules` section (found tells there is one), or, with no such section,
+// those anywhere.
+func ruleIDsIn(text, id string) (ids []string, found bool) {
+	re := regexp.MustCompile(`^[-*]\s+(` + regexp.QuoteMeta(id) + `-\d+)\b`)
+	var inRules, anywhere []string
+	in := false
+	for _, line := range strings.Split(text, "\n") {
+		t := strings.TrimRight(line, " \t\r")
+		if strings.HasPrefix(t, "## ") {
+			in = strings.TrimSpace(t[3:]) == "Rules"
+			found = found || in
+			continue
+		}
+		if m := re.FindStringSubmatch(t); m != nil {
+			anywhere = append(anywhere, m[1])
+			if in {
+				inRules = append(inRules, m[1])
+			}
+		}
+	}
+	if found {
+		return inRules, true
+	}
+	return anywhere, false
+}
 
-// missingRuleIDs lists rule IDs (lines like `- AUTH-3 ...`) of the old spec that
-// no longer appear as rules in the new one (SDD-64). A rule that is dropped is
-// kept in place with its ID in the withdrawn form (SDD-93).
-func missingRuleIDs(oldText, newText string) []string {
+// missingRuleIDs lists rule IDs of the old spec that are not rules of the new
+// one (SDD-64, SDD-141). A rule that is dropped is kept in place with its ID in
+// the withdrawn form (SDD-93).
+func missingRuleIDs(oldText, newText, id string) []string {
+	old, section := ruleIDsIn(oldText, id)
+	nu, ok := ruleIDsIn(newText, id)
+	if section && !ok { // no `## Rules` section in the proposal: nothing is present
+		nu = nil
+	}
 	have := map[string]bool{}
-	for _, m := range ruleIDRe.FindAllStringSubmatch(newText, -1) {
-		have[m[1]] = true
+	for _, r := range nu {
+		have[r] = true
 	}
 	var missing []string
 	seen := map[string]bool{}
-	for _, m := range ruleIDRe.FindAllStringSubmatch(oldText, -1) {
-		if !have[m[1]] && !seen[m[1]] {
-			seen[m[1]] = true
-			missing = append(missing, m[1])
+	for _, r := range old {
+		if !have[r] && !seen[r] {
+			seen[r] = true
+			missing = append(missing, r)
 		}
 	}
 	return missing

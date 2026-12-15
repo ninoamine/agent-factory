@@ -621,7 +621,7 @@ The provider closed the connection before the answer was complete. The tool neve
   /sdd spec-review PRODUCTS status
   ```
 
-  `status` lists each part or rule as `passed`, `failed` or `not run`, with no model call. A partial run writes nothing. When the last part passes and all of them passed on unchanged files, the tool proposes the status change (`all parts passed on the current files`). Partial results live in memory only: they are lost when you quit, and cleared when the spec changes (for `spec-review`, also when a file under `modules` changes).
+  `status` lists each part or rule as `passed`, `failed` or `not run`, with no model call. A partial run writes nothing. When the last part passes and all of them passed on unchanged files, the tool proposes the status change (`all parts passed on the current files`). Partial results live in memory only: they are lost when you quit, and cleared when the spec changes (for `spec-review`, also when a file under `modules` changes). Writing the status does not clear them: after `yes`, `status` still lists them and adds `(status is now ready)` or `(status is now implemented)`. A partial pass proposes a status only for a forward move; otherwise it says `status stays <status>`.
 - Send the subcommand to another model with the `sdd` object in `strategies.json`, then `/refresh`. For `implement` there are no parts: use a model that can finish, and raise `maxOutputTokens`.
 
 ### `not an allowed path for this subcommand`
