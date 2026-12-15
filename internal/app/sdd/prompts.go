@@ -72,8 +72,9 @@ func addNotes(instr, notes string) string {
 }
 
 // ruleNotes is what a feature adds to the instruction of spec-validate,
-// implement and spec-review: its withdrawn rules (SDD-97, SDD-98) and, when
-// rules are validated, the checkable-rule question (SDD-99).
+// implement and spec-review: its withdrawn rules (SDD-97, SDD-98), when
+// rules are validated, the checkable-rule question (SDD-99), and, for a whole
+// spec-validate, the rule-line text for the corrected spec (SDD-145).
 func ruleNotes(sub string, items []string, f Feature, text string) string {
 	_, withdrawn := splitRules(text, f.ID)
 	var out string
@@ -101,8 +102,14 @@ func ruleNotes(sub string, items []string, f Feature, text string) string {
 			"For each " + which + ", ask whether it can be checked from those files alone. Report a rule that cannot as a problem, " +
 			"with a suggested fix: reword the rule, add the path to modules, or move it to Out of scope."
 	}
+	if sub == "spec-validate" && items == nil { // SDD-145
+		out += "\n" + correctedSpecRules
+	}
 	return out
 }
+
+// correctedSpecRules is the SDD-94 text for the corrected spec of a whole spec-validate (SDD-145).
+const correctedSpecRules = "In the corrected spec, never delete, renumber or reuse a rule id. To remove a rule, replace its line with \"- <ID>-<n> (withdrawn) <reason>\". Never reactivate a withdrawn id. A new rule takes the number after the highest existing rule id, withdrawn ones included."
 
 var subList = []string{"init", "roadmap <input>", "spec <input>", "spec <id> <input>", "spec-validate <id> [rules|acceptance|consistency|status]", "implement <id>", "spec-review <id> [rule-id ...|status]", "review", "last"}
 

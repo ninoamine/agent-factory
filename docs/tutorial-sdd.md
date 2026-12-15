@@ -427,7 +427,7 @@ Proposed changes:
 Write these files? valid answers: yes | no | redo [feedback] | edit | show | open
 ```
 
-Read the correction with `show`. If you accept it (`yes`), run `/sdd spec-validate SETUP` again. If you would rather fix it yourself, answer `no`, then change the spec with `/sdd spec SETUP <change>` (see [changing a spec](#feature--is-already-implemented-and-how-to-change-an-implemented-spec)) or edit the file by hand, and validate again. A spec is `ready` only after a pass that you approved.
+The correction must keep every rule: one that drops a rule or brings a withdrawn rule back is rejected whole, and nothing is written. Read the correction with `show`. If you accept it (`yes`), run `/sdd spec-validate SETUP` again. If you would rather fix it yourself, answer `no`, then change the spec with `/sdd spec SETUP <change>` (see [changing a spec](#feature--is-already-implemented-and-how-to-change-an-implemented-spec)) or edit the file by hand, and validate again. A spec is `ready` only after a pass that you approved.
 
 Commit:
 

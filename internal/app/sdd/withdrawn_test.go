@@ -150,7 +150,11 @@ func TestSDD98ValidateAndImplementNameWithdrawn(t *testing.T) {
 		if got := instructionFor(t, args, "ready", "src/auth", withGone); !strings.Contains(got, "Withdrawn rules: AUTH-4.") {
 			t.Errorf("SDD-98 (AC66) %s: %s", args, got)
 		}
-		if got := instructionFor(t, args, "ready", "src/auth", threeRules); strings.Contains(got, "ithdrawn") {
+		got := instructionFor(t, args, "ready", "src/auth", threeRules)
+		if args == "spec-validate AUTH" { // only the whole run carries the SDD-145 text
+			got = strings.ReplaceAll(got, correctedSpecRules, "")
+		}
+		if strings.Contains(got, "ithdrawn") {
 			t.Errorf("SDD-98 (AC66) %s mentions withdrawn: %s", args, got)
 		}
 	}
