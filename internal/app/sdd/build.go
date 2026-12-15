@@ -139,6 +139,9 @@ func (s *Service) buildStatus(row IndexRow, files []File, pass bool, passStatus 
 	if f, err := parseFeature(text); err != nil || f.ID != row.ID {
 		return nil, fmt.Errorf("the corrected spec must keep front matter id %s", row.ID)
 	}
+	if err := s.checkRules(row, text); err != nil { // SDD-144
+		return nil, err
+	}
 	return s.setStatuses(cleaned, row, "draft")
 }
 
@@ -191,15 +194,30 @@ func (s *Service) buildChange(row IndexRow, files []File) ([]File, error) {
 	if f, err := parseFeature(text); err != nil || f.ID != row.ID {
 		return nil, fmt.Errorf("proposal rejected: the feature id must stay %s", row.ID)
 	}
-	if old, ok := s.read(row.File); ok {
-		if missing := missingRuleIDs(old, text, row.ID); len(missing) > 0 {
-			return nil, fmt.Errorf("proposal rejected: existing rule IDs must stay (never renumber, remove or reuse): missing %s", strings.Join(missing, ", "))
-		}
-		if back := reactivated(old, text, row.ID); len(back) > 0 { // SDD-95
-			return nil, fmt.Errorf("proposal rejected: withdrawn rules must stay withdrawn, as such lines in the ## Rules section: %s", strings.Join(back, ", "))
-		}
+	if err := s.checkRules(row, text); err != nil {
+		return nil, err
 	}
 	return s.setStatuses(cleaned, row, "draft")
+}
+
+// checkRules rejects a proposed feature text that drops a rule or reactivates a
+// withdrawn one, against the file on disk (SDD-64, SDD-95, SDD-141, SDD-144).
+func (s *Service) checkRules(row IndexRow, text string) error {
+	old, ok := s.read(row.File)
+	if !ok {
+		return nil
+	}
+	var problems []string
+	if missing := missingRuleIDs(old, text, row.ID); len(missing) > 0 {
+		problems = append(problems, "existing rule IDs must stay (never renumber, remove or reuse): missing "+strings.Join(missing, ", "))
+	}
+	if back := reactivated(old, text, row.ID); len(back) > 0 { // SDD-95
+		problems = append(problems, "withdrawn rules must stay withdrawn, as such lines in the ## Rules section: "+strings.Join(back, ", "))
+	}
+	if len(problems) > 0 { // both kinds are named (SDD-144)
+		return fmt.Errorf("proposal rejected: %s", strings.Join(problems, "; "))
+	}
+	return nil
 }
 
 // ruleIDsIn returns the `<id>-<n>` list items of a spec (SDD-141): those of its

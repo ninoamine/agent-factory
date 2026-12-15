@@ -439,7 +439,7 @@ func (s *Service) prepFeature(ctx context.Context, j *job, rest string, rows []I
 			j.instr = partialInstruction(j.sub, j.items)
 		}
 	}
-	j.instr = addNotes(j.instr, ruleNotes(j.sub, j.items, f, fp[0].text)) // SDD-97..99
+	j.instr = addNotes(j.instr, ruleNotes(j.sub, j.items, f, fp[0].text)) // SDD-97..99, SDD-145
 	allowFeature := func(p string) bool { return p == row.File || p == indexPath }
 	switch j.sub {
 	case "spec-validate":
