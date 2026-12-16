@@ -72,6 +72,7 @@ Short entries. Check here before asking the user again. Status: `decided` | `pro
 | D-066 | Issue #54 (target V2): `/sdd review` also matches the old path of a renamed file against each feature's `modules` (amends SDD-41) | decided |
 | D-067 | Audit follow-ups (target V2): a whole `spec-validate` never moves an `implemented` feature back to `ready` (SDD-54, matches SDD-139); `init`, `review` and `last` refuse extra words (SDD-159); partial results still depend on the feature file only (SDD-71); index text outside rows may change (SDD-52) | decided |
 | D-068 | Issue #51 (target V2, before `v2.0.0`): an answer stopped by the output token limit is a `provider_failure` that is not retryable, for every request, with no fallback (PROV-39..42, EXEC-13); an `openai` stream with `finish_reason: "stop"` and a clean close is ended, even without `[DONE]` (PROV-43..45). The Anthropic default of 8192 stays (PROV-14); other stop reasons are not handled | decided |
+| D-069 | Issue #58 (target V2, before `v2.0.0`): a "may be too large" hint only after typed stream, timeout or output-limit failures; `/sdd plan` only prints; `/sdd spec-staged` is a separate command, never an automatic fallback, has no retry and no `redo`, and resumes from memory | decided |
 
 ## Template for new entries
  

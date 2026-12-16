@@ -238,9 +238,41 @@ For models or providers that cannot finish a whole `spec-validate`. Staged run: 
 - SDD-157 Before each call, the output MUST show the part and the attempt as `<part>, attempt <n>/2`, for example `rules, attempt 2/2`.
 - SDD-158 The whole staged run, the time between its calls included, MUST count as one active SDD subcommand (SDD-40, TUI-14, TUI-27).
 
+### Requests too big for the model (issue #58, D-069)
+
+For small or limited models. Failed request types: a retryable failure (EXEC-13) or an output-limit stop (EXEC-14). New subcommands: `plan <input>` and `spec-staged <input>`. This amends SDD-31, SDD-33, SDD-37, SDD-39, SDD-41, SDD-46, SDD-91, SDD-113 and SDD-114; for `spec-staged` also SDD-49, SDD-80 and SDD-121. `<input>` of both new subcommands is read as SDD-33 says, and SDD-32, SDD-38, SDD-40, SDD-43 and SDD-57 apply to them. Both use `/reason` by default.
+
+#### Hint after a failed run
+
+- SDD-160 A `roadmap`, `spec` or `spec <id>` run that ends in a failed request type MUST show, after the unchanged EXEC error (EXEC-4): `the request may be too large for this model (output so far: <n> lines)`, then `nothing was written`, then the SDD-161 advice. `<n>` is the SDD-91 count and this line replaces the SDD-91 line; with `<n>` 0, the parenthesis is left out. The choice MUST use the typed values of EXEC-13 and EXEC-14, never error text. Any other error (`auth`, `model_unavailable`, HTTP errors, unreachable provider) and a cancel MUST NOT show the hint. The tool MUST NOT state the cause as certain.
+- SDD-161 The advice is, for a new `spec`: `try: split the request into smaller features, one /sdd spec per feature`, then `     or: /sdd plan <input> to get a list of smaller features`. For `spec <id>`: `try: split the change into smaller ones, one /sdd spec <id> <change> per part`. For `roadmap`: `try: make the request shorter`, then `     or: /sdd plan <input> to get a list of smaller features`. `<input>` and `<change>` are written literally.
+- SDD-162 The next line (SDD-113) of a new `spec` that shows the hint MUST be `next: /sdd plan ` followed by the run's input as typed. For `roadmap` and `spec <id>` it stays the same command (SDD-114).
+- SDD-163 Before the call of a new `spec` (not `spec <id>`), when the input text (the file content when the input is a file) is longer than 1500 characters, or has 4 or more list items (lines that start, after spaces, with `- `, `* ` or digits and `. `), MUST show `warning: this request may be too large for a small model`, then the SDD-161 advice for a new `spec`. The call still runs. No model call decides this.
+
+#### Plan
+
+- SDD-164 `/sdd plan <input>` MUST make exactly one EXEC call (SDD-39, no retry), MUST NOT write any file, and asks for no approval. Its context is exactly `specs/index.md`, `specs/roadmap.md`, `specs/common/project.md` and the input, each labeled (SDD-41). Its HIST record has `sdd` = `plan`.
+- SDD-165 The `plan` instruction MUST ask for small features in a block: a `=== FEATURES ===` line, one line per feature `<ID> | <one-line description> | <depends_on>` (ids separated by commas, or `none`), dependencies before the features that need them, then `=== END FEATURES ===`. The last block of the answer is read; marker lines follow SDD-89's line rules.
+- SDD-166 The list is valid when it has at least one line, every line has the three fields with a non-empty description, every id is valid as in SDD-53, unique and not in the index, and every `depends_on` id is in the index or earlier in the list (so there is no cycle). Otherwise MUST show `rejected: <reason>`, `nothing was written`, and, once, the raw answer if it is not already on screen.
+- SDD-167 For a valid list MUST show one line per feature, then one command per feature: `/sdd spec <ID>: <description>`, followed by ` (depends on <ids>)` when it has dependencies. The colon keeps the first token from matching an id (SDD-64). The next line is the first feature's command; for a rejected, failed or cancelled run it is the same `plan` command.
+
+#### Staged spec writing
+
+- SDD-168 `/sdd spec-staged <input>` MUST build one new feature spec with several calls, each one EXEC call on the same model with its own HIST record (`sdd` = `spec-staged`). No call asks for a whole file. When the first token exactly matches an id in the index, MUST refuse before any call, pointing to `/sdd spec <id> <change>`.
+- SDD-169 The steps are: one `outline` call, then `rules` calls, then `criteria` calls, each `rules` and `criteria` call covering at most 5 rule ids, in order. The tool assembles the file with no model call.
+- SDD-170 The `outline` answer is a block `=== OUTLINE ===` to `=== END OUTLINE ===` holding the lines `id:`, `name:` (file name without `.md`), `title:`, `goal:`, `version:`, `depends_on: [..]`, `modules: [..]`, `rules:` followed by `- <ID>-<n> <short title>` lines, `out of scope:` and `open questions:`, each followed by `- ` lines. Its context is `AGENTS.md`, `specs/index.md`, `specs/roadmap.md`, `specs/common/*.md`, `specs/templates/feature.md` and the input. The id MUST pass SDD-53, rule ids MUST be `<ID>-1` to `<ID>-<n>` with no gap, `depends_on` MUST name ids in the index, and the file path MUST be a new path under `specs/features/`.
+- SDD-171 A `rules` call sends `AGENTS.md`, `specs/common/*.md`, the accepted outline, the input and the ids of its group, and reads `=== RULES ===` to `=== END RULES ===` with one line `- <ID>-<n> <rule text>` per id. A `criteria` call sends the outline, the accepted rule texts of its group and the input, and reads `=== CRITERIA ===` to `=== END CRITERIA ===` with lines `- <ID>-<n>: <observable check>`. A `rules` answer MUST cover exactly the ids of its group, once each; a `criteria` answer MUST cover every id of its group at least once and no other. Otherwise the step fails and nothing of its answer is kept.
+- SDD-172 The rule ids of an accepted outline MUST NOT change. An outline with more than 30 rules fails with the advice to use `/sdd plan <input>`.
+- SDD-173 There is no automatic retry (SDD-150 stays limited to `spec-validate auto`). A failed, rejected or cancelled step MUST stop the run, name the step, keep the steps already accepted and write nothing. Ctrl+C stops during or between calls.
+- SDD-174 Accepted steps MUST be kept in memory only, for one draft, with a fingerprint of the input text and the context files. A run with the same input and fingerprint MUST show `resuming: <k> of <m> steps kept` and start at the first missing step (`<m>` includes the outline). Otherwise it starts over, showing `the input or the project files changed; starting over` when a draft existed.
+- SDD-175 `/sdd spec-staged reset` (exactly that word) MUST drop the draft with no model call and no HIST record. With no draft it says so.
+- SDD-176 Before each call the output MUST show the step: `outline`, `rules <i>/<n>` or `criteria <i>/<n>`.
+- SDD-177 The assembled file follows the section order of the built-in feature template, with front matter `status: draft` and criteria numbered `AC1`, `AC2`, ... by the tool in rule order. The tool adds the index row. The proposal MUST pass the checks of a new `spec` (SDD-46, SDD-52, SDD-53) and is then approved once, with `yes`, `no`, `edit`, `show` and `open` (no `redo`). `yes` and `no` drop the draft. SDD-143 applies to the files the proposal writes.
+- SDD-178 The whole run is one active subcommand (SDD-40) with one next line: written, `/sdd spec-validate <id> auto`; stopped or a rejected proposal, `/sdd spec-staged <input>`; discarded, `/sdd spec-staged <input>`. It is never started automatically after a failed `spec`.
+
 ## Out of scope
 
-Agentic tool-calling loops. A file or folder as `spec-review` input (D-045). A command to show the full raw answer of a run later, except `/sdd last` (SDD-122, D-060, replaces D-052 on this point). Running tests, linters or builds. Deleting files. Git commit or stage. An option to keep the approval prompt for `implement` (`--review`, a later candidate, D-059). Checking dirty files outside the feature's `modules`. Diff or patch proposals. Multiple projects per session. Writing outside the allowed paths. A staged `spec-review <id> auto` (a later follow-up), a configurable retry count, and any retry outside SDD-150.
+Agentic tool-calling loops. A file or folder as `spec-review` input (D-045). A command to show the full raw answer of a run later, except `/sdd last` (SDD-122, D-060, replaces D-052 on this point). Running tests, linters or builds. Deleting files. Git commit or stage. An option to keep the approval prompt for `implement` (`--review`, a later candidate, D-059). Checking dirty files outside the feature's `modules`. Diff or patch proposals. Multiple projects per session. Writing outside the allowed paths. A staged `spec-review <id> auto`, `roadmap`, `implement` or `spec <id>` (later follow-ups), `plan` writing the roadmap, keeping a staged draft on disk, a configurable group size, a configurable retry count, and any retry outside SDD-150.
 
 ## Impacts (written as V2 amendments in each file, D-041)
 
@@ -259,6 +291,8 @@ Agentic tool-calling loops. A file or folder as `spec-review` input (D-045). A c
 - SDD-41 amended for `review` with renamed files (D-066, issue #54).
 - SDD-39, SDD-66, SDD-67, SDD-69, SDD-84, SDD-113, SDD-114 and SDD-124 amended by SDD-146..158 (D-065); EXEC-4 and EXEC-13; TUI-83. README ("The tool never retries"), `docs/guide.md` ("No fallback, no retry") and the `stream failed: ended early` section of `docs/tutorial-sdd.md` (DOC rules).
 - SDD-71..73, SDD-78, SDD-114 amended by SDD-136..140 (D-062); README partial-run text and `docs/tutorial-sdd.md` (DOC rules).
+
+- SDD-31, SDD-33, SDD-37, SDD-39, SDD-41, SDD-46, SDD-91, SDD-113, SDD-114 amended by SDD-160..178 (D-069); SDD-49, SDD-80, SDD-121 for `spec-staged`; EXEC-14, CFG-11, FILE-4, HIST-11, TUI-84; README, `docs/guide.md` and `docs/tutorial-sdd.md` (DOC rules).
 
 ## Acceptance criteria
 
@@ -414,7 +448,19 @@ Tests use a temp project dir, a fake provider, a fake editor and a fake git (TES
 - AC144 (SDD-103,114, PROV-40): a fake `implement` answer streams one complete file block and then ends with the output-limit failure: nothing is written, there is no write report, and the last line is `next: /sdd implement <id>`. History has one line with the error status and no text (SDD-110, HIST-3).
 - AC145 (SDD-71, PROV-40): `acceptance` passes, then a `rules` run is stopped by the output limit: no `rules` result is recorded, `status` shows `acceptance` `passed` and `rules` `not run`, and history has one line for the failed run, with the error status and no text.
 - AC146 (SDD-150,151, PROV-41): `spec-validate X auto` whose `rules` call is stopped by the output limit calls `rules` once only, makes no further call, names `rules` and ends `next: /sdd spec-validate X auto`.
+- AC147 (SDD-160..162): a new `spec` that ends early after 36 hidden lines shows the line with `36 lines`, `nothing was written`, both suggestions, and `next: /sdd plan <the input>`; nothing is written.
+- AC148 (SDD-160): the hint shows for a timeout and an output-limit stop, with no parenthesis when nothing was hidden; HTTP 401, 429, 500, a refused connection and Ctrl+C show none.
+- AC149 (SDD-161,162): `spec AUTH x` ending early advises splitting the change, does not mention `plan`, and ends `next: /sdd spec AUTH x`; `roadmap x` ending early ends `next: /sdd roadmap x`.
+- AC150 (SDD-163): 1501 characters, or 4 list items in an input file, show the warning and still make the call; 1500 characters with 3 items do not; `spec <id>` never warns.
+- AC151 (SDD-164,167): `plan x` makes one call, writes nothing, writes one HIST record with `sdd` = `plan`, shows the features and commands, and ends with the first command.
+- AC152 (SDD-165,166): a missing block, a duplicate id, an id already in the index, an unknown or later dependency each show a reason and write nothing.
+- AC153 (SDD-168..172,177): a staged run with 7 rules makes 5 calls and 5 HIST records without text, asks once, and writes a file with unique rule ids, status `draft` and a matching index row.
+- AC154 (SDD-173,174): a failing third call keeps two steps with no retry; the same command shows `resuming: 2 of 5 steps kept` and makes 3 calls.
+- AC155 (SDD-171,172): a missing, extra or renumbered rule id fails the step; an outline with 31 rules fails.
+- AC156 (SDD-173): Ctrl+C writes nothing and keeps the accepted steps.
+- AC157 (SDD-174,175): a changed index or another input starts over; `reset` makes no call and drops the draft.
+- AC158 (SDD-176,177,178): each call is labelled, `redo` is refused, and the last line after `yes` is `next: /sdd spec-validate <id> auto`.
 
 ## Open questions
 
-None for SDD-1..80 (resolved by D-045). SDD-81..92: none (D-052..D-055, D-057). SDD-93..100: none (D-058). SDD-101..112: none (D-059). SDD-113..126: none (D-060). SDD-127..135: none (D-061). AC22's decisions.md case is covered by AC93. SDD-136..140: none (D-062; results are kept after the status write, and `specs/index.md` status cell stays out of the fingerprint). SDD-141..143: none (D-063). SDD-144..145: none (D-064; withdrawing in a corrected spec is accepted as for `spec <id>`; the SDD-116 and SDD-114 texts are unchanged). SDD-146..158: none (D-065).
+None for SDD-1..80 (resolved by D-045). SDD-81..92: none (D-052..D-055, D-057). SDD-93..100: none (D-058). SDD-101..112: none (D-059). SDD-113..126: none (D-060). SDD-127..135: none (D-061). AC22's decisions.md case is covered by AC93. SDD-136..140: none (D-062; results are kept after the status write, and `specs/index.md` status cell stays out of the fingerprint). SDD-141..143: none (D-063). SDD-144..145: none (D-064; withdrawing in a corrected spec is accepted as for `spec <id>`; the SDD-116 and SDD-114 texts are unchanged). SDD-146..158: none (D-065). SDD-160..178: none (D-069).
