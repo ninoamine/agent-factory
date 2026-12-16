@@ -32,6 +32,8 @@ type Error struct {
 	// Retryable marks a stream failure or a timeout (EXEC-13). It changes
 	// neither the kind nor the message.
 	Retryable bool
+	// OutputLimit marks a stop at the output limit (EXEC-14).
+	OutputLimit bool
 }
 
 func (e *Error) Error() string {
@@ -104,6 +106,8 @@ type Record struct {
 	Usage     Usage
 	SDD       string // /sdd subcommand for SDD runs, empty otherwise (HIST-11)
 	Retryable bool   // the failure is a stream failure or a timeout (EXEC-13)
+	// OutputLimit: the answer stopped at the output limit (EXEC-14).
+	OutputLimit bool
 }
 
 // Recorder is implemented by the history service (HIST-1).
@@ -162,7 +166,9 @@ func (s Service) RunSDD(ctx context.Context, cfg configuration.Config, d routing
 		kind := kindOf(execErr)
 		rec.Status, rec.ErrorKind = StatusError, kind
 		var ee *Error
-		rec.Retryable = errors.As(execErr, &ee) && ee.Retryable
+		if errors.As(execErr, &ee) {
+			rec.Retryable, rec.OutputLimit = ee.Retryable, ee.OutputLimit
+		}
 		out.Error(format(kind, redact(execErr.Error(), cfg)))
 	default:
 		rec.Status, rec.Usage = StatusSuccess, resp.Usage

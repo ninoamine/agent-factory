@@ -958,7 +958,7 @@ func TestTUI24_HelpListsSDD(t *testing.T) { // AC18
 	h := ready(t, newBackend(newAdapter()))
 	h.send("/help")
 	h.settle()
-	for _, want := range []string{"/sdd", "init", "spec-validate", "implement", "spec-review", "review"} {
+	for _, want := range []string{"/sdd", "init", "plan", "spec-validate", "implement", "spec-review", "review"} {
 		if !strings.Contains(h.all(), want) {
 			t.Errorf("TUI-24: /help lacks %q", want)
 		}
