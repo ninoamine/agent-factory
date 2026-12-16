@@ -111,7 +111,7 @@ func ruleNotes(sub string, items []string, f Feature, text string) string {
 // correctedSpecRules is the SDD-94 text for the corrected spec of a whole spec-validate (SDD-145).
 const correctedSpecRules = "In the corrected spec, never delete, renumber or reuse a rule id. To remove a rule, replace its line with \"- <ID>-<n> (withdrawn) <reason>\". Never reactivate a withdrawn id. A new rule takes the number after the highest existing rule id, withdrawn ones included."
 
-var subList = []string{"init", "roadmap <input>", "spec <input>", "spec <id> <input>", "spec-validate <id> [rules|acceptance|consistency|status]", "implement <id>", "spec-review <id> [rule-id ...|status]", "review", "last"}
+var subList = []string{"init", "roadmap <input>", "spec <input>", "spec <id> <input>", "spec-validate <id> [rules|acceptance|consistency|status|auto]", "implement <id>", "spec-review <id> [rule-id ...|status]", "review", "last"}
 
 func subcommandList() string {
 	return "  /sdd " + strings.Join(subList, "\n  /sdd ")

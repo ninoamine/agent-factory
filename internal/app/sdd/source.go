@@ -95,6 +95,9 @@ func (s *Service) walk(rel string, ign *ignorer, seen map[string]bool, out *[]pa
 
 var diffHeader = regexp.MustCompile(`(?m)^diff --git a/.+ b/(.+)$`)
 
+// renameFrom is the old path of a moved file (SDD-41).
+var renameFrom = regexp.MustCompile(`(?m)^rename from (.+)$`)
+
 // prepReview builds the review context (SDD-56): the uncommitted diff from
 // `git diff HEAD` plus untracked, non-ignored files. No changes means no model
 // call, so j.parts stays empty.
@@ -119,6 +122,9 @@ func (s *Service) prepReview(ctx context.Context, j *job, rows []IndexRow) (Repl
 
 	changed := map[string]bool{}
 	for _, m := range diffHeader.FindAllStringSubmatch(diff, -1) {
+		changed[m[1]] = true
+	}
+	for _, m := range renameFrom.FindAllStringSubmatch(diff, -1) {
 		changed[m[1]] = true
 	}
 	j.parts = s.parts("AGENTS.md", "specs/common/conventions.md")

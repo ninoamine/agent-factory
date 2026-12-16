@@ -164,7 +164,7 @@ func parsePartialArgs(sub, id string, tokens, rules, withdrawn []string) (items 
 	}
 	if sub == "spec-validate" {
 		if len(tokens) > 1 {
-			return nil, false, fmt.Errorf("/sdd spec-validate %s takes at most one part or status. Parts: %s", id, strings.Join(validateParts, ", "))
+			return nil, false, fmt.Errorf("/sdd spec-validate %s takes at most one part, status or auto. Parts: %s", id, strings.Join(validateParts, ", "))
 		}
 		if tokens[0] == "status" {
 			return nil, true, nil
@@ -174,7 +174,7 @@ func parsePartialArgs(sub, id string, tokens, rules, withdrawn []string) (items 
 				return []string{p}, false, nil
 			}
 		}
-		return nil, false, fmt.Errorf("unknown part %q. Parts: %s, or status", tokens[0], strings.Join(validateParts, ", "))
+		return nil, false, fmt.Errorf("unknown part %q. Parts: %s, or status, or auto", tokens[0], strings.Join(validateParts, ", "))
 	}
 	known := map[string]bool{}
 	for _, r := range rules {
@@ -302,6 +302,12 @@ func (s *Service) afterPartial(j *job, text string) (Reply, error) {
 		}
 		return Reply{Lines: []string{msg}}, nil
 	}
+	return s.proposeStatus(j, text)
+}
+
+// proposeStatus ends a run that left every item passed: it proposes the status
+// change, or says the status stays (SDD-72, SDD-139).
+func (s *Service) proposeStatus(j *job, text string) (Reply, error) {
 	j.cur = s.currentStatus(j.file) // the status now, not at run start (SDD-139)
 	if !forwardMove(j.sub, j.cur) { // SDD-139, SDD-140
 		j.stays = j.cur

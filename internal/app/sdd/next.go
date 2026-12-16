@@ -104,7 +104,7 @@ func (j *job) nextCmd(o outcome) string {
 			return "/sdd spec-validate " + j.id
 		case j.stays == "ready" && o == outDone: // SDD-140
 			return "/sdd implement " + j.id
-		case j.stays == "implemented" && o == outDone:
+		case j.stays == "implemented" && (o == outDone || o == outWritten):
 			return "/sdd spec-review " + j.id
 		case j.items != nil && o == outDone:
 			return "/sdd spec-validate " + j.id + " status"
@@ -173,6 +173,11 @@ func (s *Service) openLast(ctx context.Context) []string {
 	if !ok {
 		return []string{noResultMsg}
 	}
+	return s.openInEditor(ctx, text)
+}
+
+// openInEditor shows text in the user's editor; edits are ignored (SDD-124).
+func (s *Service) openInEditor(ctx context.Context, text string) []string {
 	command := s.Getenv("VISUAL")
 	if strings.TrimSpace(command) == "" {
 		command = s.Getenv("EDITOR")

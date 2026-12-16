@@ -218,7 +218,7 @@ func (b *base) transportErr(r *request, err error) error {
 }
 
 func (b *base) timeoutErr() error {
-	return fail(execution.KindProviderFailure, "no response from %q for %ds", b.provider, int(b.timeout/time.Second))
+	return retryable(fail(execution.KindProviderFailure, "no response from %q for %ds", b.provider, int(b.timeout/time.Second)))
 }
 
 // hint is extra advice for a provider that cannot be reached; set per adapter.
@@ -243,7 +243,16 @@ func (b *base) streamErr(r *request, err error) error {
 }
 
 func (b *base) streamFailed(reason string) error {
-	return fail(execution.KindProviderFailure, "%q stream failed: %s", b.provider, b.scrub(reason))
+	return retryable(fail(execution.KindProviderFailure, "%q stream failed: %s", b.provider, b.scrub(reason)))
+}
+
+// retryable marks a stream failure or a timeout (EXEC-13).
+func retryable(err error) error {
+	var e *execution.Error
+	if errors.As(err, &e) {
+		e.Retryable = true
+	}
+	return err
 }
 
 // statusErr maps a non-2xx response to a normalized error (PROV-28). The

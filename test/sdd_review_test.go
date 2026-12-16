@@ -95,3 +95,52 @@ func TestSDD142ReviewFromASubfolder(t *testing.T) {
 		})
 	}
 }
+
+// TestSDD41ReviewMovedFile moves a file out of a feature's modules with the
+// real git (AC138).
+func TestSDD41ReviewMovedFile(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE"} {
+		t.Setenv(name, "")
+		os.Unsetenv(name)
+	}
+	t.Run("SDD-41 the old path of a rename counts", func(t *testing.T) {
+		root := t.TempDir()
+		git := func(args ...string) {
+			cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+			cmd.Dir = root
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v %s", args, err, out)
+			}
+		}
+		put := func(rel, s string) {
+			p := filepath.Join(root, rel)
+			os.MkdirAll(filepath.Dir(p), 0o755)
+			os.WriteFile(p, []byte(s), 0o644)
+		}
+		put("specs/index.md", "| ID | File | Status |\n|---|---|---|\n| AUTH | features/auth.md | ready |\n")
+		put("specs/features/auth.md", "---\nid: AUTH\nstatus: ready\nmodules: [src]\n---\n# A\n")
+		put("src/x.go", "a\nb\nc\n")
+		put("other/keep", "k\n")
+		git("init", "-q")
+		git("add", ".")
+		git("commit", "-qm", "init")
+		git("mv", "src/x.go", "other/x.go")
+
+		r := &promptRunner{}
+		cfg := configuration.Config{
+			Models:     &configuration.ModelsFile{Providers: map[string]configuration.ProviderEntry{"p": {APIKey: "x"}}, Models: []configuration.ModelEntry{{ID: "m", Provider: "p"}}},
+			Strategies: &configuration.StrategiesFile{Strategy: "cost", Commands: map[string]configuration.CommandAssignment{"/reason": {Enabled: true, Models: []string{"m"}}}},
+		}
+		svc := &sdd.Service{Dir: root, Files: storage.ProjectFiles{}, Git: gitcli.Git{}, Runner: r,
+			Config: func() (configuration.Config, func()) { return cfg, func() {} }, Getenv: func(string) string { return "" }}
+		if _, err := svc.Run(context.Background(), "review", discard{}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(r.prompt, "=== specs/features/auth.md ===") {
+			t.Fatal(r.prompt)
+		}
+	})
+}

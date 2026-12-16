@@ -240,3 +240,23 @@ func TestSDD104_GitRunsWithCMessages(t *testing.T) {
 		t.Fatalf("the not-a-repository message must be in English: %v", env[len(env)-3:])
 	}
 }
+
+func TestSDD104_StatusRefusesBrokenWorkTree(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: /nonexistent/wt\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Git{}.Status(context.Background(), dir, []string{"src"})
+	if err == nil || errors.Is(err, ErrNotRepo) {
+		t.Fatalf("SDD-104: a broken work tree must refuse, got %v", err)
+	}
+}
+
+func TestSDD104_UnresolvableDirCountsAsARepo(t *testing.T) {
+	if !hasDotGit(filepath.Join(t.TempDir(), "gone")) {
+		t.Fatal("SDD-104: a dir that cannot be resolved must refuse")
+	}
+}

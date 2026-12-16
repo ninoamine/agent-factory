@@ -117,8 +117,10 @@ type pending struct {
 	files   []File // changed files only
 	raw     string
 	entries []string // decision entries shown by edit (SDD-133)
-	changes []string // short list (SDD-119)
-	diff    string   // full diff for `show` (SDD-120)
+	// openText is what `open` shows instead of the last result (SDD-155).
+	openText string
+	changes  []string // short list (SDD-119)
+	diff     string   // full diff for `show` (SDD-120)
 }
 
 // job is one prepared model run.
@@ -143,6 +145,9 @@ type job struct {
 	all    []string
 	fp     string
 	status bool // `status`: list results, no model call (SDD-73)
+	// auto marks the staged run (SDD-146); noCalls one that had nothing to run (SDD-155).
+	auto, noCalls bool
+	rec           execution.Record // outcome of the last call (SDD-150)
 	// refp recomputes fp from the current files when the run completes (SDD-78).
 	refp func() string
 	// allPassed marks the SDD-72 status-only proposal, which takes no redo (SDD-77).
@@ -225,6 +230,9 @@ func (s *Service) Run(ctx context.Context, args string, out execution.Output) (R
 	if err := s.begin(sub); err != nil {
 		return Reply{}, err
 	}
+	if (sub == "init" || sub == "review" || sub == "last") && strings.TrimSpace(rest) != "" { // SDD-159
+		return s.settle(Reply{Next: "next: /sdd " + sub}, fmt.Errorf("/sdd %s takes no argument", sub))
+	}
 	switch sub {
 	case "":
 		return s.settle(s.list(), nil)
@@ -246,6 +254,9 @@ func (s *Service) Run(ctx context.Context, args string, out execution.Output) (R
 		return s.settle(reply, err)
 	}
 	j.args = strings.TrimSpace(args)
+	if j.auto {
+		return s.settle(s.staged(ctx, j, rows, out))
+	}
 	return s.settle(s.execute(ctx, j, out))
 }
 
@@ -325,6 +336,9 @@ func (s *Service) prepare(ctx context.Context, sub, rest string, rows []IndexRow
 	}
 	if j.status {
 		return nil, s.statusReply(j), nil
+	}
+	if j.auto { // each part resolves its own model; with none left none is needed (SDD-155)
+		return j, Reply{}, nil
 	}
 	d, err := s.resolve(sub)
 	if err != nil {
@@ -427,6 +441,10 @@ func (s *Service) prepFeature(ctx context.Context, j *job, rest string, rows []I
 		if j.sub == "spec-review" && len(tokens) > 0 && len(rules) == 0 { // SDD-75
 			return fmt.Errorf("%s has no rule ids in its ## Rules section, so partial runs and status are not available. Run the whole /sdd spec-review %s", id, id)
 		}
+		if j.sub == "spec-validate" && len(tokens) == 1 && tokens[0] == "auto" { // SDD-146
+			j.auto, tokens = true, nil
+			j.fp = fingerprint([]part{noStatus(fp[0])})
+		}
 		j.items, j.status, err = parsePartialArgs(j.sub, id, tokens, rules, withdrawn)
 		if err != nil {
 			return err
@@ -448,7 +466,11 @@ func (s *Service) prepFeature(ctx context.Context, j *job, rest string, rows []I
 		j.fp = fingerprint([]part{noStatus(fp[0])})                                // the feature file (SDD-71)
 		j.refp = func() string { return s.inputFingerprint(row.File, false, nil) } // SDD-78
 		j.build = func(files []File, pass bool) ([]File, error) {
-			return s.buildStatus(row, files, pass, "ready", allowFeature)
+			status := "ready"
+			if pass && s.currentStatus(row.File) == "implemented" { // SDD-54
+				status, j.stays = "implemented", "implemented"
+			}
+			return s.buildStatus(row, files, pass, status, allowFeature)
 		}
 		return nil
 	case "implement":

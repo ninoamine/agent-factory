@@ -2,6 +2,7 @@ package providers_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -498,6 +499,52 @@ func TestPROV27Cancel(t *testing.T) {
 			}
 		case <-time.After(3 * time.Second):
 			t.Fatal("request still running after Cancel")
+		}
+	})
+}
+
+func TestEXEC13Retryable(t *testing.T) {
+	retryable := func(err error) bool {
+		var e *execution.Error
+		return errors.As(err, &e) && e.Retryable
+	}
+	check := func(name string, o opts, want bool, h http.HandlerFunc) {
+		t.Run("EXEC-13 "+name, func(t *testing.T) {
+			srv := newServer(t, h)
+			o.baseURL = srv.URL
+			_, _, err := run(t, o, "hi")
+			if err == nil || retryable(err) != want {
+				t.Fatalf("retryable=%v err=%v", retryable(err), err)
+			}
+		})
+	}
+	check("truncated stream", opts{typ: "ollama"}, true, func(w http.ResponseWriter, _ *http.Request) { nd(w, `{"message":{"content":"a"}}`) })
+	check("in-stream error", opts{typ: "ollama"}, true, func(w http.ResponseWriter, _ *http.Request) { nd(w, `{"error":"boom"}`) })
+	check("idle timeout", opts{typ: "openai", timeout: intp(1)}, true, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	for _, code := range []int{401, 404, 429, 500} {
+		check(http.StatusText(code), opts{typ: "openai"}, false, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) })
+	}
+	t.Run("EXEC-13 refused connection", func(t *testing.T) {
+		_, _, err := run(t, opts{typ: "openai", baseURL: "http://127.0.0.1:1"}, "hi")
+		if err == nil || retryable(err) {
+			t.Fatalf("err=%v", err)
+		}
+	})
+}
+
+func TestEXEC13CancelledIsNotRetryable(t *testing.T) {
+	t.Run("EXEC-13 a cancelled request is not retryable", func(t *testing.T) {
+		srv := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+			sse(w, `data: {"choices":[{"delta":{"content":"a"}}]}`)
+			<-r.Context().Done()
+		})
+		a, _ := adapter(t, opts{typ: "openai", baseURL: srv.URL})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		_, err := a.(execution.Streamer).Stream(ctx, "p/x", "hi", func(string) { cancel() })
+		var e *execution.Error
+		if !errors.As(err, &e) || e.Kind != execution.KindInterrupted || e.Retryable {
+			t.Fatalf("err = %v", err)
 		}
 	})
 }
