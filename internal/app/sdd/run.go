@@ -31,8 +31,11 @@ func (p *pending) answerLine() string {
 	return p.j.answers()
 }
 
+// noRedo: the status-only proposal (SDD-77) and the staged spec (SDD-177).
+func (j *job) noRedo() bool { return j.allPassed || j.sub == stagedSub }
+
 func (j *job) answers() string {
-	if j.allPassed {
+	if j.noRedo() {
 		return statusOnlyAnswers
 	}
 	return validAnswers
@@ -326,7 +329,7 @@ func (s *Service) AnswerRunsModel(line string) bool {
 	p := s.pend
 	s.mu.Unlock()
 	word, _ := splitFirst(strings.TrimSpace(line))
-	return p != nil && !p.stale && strings.ToLower(word) == "redo" && !p.j.allPassed
+	return p != nil && !p.stale && strings.ToLower(word) == "redo" && !p.j.noRedo()
 }
 
 // Answers lists the approval answers the waiting proposal accepts (SDD-80).
@@ -340,7 +343,7 @@ func (s *Service) Answers() []string {
 		return nil
 	case p.stale: // SDD-143
 		return []string{"no", "show", "open"}
-	case p.j.allPassed: // SDD-77
+	case p.j.noRedo(): // SDD-77, SDD-177
 		return []string{"yes", "no", "edit", "show", "open"}
 	}
 	return []string{"yes", "no", "redo", "edit", "show", "open"}
@@ -381,8 +384,14 @@ func (s *Service) Answer(ctx context.Context, line string, out execution.Output)
 			o = outFailed
 		}
 		r.Next = p.j.next(o)
+		if err == nil && p.j.sub == stagedSub {
+			s.dropDraft() // SDD-177
+		}
 		return s.settle(r, err)
 	case "no", "n":
+		if p.j.sub == stagedSub {
+			s.dropDraft()
+		}
 		return s.settle(Reply{Lines: []string{"discarded; nothing was written"}, Next: p.j.next(outDiscarded)}, nil)
 	case "show": // SDD-120
 		return Reply{Changes: p.changes, Diff: p.diff, Prompt: "Write these files? " + p.answerLine(), Waiting: true}, nil
@@ -394,6 +403,9 @@ func (s *Service) Answer(ctx context.Context, line string, out execution.Output)
 	case "redo":
 		if p.j.allPassed { // SDD-77
 			return s.rewait(p, "redo is not available for this status change. "+p.j.answers()), nil
+		}
+		if p.j.sub == stagedSub {
+			return s.rewait(p, "redo is not available for a staged spec. "+p.j.answers()), nil
 		}
 		s.mu.Lock()
 		s.pend = nil

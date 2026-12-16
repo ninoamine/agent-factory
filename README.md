@@ -91,6 +91,7 @@ To scroll with the wheel the app captures the mouse. Shift+drag still selects te
 | `/sdd plan <input>` | splits a request into a list of small features, each with a ready-to-copy `/sdd spec` command; one call, writes nothing |
 | `/sdd spec <input>` | writes a new feature spec with status `draft` |
 | `/sdd spec <id> <input>` | changes an existing spec and resets it to `draft` |
+| `/sdd spec-staged <input>` | writes a new spec in several short calls (outline, rules, acceptance criteria), then asks for one approval (no `redo`). After a failed step, the same command resumes; `spec-staged reset` drops the draft. The draft is kept in memory only |
 | `/sdd spec-validate <id>` | checks a spec; on `pass` proposes status `ready` (an `implemented` spec keeps its status) |
 | `/sdd implement <id>` | writes code and tests under the feature's `modules` folders, with no approval prompt; only for a `ready` feature |
 | `/sdd spec-review <id>` | checks the code against the spec; on `pass` proposes status `implemented` |
@@ -121,7 +122,7 @@ Each subcommand uses a routing command. Defaults: `implement` uses `/code`; the 
 "sdd": { "implement": "/code", "review": "/fast" }
 ```
 
-Keys: `roadmap`, `plan`, `spec`, `spec-validate`, `implement`, `spec-review`, `review`. Values: `/fast`, `/code`, `/reason`, `/creative`. A prompt may hold at most 400 KB of text; the tool refuses before calling the model and names the largest files. Files ignored by `.gitignore` and binary files are never sent. The only external commands the tool runs are `git` for `/sdd review` and `/sdd implement` and your editor for `edit`.
+Keys: `roadmap`, `plan`, `spec`, `spec-staged`, `spec-validate`, `implement`, `spec-review`, `review`. Values: `/fast`, `/code`, `/reason`, `/creative`. A prompt may hold at most 400 KB of text; the tool refuses before calling the model and names the largest files. Files ignored by `.gitignore` and binary files are never sent. The only external commands the tool runs are `git` for `/sdd review` and `/sdd implement` and your editor for `edit`.
 
 ## Providers
 

@@ -28,7 +28,7 @@ type StrategiesFile struct {
 }
 
 // SDDSubcommands are the /sdd subcommands that use a model (CFG-11).
-var SDDSubcommands = []string{"roadmap", "plan", "spec", "spec-validate", "implement", "spec-review", "review"}
+var SDDSubcommands = []string{"roadmap", "plan", "spec", "spec-staged", "spec-validate", "implement", "spec-review", "review"}
 
 // CommandAssignment maps one routing command to its models.
 type CommandAssignment struct {
