@@ -158,6 +158,8 @@ type job struct {
 	stays     string            // set when every item passed but the status stays (SDD-139, SDD-140)
 	args      string            // the full /sdd arguments, to repeat the run (SDD-114)
 	isChange  bool              // `spec <id> <change>`
+	input     string            // text of `<input>`, for the size warning (SDD-163)
+	rows      []IndexRow        // the index, to check a plan (SDD-166)
 	// dependency features of the checked feature: id list and file to id (SDD-117, SDD-118)
 	depIDs   []string
 	depFiles map[string]string
@@ -170,7 +172,7 @@ type part struct {
 	size  int // set for files too big to read
 }
 
-var modelSubs = []string{"roadmap", "spec", "spec-validate", "implement", "spec-review", "review"}
+var modelSubs = []string{"roadmap", "plan", "spec", "spec-validate", "implement", "spec-review", "review"}
 
 var defaultCommand = map[string]domain.RoutingCommand{"implement": domain.CmdCode}
 
@@ -320,6 +322,8 @@ func (s *Service) prepare(ctx context.Context, sub, rest string, rows []IndexRow
 	switch sub {
 	case "roadmap":
 		err = s.prepRoadmap(j, rest)
+	case "plan":
+		err = s.prepPlan(j, rest, rows)
 	case "spec":
 		err = s.prepSpec(j, rest, rows)
 	case "spec-validate", "implement", "spec-review":
@@ -378,6 +382,7 @@ func (s *Service) prepSpec(j *job, rest string, rows []IndexRow) error {
 	j.parts = append(j.parts, s.common()...)
 	j.parts = append(j.parts, s.parts("specs/templates/feature.md")...)
 	j.parts = append(j.parts, in)
+	j.input = in.text
 	j.build = func(files []File, pass bool) ([]File, error) {
 		out, err := s.buildNewSpec(files, pass)
 		for _, f := range out { // the new feature's id, for the next line (SDD-114)

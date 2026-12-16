@@ -88,6 +88,7 @@ To scroll with the wheel the app captures the mouse. Shift+drag still selects te
 |---|---|
 | `/sdd init` | creates `AGENTS.md` and a `specs/` skeleton from built-in templates; lists what it will create and skip, asks first, never overwrites; no model call |
 | `/sdd roadmap <input>` | updates `specs/roadmap.md` (and appends to `specs/decisions.md`) |
+| `/sdd plan <input>` | splits a request into a list of small features, each with a ready-to-copy `/sdd spec` command; one call, writes nothing |
 | `/sdd spec <input>` | writes a new feature spec with status `draft` |
 | `/sdd spec <id> <input>` | changes an existing spec and resets it to `draft` |
 | `/sdd spec-validate <id>` | checks a spec; on `pass` proposes status `ready` (an `implemented` spec keeps its status) |
@@ -99,6 +100,8 @@ To scroll with the wheel the app captures the mouse. Shift+drag still selects te
 | `/sdd spec-validate <id> status`, `/sdd spec-review <id> status` | lists each part or rule as passed, failed or not run; no model call |
 | `/sdd review` | takes no argument (like `init` and `last`); reviews the uncommitted changes (`git diff HEAD --relative` plus untracked files; paths are relative to the project dir); writes nothing |
 | `/sdd last` | opens the last result (the full model answer, the diff and the summary) in `$VISUAL` or `$EDITOR`; no model call; kept in memory only |
+
+When a `spec` or `roadmap` run ends with a broken stream, a timeout or the output limit, the tool says the request may be too large for the model and suggests how to split it. A new `spec` also warns first when the input is over 1500 characters or has 4 or more list items.
 
 `<input>` is free text, or a single file path (read only). `<id>` is a feature id from `specs/index.md`.
 
@@ -118,7 +121,7 @@ Each subcommand uses a routing command. Defaults: `implement` uses `/code`; the 
 "sdd": { "implement": "/code", "review": "/fast" }
 ```
 
-Keys: `roadmap`, `spec`, `spec-validate`, `implement`, `spec-review`, `review`. Values: `/fast`, `/code`, `/reason`, `/creative`. A prompt may hold at most 400 KB of text; the tool refuses before calling the model and names the largest files. Files ignored by `.gitignore` and binary files are never sent. The only external commands the tool runs are `git` for `/sdd review` and `/sdd implement` and your editor for `edit`.
+Keys: `roadmap`, `plan`, `spec`, `spec-validate`, `implement`, `spec-review`, `review`. Values: `/fast`, `/code`, `/reason`, `/creative`. A prompt may hold at most 400 KB of text; the tool refuses before calling the model and names the largest files. Files ignored by `.gitignore` and binary files are never sent. The only external commands the tool runs are `git` for `/sdd review` and `/sdd implement` and your editor for `edit`.
 
 ## Providers
 

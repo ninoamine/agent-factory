@@ -40,6 +40,10 @@ func TestPROV39to41OutputLimit(t *testing.T) {
 			if err == nil || err.Error() != limitReason || retry(err) {
 				t.Fatalf("err = %v, retryable %v", err, retry(err))
 			}
+			var ee *execution.Error
+			if !errors.As(err, &ee) || !ee.OutputLimit { // EXEC-14 (AC8)
+				t.Fatal("EXEC-14: the output limit is not reported")
+			}
 			if shown != "Hel" || resp.Text != "Hel" || len(srv.requests()) != 1 {
 				t.Fatalf("shown %q, %d requests", shown, len(srv.requests()))
 			}

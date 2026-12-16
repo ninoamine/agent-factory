@@ -41,6 +41,8 @@ Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchan
 - EXEC-11 EXEC MUST accept the context size cap check result from SDD and MUST NOT enforce SDD limits itself (SDD-43).
 - EXEC-12 Every other EXEC rule (EXEC-1..6, EXEC-8, EXEC-9) applies unchanged to SDD runs.
 - EXEC-13 The outcome of a failed request MUST tell the caller, as a typed value, whether the failure is retryable. It is retryable only for a stream failure (PROV-26, or an `error` event or line in a stream) or a timeout (PROV-29), and not for any other error. A stop at the output limit (PROV-40) is not retryable, although it is read from the stream: the same request would hit the same limit. It MUST NOT be derived from error text, and MUST NOT change the error kinds, the messages shown (PROV-28, PROV-29) or the history record.
+- EXEC-14 The outcome of a failed request MUST also tell the caller, as a typed value, whether the answer stopped at the output limit (PROV-40). It MUST NOT be derived from error text and changes no message, error kind, history record or EXEC-13 value.
 
 - AC6 (EXEC-10): an SDD prompt with file context reaches the fake provider unchanged; a normal `/code hi` still sends exactly `hi`.
 - AC7 (EXEC-13): a truncated stream, an in-stream `error` and an idle timeout are reported retryable; HTTP 401, 404, 429, 500, a refused connection, a stop at the output limit (PROV-41) and a cancel are not; the messages are unchanged.
+- AC8 (EXEC-14): a stop at the output limit (PROV-41) reports the typed value; a truncated stream, a timeout and HTTP 500 do not.

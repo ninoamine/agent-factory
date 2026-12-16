@@ -117,6 +117,7 @@ Wait for the configuration summary, then type `/sdd`:
 SDD subcommands:
   /sdd init
   /sdd roadmap <input>
+  /sdd plan <input>
   /sdd spec <input>
   /sdd spec <id> <input>
   /sdd spec-validate <id> [rules|acceptance|consistency|status|auto]
@@ -596,6 +597,8 @@ The fix for a dependency problem goes in the dependency's spec: `/sdd spec SETUP
 Every refusal or rejection says what happened, that nothing was written, and ends with a `next:` line. These are the common cases.
 
 ### `stream failed: ended early`
+
+For `spec` or `roadmap`, the request may be too large for the model. `/sdd plan <input>` splits it into small features you can spec one at a time.
 
 ```
 error (provider_failure): "groq" stream failed: ended early

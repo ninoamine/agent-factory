@@ -145,11 +145,17 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 	if j.sub == "implement" { // no diff to point to (SDD-109)
 		col.hide.note = hiddenNoDiffNote
 	}
+	if j.sub == "spec" && !j.isChange && tooLarge(j.input) { // SDD-163
+		out.Notice("warning: this request may be too large for a small model\n" + strings.Join(j.advice(), "\n"))
+	}
 	out.Notice(fmt.Sprintf("%s (/sdd %s):", d.Model, j.sub))
 	rec := s.Runner.RunSDD(ctx, cfg, d, j.sub, col)
 	j.rec = rec
 	hid, hidden := col.state()
 	if rec.Status != execution.StatusSuccess { // a partial run records nothing (SDD-71); no summary (SDD-86)
+		if j.mayBeTooLarge(rec) { // SDD-160..162
+			return j.tooLargeReply(hidden), nil
+		}
 		var lines []string
 		if hidden > 0 { // SDD-91
 			lines = append(lines, fmt.Sprintf("%d lines of file content were hidden and not shown", hidden))
@@ -158,6 +164,11 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 	}
 	text := col.text()
 	j.res = nil
+	if j.sub == "plan" { // SDD-164..167: nothing to approve or write
+		reply := j.afterPlan(text, hid)
+		s.remember(text, reply)
+		return reply, nil
+	}
 	if checking(j.sub) {
 		j.res = newResult(j, text)
 	}

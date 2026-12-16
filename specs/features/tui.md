@@ -277,3 +277,9 @@ Open questions for TUI-77: none.
 - TUI-83 During a staged run (SDD-146), the working indicator (TUI-29) MUST stay visible from the submission until the run ends or waits for approval, also between calls, with the elapsed time counted from the submission and not restarted by a new part or a retry (amends TUI-31, TUI-35).
 
 - AC81 (TUI-83): with a fake staged run whose first call fails and is retried, a line containing `working` is shown during the retry and between parts, the elapsed time does not go back, and no line contains `working` once the approval prompt shows.
+
+### Requests too big for the model (issue #58, D-069)
+
+- TUI-84 `/help` MUST list `/sdd plan` and `/sdd spec-staged` (extends TUI-24). During a staged spec run (SDD-168) the working indicator behaves as in TUI-83. Its approval prompt is `(yes/no/edit/show/open) > ` (amends TUI-79).
+
+- AC82 (TUI-84): `/help` lists both subcommands; a fake `spec-staged` run shows `working` between calls and its approval prompt has no `redo`.

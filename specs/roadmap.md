@@ -40,6 +40,8 @@ Not buildable until V1 is released as `v1.0.0` (D-022). The SDD spec is `impleme
 - **Staged spec-validate** (SDD-146..158, EXEC-13, TUI-83, D-065, issue #50): `/sdd spec-validate <id> auto` runs the three parts in one command and retries a part once, on the same model, after a stream failure or a timeout. `/sdd review` also matches the old path of a renamed file (D-066, issue #54). Audit follow-ups (SDD-159, D-067): a passing `spec-validate` keeps `implemented`, and `init`, `review` and `last` take no argument.
 - **Output-limit stops** (PROV-39..45, EXEC-13, D-068, issue #51): an answer cut off by the output token limit ends as a non-retryable `provider_failure` instead of a success, so `implement` writes nothing; an `openai` stream with `finish_reason: "stop"` and a clean close succeeds without `[DONE]`.
 
+- **Requests too big for the model** (SDD-160..178, EXEC-14, TUI-84, CFG-12, D-069, issue #58): a hint after a failed `spec` or `roadmap`, `/sdd plan` to split a request, and `/sdd spec-staged` to write a spec in short calls.
+
 Still out of V2: fallback to another model, automatic retry (except the one retry of SDD-150, D-065), agentic tool-calling loops, running tests or other commands (except git for `/sdd review` and `/sdd implement` and the user's editor for `edit`, D-037, D-043, D-059), agent teams, free-form multi-turn chat, automatic strategy adaptation, writing `models.json`/`strategies.json`, GUI, hosted backend, telemetry, database, encryption at rest.
 
 ## Later candidates (unordered)

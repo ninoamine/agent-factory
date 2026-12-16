@@ -36,6 +36,8 @@ var instructions = map[string]string{
 	"roadmap": `You maintain the project roadmap. Using the project description, the current roadmap, the template and the decisions, update specs/roadmap.md for the request in the input. If a decision was made, add it as one line in the decisions block described below; never return specs/decisions.md as a file.
 ` + proposalFormat + "\n\n" + decisionsFormat,
 
+	"plan": `You split a request into small features, each small enough to be specified on its own. Do not write specs or files. Answer with one block: a line "=== FEATURES ===", then one line per feature "<ID> | <one-line description> | <depends_on>", then a line "=== END FEATURES ===". An ID is a short upper-case word that is not in specs/index.md. depends_on is a comma-separated list of ids, or none. Every id in depends_on must be in specs/index.md or on an earlier line.`,
+
 	"spec": `You write a new feature spec. Follow specs/templates/feature.md. Use a unique feature id that is not in specs/index.md, put the file at specs/features/<name>.md, and add a matching row to specs/index.md (keep every existing row). Number rules as <ID>-1, <ID>-2, ... and add acceptance criteria.
 ` + proposalFormat,
 
@@ -111,7 +113,7 @@ func ruleNotes(sub string, items []string, f Feature, text string) string {
 // correctedSpecRules is the SDD-94 text for the corrected spec of a whole spec-validate (SDD-145).
 const correctedSpecRules = "In the corrected spec, never delete, renumber or reuse a rule id. To remove a rule, replace its line with \"- <ID>-<n> (withdrawn) <reason>\". Never reactivate a withdrawn id. A new rule takes the number after the highest existing rule id, withdrawn ones included."
 
-var subList = []string{"init", "roadmap <input>", "spec <input>", "spec <id> <input>", "spec-validate <id> [rules|acceptance|consistency|status|auto]", "implement <id>", "spec-review <id> [rule-id ...|status]", "review", "last"}
+var subList = []string{"init", "roadmap <input>", "plan <input>", "spec <input>", "spec <id> <input>", "spec-validate <id> [rules|acceptance|consistency|status|auto]", "implement <id>", "spec-review <id> [rule-id ...|status]", "review", "last"}
 
 func subcommandList() string {
 	return "  /sdd " + strings.Join(subList, "\n  /sdd ")

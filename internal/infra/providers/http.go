@@ -253,7 +253,12 @@ func (b *base) limitErr(r *request) error {
 	if r.parent.Err() != nil {
 		return &execution.Error{Kind: execution.KindInterrupted, Err: r.parent.Err()}
 	}
-	return fail(execution.KindProviderFailure, "%q stopped at the output limit; raise maxOutputTokens for this model or use a model with a larger context", b.provider)
+	err := fail(execution.KindProviderFailure, "%q stopped at the output limit; raise maxOutputTokens for this model or use a model with a larger context", b.provider)
+	var e *execution.Error
+	if errors.As(err, &e) {
+		e.OutputLimit = true // EXEC-14
+	}
+	return err
 }
 
 // retryable marks a stream failure or a timeout (EXEC-13).
