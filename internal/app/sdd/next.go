@@ -110,6 +110,11 @@ func (j *job) nextCmd(o outcome) string {
 			return "/sdd spec-validate " + j.id + " status"
 		}
 		return "/sdd implement " + j.id
+	case stagedSub:
+		if o == outWritten {
+			return "/sdd spec-validate " + j.id + " auto"
+		}
+		return j.rerun()
 	case "implement":
 		if o == outRejected {
 			return "/sdd implement " + j.id

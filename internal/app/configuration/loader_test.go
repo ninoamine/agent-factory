@@ -257,7 +257,7 @@ func TestCFG11_SDDObject(t *testing.T) {
 	if res := loadStrat(`,"sdd":{"review":"/fast"}`); len(res.Problems) != 0 || res.Config.Strategies.SDD["review"] != "/fast" {
 		t.Fatalf("CFG-11 valid sdd: %v", res.Problems)
 	}
-	if res := loadStrat(`,"sdd":{"plan":"/fast"}`); len(res.Problems) != 0 {
+	if res := loadStrat(`,"sdd":{"plan":"/fast","spec-staged":"/reason"}`); len(res.Problems) != 0 {
 		t.Fatalf("CFG-12 plan key: %v", res.Problems)
 	}
 	if res := loadStrat(""); len(res.Problems) != 0 || res.Config.Strategies == nil {

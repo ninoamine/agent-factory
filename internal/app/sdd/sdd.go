@@ -83,6 +83,7 @@ type Service struct {
 	last    string // last full result, in memory only (SDD-123)
 	hasLast bool
 	partial map[string]*partialResult // in memory only (SDD-71, D-045)
+	draft   *draft                    // kept staged spec, in memory only (SDD-174)
 }
 
 // Reply is what the screen shows after /sdd or an approval answer.
@@ -172,14 +173,17 @@ type part struct {
 	size  int // set for files too big to read
 }
 
-var modelSubs = []string{"roadmap", "plan", "spec", "spec-validate", "implement", "spec-review", "review"}
+var modelSubs = []string{"roadmap", "plan", "spec", "spec-staged", "spec-validate", "implement", "spec-review", "review"}
 
 var defaultCommand = map[string]domain.RoutingCommand{"implement": domain.CmdCode}
 
 // ModelSubcommand returns the subcommand name when args name one that runs a
 // model, else "". The screen uses it to track the busy state (SDD-40).
 func ModelSubcommand(args string) string {
-	sub, _ := splitFirst(strings.TrimSpace(args))
+	sub, rest := splitFirst(strings.TrimSpace(args))
+	if sub == stagedSub && strings.TrimSpace(rest) == stagedReset { // no model (SDD-175)
+		return ""
+	}
 	for _, m := range modelSubs {
 		if m == sub {
 			return sub
@@ -245,6 +249,9 @@ func (s *Service) Run(ctx context.Context, args string, out execution.Output) (R
 	if err != nil {
 		return s.settle(Reply{Next: nextOf(err)}, err)
 	}
+	if sub == stagedSub && strings.TrimSpace(rest) == stagedReset {
+		return s.settle(s.resetDraft(), nil)
+	}
 	if sub == "last" { // SDD-122
 		return s.settle(Reply{Lines: s.openLast(ctx)}, nil)
 	}
@@ -256,6 +263,9 @@ func (s *Service) Run(ctx context.Context, args string, out execution.Output) (R
 		return s.settle(reply, err)
 	}
 	j.args = strings.TrimSpace(args)
+	if j.sub == stagedSub {
+		return s.settle(s.specStaged(ctx, j, out))
+	}
 	if j.auto {
 		return s.settle(s.staged(ctx, j, rows, out))
 	}
@@ -326,6 +336,8 @@ func (s *Service) prepare(ctx context.Context, sub, rest string, rows []IndexRow
 		err = s.prepPlan(j, rest, rows)
 	case "spec":
 		err = s.prepSpec(j, rest, rows)
+	case stagedSub:
+		err = s.prepStaged(j, rest, rows)
 	case "spec-validate", "implement", "spec-review":
 		err = s.prepFeature(ctx, j, rest, rows)
 	case "review":

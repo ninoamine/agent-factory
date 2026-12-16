@@ -120,6 +120,7 @@ SDD subcommands:
   /sdd plan <input>
   /sdd spec <input>
   /sdd spec <id> <input>
+  /sdd spec-staged <input>|reset
   /sdd spec-validate <id> [rules|acceptance|consistency|status|auto]
   /sdd implement <id>
   /sdd spec-review <id> [rule-id ...|status]
@@ -598,7 +599,7 @@ Every refusal or rejection says what happened, that nothing was written, and end
 
 ### `stream failed: ended early`
 
-For `spec` or `roadmap`, the request may be too large for the model. `/sdd plan <input>` splits it into small features you can spec one at a time.
+For `spec` or `roadmap`, the request may be too large for the model. `/sdd plan <input>` splits it into small features you can spec one at a time, and `/sdd spec-staged <input>` writes one spec in several short calls, resuming after a failed one.
 
 ```
 error (provider_failure): "groq" stream failed: ended early
