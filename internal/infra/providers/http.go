@@ -266,7 +266,7 @@ func (b *base) statusErr(r *request, model modelInfo) error {
 	if errors.Is(context.Cause(r.ctx), errIdle) {
 		return b.timeoutErr()
 	}
-	msg := b.scrub(providerMessage(raw))
+	msg := b.providerMessage(raw)
 	code := resp.StatusCode
 	switch {
 	case code == http.StatusUnauthorized || code == http.StatusForbidden:
@@ -277,7 +277,7 @@ func (b *base) statusErr(r *request, model modelInfo) error {
 	case code == http.StatusTooManyRequests:
 		s := fmt.Sprintf("rate limited by %q (HTTP 429)", b.provider)
 		if ra := oneLine(resp.Header.Get("Retry-After")); ra != "" {
-			s += ", retry after " + cut(ra, 40)
+			s += ", retry after " + cut(b.scrub(ra), 40)
 		}
 		return fail(execution.KindProviderFailure, "%s", s)
 	}
@@ -303,8 +303,10 @@ func (b *base) modelHint(name string) string {
 }
 
 // providerMessage extracts the error text from a response body (PROV-30):
-// the error field when present, else the raw body. It is sanitized and cut.
-func providerMessage(raw []byte) string {
+// the error field when present, else the raw body. It is sanitized, the API key
+// is removed (PROV-32), and only then is it cut: cutting first could leave part
+// of a key.
+func (b *base) providerMessage(raw []byte) string {
 	var env struct {
 		Error json.RawMessage `json:"error"`
 	}
@@ -321,7 +323,7 @@ func providerMessage(raw []byte) string {
 			text = obj.Message
 		}
 	}
-	return cut(oneLine(text), maxProviderMsg)
+	return cut(b.scrub(oneLine(text)), maxProviderMsg)
 }
 
 // oneLine removes control characters, ANSI escapes included, except space (PROV-30).

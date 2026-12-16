@@ -110,7 +110,7 @@ func (a *anthropicAdapter) Stream(ctx context.Context, modelID, prompt string, o
 		case "message_stop":
 			return execution.Response{Text: text.String(), Usage: makeUsage(in, out, nil)}, nil
 		case "error":
-			return execution.Response{Text: text.String()}, a.streamFailed(providerMessage(data2err(ev.Error)))
+			return execution.Response{Text: text.String()}, a.streamFailed(a.providerMessage(data2err(ev.Error)))
 		}
 	}
 	return execution.Response{Text: text.String()}, a.endErr(req, sc.Err())

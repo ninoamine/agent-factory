@@ -81,7 +81,7 @@ func (a *ollamaAdapter) Stream(ctx context.Context, modelID, prompt string, onCh
 			return execution.Response{Text: text.String()}, a.streamFailed("invalid stream data")
 		}
 		if len(l.Error) > 0 && string(l.Error) != "null" {
-			return execution.Response{Text: text.String()}, a.streamFailed(providerMessage([]byte(line)))
+			return execution.Response{Text: text.String()}, a.streamFailed(a.providerMessage([]byte(line)))
 		}
 		if l.Message != nil && l.Message.Content != "" {
 			text.WriteString(l.Message.Content)

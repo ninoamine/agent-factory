@@ -100,7 +100,7 @@ func (a *openaiAdapter) Stream(ctx context.Context, modelID, prompt string, onCh
 			return execution.Response{Text: text.String()}, a.streamFailed("invalid stream data")
 		}
 		if len(c.Error) > 0 && string(c.Error) != "null" {
-			return execution.Response{Text: text.String()}, a.streamFailed(providerMessage([]byte(data)))
+			return execution.Response{Text: text.String()}, a.streamFailed(a.providerMessage([]byte(data)))
 		}
 		if len(c.Choices) > 0 && c.Choices[0].Delta.Content != nil && *c.Choices[0].Delta.Content != "" {
 			text.WriteString(*c.Choices[0].Delta.Content)
