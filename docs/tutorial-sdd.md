@@ -98,7 +98,7 @@ Keys of `sdd`: `roadmap`, `spec`, `spec-validate`, `implement`, `spec-review`, `
 
 ### A note for small models
 
-- `implement` answers with the **full content** of every file it writes. Set `maxOutputTokens` on the `/code` model in `models.json` high enough (for example `16384`). An answer cut off in the middle of a file cannot be read, and nothing is written.
+- `implement` answers with the **full content** of every file it writes. Set `maxOutputTokens` on the `/code` model in `models.json` high enough (for example `16384`). An answer cut off by that limit is a failure (`stopped at the output limit`), and nothing is written.
 - If a provider drops long answers (`stream failed: ended early`), `spec-validate` and `spec-review` can run in smaller parts. See [partial runs](#stream-failed-ended-early).
 - A prompt holds at most 400 KB of text. A small project is far below that.
 
@@ -631,6 +631,16 @@ The provider closed the connection before the answer was complete. The tool neve
   `status` lists each part or rule as `passed`, `failed` or `not run`, with no model call. A partial run writes nothing. When the last part passes and all of them passed on unchanged files, the tool proposes the status change (`all parts passed on the current files`). Partial results live in memory only: they are lost when you quit, and cleared when the spec changes (for `spec-review`, also when a file under `modules` changes). Writing the status does not clear them: after `yes`, `status` still lists them and adds `(status is now ready)` or `(status is now implemented)`. A partial pass proposes a status only for a forward move; otherwise it says `status stays <status>`.
 - Send the subcommand to another model with the `sdd` object in `strategies.json`, then `/refresh`. For `implement` there are no parts: use a model that can finish, and raise `maxOutputTokens`.
 
+### `stopped at the output limit`
+
+```
+error (provider_failure): "groq" stopped at the output limit; raise maxOutputTokens for this model or use a model with a larger context
+nothing was written
+next: /sdd implement PRODUCTS
+```
+
+The answer reached the output token limit, so it is incomplete. Nothing is written or recorded, and it is not retried, also in `spec-validate <id> auto`: the same request would stop at the same place. Set a higher `maxOutputTokens` on the model in `models.json`, run `/refresh`, then run the command again. If that does not help, the prompt and the answer together may fill the context of the model (common with local models): use a model with a larger context. For `spec-validate` and `spec-review` you can also use [partial runs](#stream-failed-ended-early), which give smaller answers.
+
 ### `not an allowed path for this subcommand`
 
 ```
@@ -730,7 +740,7 @@ The summary sits at the bottom of the run, just above the prompt, but the model'
 | `PRODUCTS has status "draft": only a ready feature can be implemented. Run /sdd spec-validate PRODUCTS` | validate first |
 | `/sdd implement cannot run: it uses /code, which is not usable: ...` | assign a model to `/code` in `strategies.json`, or map `implement` to another command, then `/refresh` |
 | `the context is ... KB, over the 400 KB limit; nothing was sent. Largest files: ...` | make `modules` narrower, or add generated files to `.gitignore` |
-| `rejected: could not read the proposal: ...` | the answer was cut off or not in the file format; run again, raise `maxOutputTokens`, or use another model |
+| `rejected: could not read the proposal: ...` | the answer was not in the file format; run again or use another model |
 | `no VERDICT marker found; counted as fail` | the model forgot the last line; run again |
 | `/sdd ... is already running or waiting for approval; finish it first` | answer the waiting prompt (`yes` or `no`) first |
 

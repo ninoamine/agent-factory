@@ -275,6 +275,7 @@ Enter sends. Up/Down recall previously sent lines (kept in memory only, lost on 
 
 | Symptom | Likely cause |
 |---|---|
+| `stopped at the output limit; raise maxOutputTokens for this model or use a model with a larger context` | The answer was cut off. Set a higher `maxOutputTokens` on that model in `models.json`, then `/refresh`. If that does not help, use a model with a larger context |
 | `/suggest` says it cannot read `models-metadata.json` | Fix `models.json`, run `/refresh`, retry |
 | A command is unassigned after `/suggest capability` | No model declares the matching tag (`speed`, `code`, `reasoning`, `creative`); add it in `models.json` metadata |
 | `/suggest cost` assigns nothing | No model has both `inputPer1M` and `outputPer1M`; add `pricing` |

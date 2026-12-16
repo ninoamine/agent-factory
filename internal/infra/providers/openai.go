@@ -58,6 +58,7 @@ type openaiChunk struct {
 		Delta struct {
 			Content *string `json:"content"`
 		} `json:"delta"`
+		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *struct {
 		PromptTokens     *int `json:"prompt_tokens"`
@@ -68,7 +69,7 @@ type openaiChunk struct {
 }
 
 // Stream implements execution.Streamer (PROV-12, PROV-23).
-func (a *openaiAdapter) Stream(ctx context.Context, modelID, prompt string, onChunk func(string)) (execution.Response, error) {
+func (a *openaiAdapter) Stream(ctx context.Context, modelID, prompt string, onChunk func(string)) (resp execution.Response, err error) {
 	m := a.info(modelID)
 	body := openaiRequest{Model: m.name, Stream: true,
 		StreamOptions: map[string]any{"include_usage": true},          // PROV-15; never re-sent without it
@@ -84,7 +85,17 @@ func (a *openaiAdapter) Stream(ctx context.Context, modelID, prompt string, onCh
 	}
 
 	var text strings.Builder
+	limited := false // the output-limit signal was received (PROV-39)
+	defer func() {
+		if limited {
+			resp, err = execution.Response{Text: text.String()}, a.limitErr(req)
+		}
+	}()
 	var in, out, total *int
+	stopped := false // finish_reason "stop" was received (PROV-43)
+	done := func() (execution.Response, error) {
+		return execution.Response{Text: text.String(), Usage: makeUsage(in, out, total)}, nil
+	}
 	sc := lines(req.body)
 	for sc.Scan() {
 		data, isData := strings.CutPrefix(sc.Text(), "data:")
@@ -93,22 +104,34 @@ func (a *openaiAdapter) Stream(ctx context.Context, modelID, prompt string, onCh
 		}
 		data = strings.TrimSpace(data)
 		if data == "[DONE]" {
-			return execution.Response{Text: text.String(), Usage: makeUsage(in, out, total)}, nil
+			return done()
 		}
 		var c openaiChunk
 		if err := json.Unmarshal([]byte(data), &c); err != nil {
 			return execution.Response{Text: text.String()}, a.streamFailed("invalid stream data")
 		}
 		if len(c.Error) > 0 && string(c.Error) != "null" {
-			return execution.Response{Text: text.String()}, a.streamFailed(providerMessage([]byte(data)))
+			return execution.Response{Text: text.String()}, a.streamFailed(a.providerMessage([]byte(data)))
 		}
 		if len(c.Choices) > 0 && c.Choices[0].Delta.Content != nil && *c.Choices[0].Delta.Content != "" {
 			text.WriteString(*c.Choices[0].Delta.Content)
 			onChunk(*c.Choices[0].Delta.Content)
 		}
+		// The reading goes on: a usage chunk can still follow (PROV-44).
+		if len(c.Choices) > 0 && c.Choices[0].FinishReason != nil {
+			switch *c.Choices[0].FinishReason {
+			case "stop":
+				stopped = true
+			case "length":
+				limited = true
+			}
+		}
 		if c.Usage != nil {
 			in, out, total = c.Usage.PromptTokens, c.Usage.CompletionTokens, c.Usage.TotalTokens
 		}
+	}
+	if stopped && sc.Err() == nil && req.parent.Err() == nil {
+		return done() // a clean close ends a stopped stream (PROV-43)
 	}
 	return execution.Response{Text: text.String()}, a.endErr(req, sc.Err())
 }

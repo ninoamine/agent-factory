@@ -155,6 +155,31 @@ func TestPROV32KeyNeverInErrors(t *testing.T) {
 			}
 		}
 	})
+	t.Run("PROV-32 no part of a key cut by the length limit is shown", func(t *testing.T) {
+		const key = "sk-ECHOED-KEY-123"
+		body := `{"error":{"message":"` + strings.Repeat("x", 290) + key + `"}}`
+		for name, h := range map[string]http.HandlerFunc{
+			"http":   func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(400); w.Write([]byte(body)) },
+			"stream": func(w http.ResponseWriter, _ *http.Request) { sse(w, "data: "+body) },
+		} {
+			srv := newServer(t, h)
+			_, _, err := run(t, opts{typ: "openai", baseURL: srv.URL, apiKey: key}, "hi")
+			if err == nil || strings.Contains(err.Error(), "sk-") {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+	})
+	t.Run("PROV-32 a key echoed in Retry-After is removed", func(t *testing.T) {
+		const key = "sk-ECHOED-KEY-123"
+		srv := newServer(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Retry-After", strings.Repeat("x", 30)+key)
+			w.WriteHeader(429)
+		})
+		_, _, err := run(t, opts{typ: "openai", baseURL: srv.URL, apiKey: key}, "hi")
+		if err == nil || strings.Contains(err.Error(), "sk-") {
+			t.Fatalf("err = %v", err)
+		}
+	})
 	t.Run("PROV-32 a key echoed in a stream error is removed", func(t *testing.T) {
 		const key = "sk-ECHOED-KEY-123"
 		srv := newServer(t, func(w http.ResponseWriter, r *http.Request) {

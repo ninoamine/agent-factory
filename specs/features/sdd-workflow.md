@@ -240,7 +240,7 @@ For models or providers that cannot finish a whole `spec-validate`. Staged run: 
 
 ## Out of scope
 
-Agentic tool-calling loops. A file or folder as `spec-review` input (D-045). A command to show the full raw answer of a run later, except `/sdd last` (SDD-122, D-060, replaces D-052 on this point). Running tests, linters or builds. Deleting files. Git commit or stage. An option to keep the approval prompt for `implement` (`--review`, a later candidate, D-059). Checking dirty files outside the feature's `modules`. Diff or patch proposals. Multiple projects per session. Writing outside the allowed paths. A staged `spec-review <id> auto` (a later follow-up), a configurable retry count, any retry outside SDD-150, and answers cut off by the output limit (issue #51).
+Agentic tool-calling loops. A file or folder as `spec-review` input (D-045). A command to show the full raw answer of a run later, except `/sdd last` (SDD-122, D-060, replaces D-052 on this point). Running tests, linters or builds. Deleting files. Git commit or stage. An option to keep the approval prompt for `implement` (`--review`, a later candidate, D-059). Checking dirty files outside the feature's `modules`. Diff or patch proposals. Multiple projects per session. Writing outside the allowed paths. A staged `spec-review <id> auto` (a later follow-up), a configurable retry count, and any retry outside SDD-150.
 
 ## Impacts (written as V2 amendments in each file, D-041)
 
@@ -411,6 +411,9 @@ Tests use a temp project dir, a fake provider, a fake editor and a fake git (TES
 - AC141 (SDD-61): an `implement` block holding a diff, plain, inside a code fence or after a sentence, is rejected and the file is left unchanged.
 - AC142 (SDD-155): with all parts passed and `/reason` disabled, `auto` still proposes `ready`.
 - AC143 (SDD-152,157): a run refused by the size cap shows no attempt line; a cancelled staged run does not say a part failed.
+- AC144 (SDD-103,114, PROV-40): a fake `implement` answer streams one complete file block and then ends with the output-limit failure: nothing is written, there is no write report, and the last line is `next: /sdd implement <id>`. History has one line with the error status and no text (SDD-110, HIST-3).
+- AC145 (SDD-71, PROV-40): `acceptance` passes, then a `rules` run is stopped by the output limit: no `rules` result is recorded, `status` shows `acceptance` `passed` and `rules` `not run`, and history has one line for the failed run, with the error status and no text.
+- AC146 (SDD-150,151, PROV-41): `spec-validate X auto` whose `rules` call is stopped by the output limit calls `rules` once only, makes no further call, names `rules` and ends `next: /sdd spec-validate X auto`.
 
 ## Open questions
 

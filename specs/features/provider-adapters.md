@@ -43,11 +43,11 @@ Goal: ship built-in adapters so a routed request really reaches an Anthropic, Op
 
 ### Streaming and usage
 
-- PROV-22 `anthropic` MUST read the SSE stream: each `content_block_delta` with a `text_delta` is one chunk. `input_tokens` comes from `message_start`, `output_tokens` from the last `message_delta`. Other event and delta types (for example thinking) MUST be ignored. An `error` event MUST end the request as a failure (PROV-28).
-- PROV-23 `openai` MUST read the SSE stream: each non-empty `choices[0].delta.content` is one chunk; `data: [DONE]` ends the stream. Usage comes from `usage.prompt_tokens`, `usage.completion_tokens`, `usage.total_tokens` when a chunk includes them.
-- PROV-24 `ollama` MUST read the NDJSON stream: each non-empty `message.content` is one chunk. The line with `"done": true` ends the stream; usage comes from its `prompt_eval_count` and `eval_count`. A line with an `error` field MUST end the request as a failure (PROV-28).
+- PROV-22 `anthropic` MUST read the SSE stream: each `content_block_delta` with a `text_delta` is one chunk. `input_tokens` comes from `message_start`, `output_tokens` from the last `message_delta`. Other event and delta types (for example thinking) MUST be ignored; `delta.stop_reason` of `message_delta` is read for PROV-39. An `error` event MUST end the request as a failure (PROV-28).
+- PROV-23 `openai` MUST read the SSE stream: each non-empty `choices[0].delta.content` is one chunk; `data: [DONE]` ends the stream (V2: a clean close can also end it, PROV-43); `choices[0].finish_reason` is read for PROV-39 and PROV-43. Usage comes from `usage.prompt_tokens`, `usage.completion_tokens`, `usage.total_tokens` when a chunk includes them.
+- PROV-24 `ollama` MUST read the NDJSON stream: each non-empty `message.content` is one chunk. The line with `"done": true` ends the stream; usage comes from its `prompt_eval_count` and `eval_count`; its `done_reason` is read for PROV-39. A line with an `error` field MUST end the request as a failure (PROV-28).
 - PROV-25 Total tokens MUST be the provider's total when given, else input + output when both are known, else unavailable. A count the provider did not return MUST stay unavailable (EXEC-5).
-- PROV-26 A stream that ends before its end marker (`message_stop`, `[DONE]`, `done: true`), or with a line that cannot be decoded, MUST be a failure (PROV-28). Text already shown stays on screen.
+- PROV-26 A stream that ends before its end marker (`message_stop`, `[DONE]`, `done: true`), or with a line that cannot be decoded, MUST be a failure (PROV-28). Text already shown stays on screen. V2: for `openai`, PROV-43 adds a second way to end; a stream that received the output-limit signal fails as PROV-40 and PROV-42 say instead.
 - PROV-27 Cancelling the request context MUST close the HTTP connection. `Cancel()` MUST return nil once the connection is closed, so no "could not be cancelled" notice appears (EXEC-3).
 
 ### Error mapping
@@ -63,6 +63,7 @@ Goal: ship built-in adapters so a routed request really reaches an Anthropic, Op
   | other HTTP 4xx, 3xx | `provider_failure` | `"<name>" returned HTTP <n>: <provider message>` |
   | connection refused, DNS, TLS error | `provider_failure` | `cannot reach "<name>" at <baseUrl>: <cause>`; for `ollama` add `is Ollama running?` |
   | `error` event or line in a stream, PROV-26 | `provider_failure` | `"<name>" stream failed: <provider message or "ended early">` |
+  | output-limit signal (PROV-39, V2) | `provider_failure` | `"<name>" stopped at the output limit; raise maxOutputTokens for this model or use a model with a larger context` |
   | context cancelled | `interrupted` | (EXEC-3) |
 
 - PROV-29 A timeout from PROV-20 MUST be `provider_failure` with reason `no response from "<name>" for <n>s`.
@@ -79,6 +80,16 @@ Goal: ship built-in adapters so a routed request really reaches an Anthropic, Op
 - PROV-36 `ollama` metadata MUST call `POST {baseUrl}/api/show` with `{"model": <model>}`. Success returns empty API metadata.
 - PROV-37 Metadata adapters MUST NOT return capabilities or speed: no built-in provider returns them in our vocabulary (META-4). A metadata failure uses the PROV-28 reasons and follows META-8.
 - PROV-38 Metadata fetches MUST use the timeouts from PROV-20 (META-8 also applies its own bound).
+
+### Output limit and end of stream (V2, issue #51, D-068)
+
+- PROV-39 The output-limit signal MUST be recognized as: `anthropic`, a `message_delta` event with `delta.stop_reason: "max_tokens"`; `openai`, a chunk with `choices[0].finish_reason: "length"`; `ollama`, the `"done": true` line with `done_reason: "length"`.
+- PROV-40 A stream that carries the output-limit signal MUST end as a failure of kind `provider_failure` with the PROV-28 output-limit reason, for every request, normal and `/sdd` alike. Text already streamed stays on screen.
+- PROV-41 The PROV-40 failure MUST NOT be retryable (EXEC-13).
+- PROV-42 Once the output-limit signal is received, the PROV-40 reason MUST replace any later early end, undecodable data, read error, `error` event or line, or timeout. A cancel by the user stays `interrupted` (EXEC-3).
+- PROV-43 `openai`: after `choices[0].finish_reason: "stop"`, a clean close of the stream MUST count as its end, with or without `data: [DONE]`. No other `finish_reason` value ends the stream this way (`length` fails as PROV-40). A read error or an idle timeout before the close is still a failure (PROV-26, PROV-29).
+- PROV-44 `openai`: a `finish_reason` of any value MUST NOT stop the reading; the adapter MUST read up to `data: [DONE]` or the end of the stream, so a later usage chunk is used.
+- PROV-45 `openai`: a stream that closes with neither a `stop` or `length` finish reason nor `data: [DONE]` MUST fail as `ended early` (PROV-26) and stays retryable (EXEC-13).
 
 ## Clarifications
 
@@ -105,6 +116,7 @@ Goal: ship built-in adapters so a routed request really reaches an Anthropic, Op
 ## Out of scope
 
 - Retries, backoff, fallback to another model or provider (ARCH-6).
+- Handling other stop reasons (`content_filter`, `refusal`, `model_context_window_exceeded`): they end as before.
 - Tools/function calling, images, files, JSON mode, temperature or other sampling options.
 - System prompts, multi-turn messages (D-008).
 - Provider-native features beyond the three APIs above (Bedrock, Vertex, Azure-specific auth, Gemini native API).
@@ -136,3 +148,9 @@ All tests use `httptest` servers; no network, no real keys (TEST-2, ARCH-8).
 - AC18 (PROV-34,35): an OpenRouter-shaped list with `pricing: {"prompt": "0.000003", "completion": "0.000015"}` gives `inputPer1M: 3`, `outputPer1M: 15`; a list without pricing gives unknown pricing; two models on the same provider cause one `GET /models`.
 - AC19 (PROV-10): after `/refresh` changes a provider's `baseUrl` from fake server A to fake server B, the next request reaches B only.
 - AC20 (PROV-11): `go list -deps ./...` shows no provider SDK module.
+- AC21 (PROV-39,40,41, V2): for each type, a fake streams "Hel", then its output-limit signal and its normal end marker: the result is `provider_failure: "p" stopped at the output limit; raise maxOutputTokens for this model or use a model with a larger context`, "Hel" stays visible, the failure is not retryable and the server receives exactly one request.
+- AC22 (PROV-39, V2): for each type, a normal ending (`end_turn` for `anthropic`, `stop` for `openai` and `ollama`) succeeds as before.
+- AC23 (PROV-43, V2): an `openai` stream with `finish_reason: "stop"`, then a clean close without `[DONE]`, succeeds with its full text.
+- AC24 (PROV-44, V2): an `openai` stream with `finish_reason: "stop"`, then a usage chunk 3/4/7, succeeds with usage 3/4/7, with and without `[DONE]`.
+- AC25 (PROV-45, V2): an `openai` stream with no `stop` or `length` finish reason (none, `null`, `""`, `content_filter` or `error`) that closes without `[DONE]` gives `provider_failure: "p" stream failed: ended early`, retryable.
+- AC26 (PROV-42, V2): an `openai` stream with `finish_reason: "length"` that closes without `[DONE]` gives the output-limit reason, not `ended early`; so does an `error` chunk or an idle timeout after the signal. A cancel after the signal gives `interrupted`.

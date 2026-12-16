@@ -147,7 +147,7 @@ Each provider in `models.json` needs a `type`. Three are built in:
 Provider fields: `type` (required), `baseUrl`, `apiKey` (optional; local servers need none), `timeoutSeconds` (1 to 3600, default 60: how long the tool waits for the first byte and between streamed pieces; there is no limit on the total length).
 Model fields: `id` (what you put in `strategies.json`), `provider`, `model` (the exact name sent to the provider; defaults to `id`), `maxOutputTokens` (sent when set; Anthropic defaults to 8192).
 
-Failures are shown with the provider name and a reason (rejected key, unknown model, rate limit, unreachable, no response). The tool never switches to another model. It never retries, except in `/sdd spec-validate <id> auto`, which retries a part once after a broken stream or a timeout.
+Failures are shown with the provider name and a reason (rejected key, unknown model, rate limit, unreachable, no response, output limit). An answer cut off by the output token limit is a failure: the text already shown stays on screen (`/sdd` hides file contents while streaming), `/sdd` writes and records no result from it, and you raise `maxOutputTokens` or use a model with a larger context. The tool never switches to another model. It never retries, except in `/sdd spec-validate <id> auto`, which retries a part once after a broken stream or a timeout.
 
 ## Upgrading
 
