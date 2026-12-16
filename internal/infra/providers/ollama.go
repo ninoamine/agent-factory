@@ -47,13 +47,14 @@ type ollamaLine struct {
 		Content string `json:"content"`
 	} `json:"message"`
 	Done            bool            `json:"done"`
+	DoneReason      string          `json:"done_reason"`
 	PromptEvalCount *int            `json:"prompt_eval_count"`
 	EvalCount       *int            `json:"eval_count"`
 	Error           json.RawMessage `json:"error"`
 }
 
 // Stream implements execution.Streamer (PROV-12, PROV-24).
-func (a *ollamaAdapter) Stream(ctx context.Context, modelID, prompt string, onChunk func(string)) (execution.Response, error) {
+func (a *ollamaAdapter) Stream(ctx context.Context, modelID, prompt string, onChunk func(string)) (resp execution.Response, err error) {
 	m := a.info(modelID)
 	body := ollamaRequest{Model: m.name, Stream: true,
 		Messages: []chatMessage{{Role: "user", Content: prompt}}} // PROV-17
@@ -70,6 +71,12 @@ func (a *ollamaAdapter) Stream(ctx context.Context, modelID, prompt string, onCh
 	}
 
 	var text strings.Builder
+	limited := false // the output-limit signal was received (PROV-39)
+	defer func() {
+		if limited {
+			resp, err = execution.Response{Text: text.String()}, a.limitErr(req)
+		}
+	}()
 	sc := lines(req.body)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
@@ -88,6 +95,7 @@ func (a *ollamaAdapter) Stream(ctx context.Context, modelID, prompt string, onCh
 			onChunk(l.Message.Content)
 		}
 		if l.Done {
+			limited = l.DoneReason == "length"
 			return execution.Response{Text: text.String(), Usage: makeUsage(l.PromptEvalCount, l.EvalCount, nil)}, nil
 		}
 	}

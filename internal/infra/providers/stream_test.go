@@ -224,7 +224,7 @@ func TestPROV19KeyHandlingAndRedirects(t *testing.T) {
 }
 
 func TestPROV20_29Timeouts(t *testing.T) {
-	t.Run("PROV-20 and 29 a stalled stream fails after the chunk was shown", func(t *testing.T) {
+	t.Run("PROV-20 and PROV-29 a stalled stream fails after the chunk was shown", func(t *testing.T) {
 		srv := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 			sse(w, `data: {"choices":[{"delta":{"content":"partial"}}]}`)
 			<-r.Context().Done()

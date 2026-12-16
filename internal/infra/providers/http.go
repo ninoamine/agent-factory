@@ -246,6 +246,16 @@ func (b *base) streamFailed(reason string) error {
 	return retryable(fail(execution.KindProviderFailure, "%q stream failed: %s", b.provider, b.scrub(reason)))
 }
 
+// limitErr is the error of a stream that carried the output-limit signal
+// (PROV-39, PROV-40). It replaces whatever ended the stream afterwards
+// (PROV-42), except a cancel by the user. It is not retryable (PROV-41).
+func (b *base) limitErr(r *request) error {
+	if r.parent.Err() != nil {
+		return &execution.Error{Kind: execution.KindInterrupted, Err: r.parent.Err()}
+	}
+	return fail(execution.KindProviderFailure, "%q stopped at the output limit; raise maxOutputTokens for this model or use a model with a larger context", b.provider)
+}
+
 // retryable marks a stream failure or a timeout (EXEC-13).
 func retryable(err error) error {
 	var e *execution.Error

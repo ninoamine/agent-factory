@@ -53,8 +53,9 @@ type anthropicEvent struct {
 		} `json:"usage"`
 	} `json:"message"`
 	Delta *struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
+		Type       string `json:"type"`
+		Text       string `json:"text"`
+		StopReason string `json:"stop_reason"`
 	} `json:"delta"`
 	Usage *struct {
 		OutputTokens *int `json:"output_tokens"`
@@ -63,7 +64,7 @@ type anthropicEvent struct {
 }
 
 // Stream implements execution.Streamer (PROV-12, PROV-22).
-func (a *anthropicAdapter) Stream(ctx context.Context, modelID, prompt string, onChunk func(string)) (execution.Response, error) {
+func (a *anthropicAdapter) Stream(ctx context.Context, modelID, prompt string, onChunk func(string)) (resp execution.Response, err error) {
 	m := a.info(modelID)
 	max := defaultMaxTokens // PROV-14
 	if m.maxTokens != nil {
@@ -81,6 +82,12 @@ func (a *anthropicAdapter) Stream(ctx context.Context, modelID, prompt string, o
 	}
 
 	var text strings.Builder
+	limited := false // the output-limit signal was received (PROV-39)
+	defer func() {
+		if limited {
+			resp, err = execution.Response{Text: text.String()}, a.limitErr(req)
+		}
+	}()
 	var in, out *int
 	sc := lines(req.body)
 	for sc.Scan() {
@@ -104,6 +111,9 @@ func (a *anthropicAdapter) Stream(ctx context.Context, modelID, prompt string, o
 				onChunk(ev.Delta.Text)
 			}
 		case "message_delta":
+			if ev.Delta != nil && ev.Delta.StopReason == "max_tokens" {
+				limited = true
+			}
 			if ev.Usage != nil && ev.Usage.OutputTokens != nil {
 				out = ev.Usage.OutputTokens
 			}
