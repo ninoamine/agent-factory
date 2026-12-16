@@ -250,6 +250,49 @@ func (s *Service) stagedCall(ctx context.Context, j *job, d *draft, st draftStep
 	return Reply{}, nil, true
 }
 
+// cutBullet removes a `-` or `*` list marker.
+func cutBullet(l string) (string, bool) {
+	for _, m := range []string{"- ", "* "} {
+		if rest, ok := strings.CutPrefix(l, m); ok {
+			return strings.TrimSpace(rest), true
+		}
+	}
+	return l, false
+}
+
+// joinItems reads the list items of a block. An indented line that is not an
+// item continues the one before it (SDD-171).
+func joinItems(lines []string) ([]string, error) {
+	var out []string
+	for _, raw := range lines {
+		l := strings.TrimSpace(raw)
+		if l == "" {
+			continue
+		}
+		if item, ok := cutBullet(l); ok {
+			out = append(out, item)
+			continue
+		}
+		if len(out) == 0 || (raw[0] != ' ' && raw[0] != '\t') {
+			return nil, fmt.Errorf("unreadable line: %s", l)
+		}
+		out[len(out)-1] += " " + l
+	}
+	return out, nil
+}
+
+// ruleItem is `<id> <text>`, where the id may be bold or code and may be
+// followed by a colon (SDD-171).
+var ruleItem = regexp.MustCompile("^[*`]*([^\\s:*`]+)[*`]*:?[*`]*(?:\\s+(.*))?$")
+
+func splitRuleItem(item string) (id, text string) {
+	m := ruleItem.FindStringSubmatch(item)
+	if m == nil {
+		return "", ""
+	}
+	return m[1], strings.TrimSpace(m[2])
+}
+
 // lastBlock returns the lines of the last complete `=== <name> ===` block.
 func lastBlock(text, name string) ([]string, error) {
 	open, end := "=== "+name+" ===", "=== END "+name+" ==="
@@ -285,24 +328,19 @@ func (s *Service) accept(j *job, d *draft, st draftStep, text string) error {
 	if err != nil {
 		return err
 	}
-	sep := " "
-	if st.kind == "criteria" {
-		sep = ":"
-	}
 	want := map[string]bool{}
 	for _, id := range st.ids {
 		want[id] = true
 	}
 	got := map[string][]string{}
-	for _, l := range lines {
-		if l = strings.TrimSpace(l); l == "" {
-			continue
-		}
-		rest, item := strings.CutPrefix(l, "- ")
-		id, value, ok := strings.Cut(rest, sep)
-		value = strings.TrimSpace(value)
-		if !item || !ok || value == "" {
-			return fmt.Errorf("unreadable line: %s", l)
+	items, err := joinItems(lines)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		id, value := splitRuleItem(item)
+		if value == "" {
+			return fmt.Errorf("unreadable line: %s", item)
 		}
 		if !want[id] {
 			return fmt.Errorf("%s was not asked for", id)
@@ -338,7 +376,7 @@ func (s *Service) parseOutline(text string, rows []IndexRow) (*outline, error) {
 	section := ""
 	for _, l := range lines {
 		l = strings.TrimSpace(l)
-		if item, ok := strings.CutPrefix(l, "- "); ok {
+		if item, ok := cutBullet(l); ok {
 			switch section {
 			case "rules":
 				rules = append(rules, item)
@@ -391,7 +429,7 @@ func (s *Service) parseOutline(text string, rows []IndexRow) (*outline, error) {
 	}
 	for i, r := range rules {
 		want := o.id + "-" + strconv.Itoa(i+1)
-		if id, title := splitFirst(r); id != want || title == "" {
+		if id, title := splitRuleItem(r); id != want || title == "" {
 			return nil, fmt.Errorf("expected rule %s with a title, got: %s", want, r)
 		}
 		o.rules = append(o.rules, want)
@@ -432,14 +470,9 @@ func (s *Service) assemble(d *draft) ([]File, error) {
 		return nil, errors.New("specs/index.md cannot be read")
 	}
 	lines := strings.Split(index, "\n")
-	last := -1
-	for i, l := range lines {
-		if cells(l) != nil {
-			last = i
-		}
-	}
+	last := featureTableEnd(lines)
 	if last < 0 {
-		return nil, errors.New("specs/index.md has no feature table")
+		return nil, errors.New("specs/index.md has no feature table (a row starting with | ID | File |)")
 	}
 	deps := "none"
 	if len(o.deps) > 0 {
@@ -451,4 +484,22 @@ func (s *Service) assemble(d *draft) ([]File, error) {
 	}
 	lines = append(lines[:last+1], append([]string{row}, lines[last+1:]...)...)
 	return []File{{Path: o.path(), Content: b.String()}, {Path: indexPath, Content: strings.Join(lines, "\n")}}, nil
+}
+
+// featureTableEnd returns the last line of the table headed `| ID | File |`,
+// or -1. Other tables of the index are left alone.
+func featureTableEnd(lines []string) int {
+	last := -1
+	for i, l := range lines {
+		c := cells(l)
+		switch {
+		case last < 0 && len(c) > 1 && c[0] == "ID" && c[1] == "File":
+			last = i
+		case last >= 0 && c != nil:
+			last = i
+		case last >= 0:
+			return last
+		}
+	}
+	return last
 }

@@ -45,9 +45,9 @@ Directory: `$AGENT_FACTORY_HOME` if set, else `~/.agent-factory/`.
 {"id":"...","timestamp":"...","command":"/code","model":"provider-a/model-x","inputTokens":120,"outputTokens":340,"status":"success"}
 ```
 
-## V2 amendments (draft, not implemented; D-041)
+## V2 amendments (implemented with SDD; D-041)
 
-Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchanged for V1. New IDs never reuse old ones.
+These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - FILE-4 `strategies.json` MAY contain an `sdd` object (D-034). Keys are SDD subcommands that use a model: `roadmap`, `spec`, `spec-validate`, `implement`, `spec-review`, `review`; values are routing commands. Example: `"sdd": { "implement": "/code", "review": "/fast" }`. Still user-owned, never written by the tool.
   `plan` and `spec-staged` are also valid keys (CFG-12).

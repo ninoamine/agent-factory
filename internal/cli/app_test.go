@@ -989,6 +989,17 @@ func TestTUI25_26_ApprovalPrompt(t *testing.T) { // AC19
 	}
 }
 
+func TestTUI84_StagedSpecScreen(t *testing.T) { // AC82
+	b := newBackend(newAdapter())
+	b.v26, b.noRedo, b.sddGate = true, true, make(chan struct{})
+	h := ready(t, b)
+	h.send("/sdd spec-staged x")
+	h.waitScreen("working")
+	close(b.sddGate)
+	h.waitFor("approval prompt", func() bool { return h.m.approval })
+	h.waitScreen("(yes/no/edit/show/open) > ")
+}
+
 func TestTUI25_CtrlCAnswersNoAndKeepsRunning(t *testing.T) { // AC19
 	b := newBackend(newAdapter())
 	h := ready(t, b)

@@ -164,3 +164,37 @@ func TestSDD168_178_SpecStaged(t *testing.T) {
 		}
 	})
 }
+
+func TestSDD171_LenientLines(t *testing.T) { // AC159
+	for _, answer := range []string{
+		"- **PIPE-1** MUST work", "- **PIPE-1:** MUST work", "- `PIPE-1`: MUST work", "- PIPE-1: MUST work",
+		"* PIPE-1 MUST work", "- PIPE-1 MUST\n  work",
+	} {
+		d := &draft{rules: map[string]string{}, crit: map[string][]string{}}
+		st := draftStep{kind: "rules", ids: []string{"PIPE-1"}}
+		err := (&Service{}).accept(nil, d, st, "=== RULES ===\n"+answer+"\n=== END RULES ===")
+		if err != nil || d.rules["PIPE-1"] != "MUST work" {
+			t.Errorf("SDD-171 %q: %v %q", answer, err, d.rules["PIPE-1"])
+		}
+	}
+	for _, answer := range []string{"- **PIPE-2** MUST work", "intro\n- PIPE-1 MUST work", "- PIPE-1 MUST work\nmore"} {
+		d := &draft{rules: map[string]string{}, crit: map[string][]string{}}
+		st := draftStep{kind: "rules", ids: []string{"PIPE-1"}}
+		if (&Service{}).accept(nil, d, st, "=== RULES ===\n"+answer+"\n=== END RULES ===") == nil {
+			t.Errorf("SDD-171 %q must fail", answer)
+		}
+	}
+}
+
+func TestSDD177_RowGoesInTheFeatureTable(t *testing.T) { // AC160
+	e := stagedProject(t)
+	e.write("specs/index.md", e.read("specs/index.md")+"\n## Notes\n\n| Term | Meaning |\n|---|---|\n| x | y |\n")
+	steps(e, ok(sevenRules()...)...)
+	e.run("spec-staged x")
+	if _, err := e.answer("yes"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(e.read("specs/index.md"), "| src/auth |\n| PIPE |") {
+		t.Fatal(e.read("specs/index.md"))
+	}
+}

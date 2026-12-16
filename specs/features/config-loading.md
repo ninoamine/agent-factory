@@ -47,9 +47,9 @@ Editing config from the CLI. Creating template files. Watching files for changes
 
 None.
 
-## V2 amendments (draft, not implemented; D-041)
+## V2 amendments (implemented with SDD; D-041)
 
-Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchanged for V1. New IDs never reuse old ones.
+These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - CFG-11 MUST validate the optional `sdd` object (FILE-4): only the six subcommand keys, each value one of `/fast|/code|/reason|/creative`, otherwise a CFG-5 error naming file and field. An absent `sdd` object is valid and means defaults (SDD-37). A mapped command that is disabled or unassigned is NOT a configuration error; it is refused at run time (SDD-38).
 
