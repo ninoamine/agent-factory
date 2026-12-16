@@ -33,9 +33,9 @@ Retries, fallback, multi-model calls, cost computation.
 - AC4 (EXEC-5): response without usage shows "unavailable".
 - AC5 (EXEC-8): each outcome produces one history record.
 
-## V2 amendments (draft, not implemented; D-041)
+## V2 amendments (implemented with SDD; D-041)
 
-Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchanged for V1. New IDs never reuse old ones.
+These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - EXEC-10 EXEC-7 applies to normal requests. An SDD run MAY send a prompt with file context built by SDD (SDD-41). EXEC MUST NOT add history or context of its own.
 - EXEC-11 EXEC MUST accept the context size cap check result from SDD and MUST NOT enforce SDD limits itself (SDD-43).

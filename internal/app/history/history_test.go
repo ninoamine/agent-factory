@@ -245,3 +245,20 @@ func TestHIST11_SDDFieldOptional(t *testing.T) {
 		t.Fatalf("HIST-11: lines with the sdd field must stay valid: %v %v", entries, warns)
 	}
 }
+
+func TestHIST13_PlanAndStagedSDDNames(t *testing.T) {
+	svc, st := newSvc(t)
+	for _, name := range []string{"plan", "spec-staged"} {
+		r := rec(execution.StatusSuccess, ip(1), ip(2))
+		r.SDD = name
+		if err := svc.Record(context.Background(), r); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(st.data), `"sdd":"`+name+`"`) {
+			t.Fatalf("HIST-13: %s", st.data)
+		}
+	}
+	if entries, warns, _ := svc.List(context.Background()); len(entries) != 2 || len(warns) != 0 {
+		t.Fatalf("HIST-13: %v %v", entries, warns)
+	}
+}

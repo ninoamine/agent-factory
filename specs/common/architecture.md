@@ -45,9 +45,9 @@ Interfaces are defined in the consuming package (application), implemented in `i
 
 1. TUI opens. 2. CFG locates dir, warns on missing files, validates. 3. META fetches API metadata, merges, writes `models-metadata.json`. 4. User sends input: tool command handled directly; routing command goes ROUTE then EXEC then HIST.
 
-## V2 amendments (draft, not implemented; D-041)
+## V2 amendments (implemented with SDD; D-041)
 
-Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchanged for V1. New IDs never reuse old ones.
+These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - ARCH-11 Writes outside the config dir MUST go only through one proposal writer in the application layer (SDD-46..51), after approval or, for `implement`, after the SDD-103 checks (D-059). No other component writes project files. ARCH-7 is unchanged.
 - ARCH-12 The only external process the tool may run is `git diff HEAD --relative` with the SDD-142 options (and listing untracked files) for `/sdd review`, `git status` for `/sdd implement` (SDD-108, D-059), plus the user's editor for `/sdd` `edit` (SDD-50), `open` and `/sdd last` (SDD-124) (SDD-56, D-037). It MUST sit behind an application-defined interface implemented in infrastructure, and MUST NOT use a shell.

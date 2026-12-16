@@ -118,7 +118,7 @@ chmod +x agent-factory-linux-amd64
 Windows (PowerShell). This downloads the binary, checks it and puts it in its own folder; set `$version` to the release you want:
 
 ```powershell
-$version = "v2.0.0-rc.5"
+$version = "v2.0.0-rc.6"
 $base = "https://github.com/ninoamine/agent-factory/releases/download/$version"
 $dir = "$env:LOCALAPPDATA\agent-factory"
 New-Item -ItemType Directory -Force $dir

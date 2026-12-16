@@ -46,9 +46,9 @@
 `gofmt`, `go vet ./...`, `go test ./...`. Build with `CGO_ENABLED=0` for a static binary. A linter such as `golangci-lint` is optional (propose before adding). Run the checks before finishing a task.
  
 
-## V2 amendments (draft, not implemented; D-041)
+## V2 amendments (implemented with SDD; D-041)
 
-Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchanged for V1. New IDs never reuse old ones.
+These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - CONV-7 Files written into the user's project (SDD) MUST be written atomically (FILE-2), only after path checks (SDD-46: inside the project dir after resolving `..` and symlinks, no `.git/`, no deletion).
 - TEST-5 Add a test proving SDD writes only allowed paths and never `models.json` or `strategies.json` (SDD-59, AC18).

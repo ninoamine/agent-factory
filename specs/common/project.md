@@ -30,9 +30,9 @@ Interactive terminal app: center area for tool and model output, bottom input bo
 | assignment | routing command to list of models, stored in `strategies.json` |
 | active configuration | the last successfully validated set of files held in memory |
 
-## V2 amendments (draft, not implemented; D-041)
+## V2 amendments (implemented with SDD; D-041)
 
-Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchanged for V1. New IDs never reuse old ones.
+These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - Principle 2 (V2): the tool never writes `models.json` or `strategies.json`. It MAY write files in the user's project dir, only through an approved SDD proposal (SDD-46..51, D-035), except `/sdd implement`, which writes its checked proposal directly under the feature's `modules`, with git as the safety net (SDD-101..112, D-059).
 - Principle 1 (V2): every request has a valid routing command, except `/sdd` subcommands (mapped by D-034).

@@ -33,9 +33,9 @@ Storing prompts/responses, analytics, cost, SQLite.
 - AC3 (HIST-6,7): delete one leaves others intact; clear empties; interrupted write cannot corrupt.
 - AC4 (HIST-10): file with a bad line still lists the good ones.
 
-## V2 amendments (draft, not implemented; D-041)
+## V2 amendments (implemented with SDD; D-041)
 
-Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchanged for V1. New IDs never reuse old ones.
+These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs never reuse old ones.
 
 - HIST-11 A record MAY have an optional `sdd` field holding the subcommand name (`roadmap`, `spec`, `spec-validate`, `implement`, `spec-review`, `review`). It is absent for normal requests. HIST-3 holds: no prompt, file or output text.
 - HIST-13 The `sdd` field (HIST-11) may also be `plan` or `spec-staged` (D-069).
