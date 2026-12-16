@@ -90,13 +90,14 @@ To scroll with the wheel the app captures the mouse. Shift+drag still selects te
 | `/sdd roadmap <input>` | updates `specs/roadmap.md` (and appends to `specs/decisions.md`) |
 | `/sdd spec <input>` | writes a new feature spec with status `draft` |
 | `/sdd spec <id> <input>` | changes an existing spec and resets it to `draft` |
-| `/sdd spec-validate <id>` | checks a spec; on `pass` proposes status `ready` |
+| `/sdd spec-validate <id>` | checks a spec; on `pass` proposes status `ready` (an `implemented` spec keeps its status) |
 | `/sdd implement <id>` | writes code and tests under the feature's `modules` folders, with no approval prompt; only for a `ready` feature |
 | `/sdd spec-review <id>` | checks the code against the spec; on `pass` proposes status `implemented` |
 | `/sdd spec-validate <id> rules\|acceptance\|consistency` | checks one part only; writes nothing. When all three parts pass on the unchanged spec, proposes status `ready` |
+| `/sdd spec-validate <id> auto` | runs the parts not yet passed, in order; after a broken stream or a timeout, retries that part once on the same model |
 | `/sdd spec-review <id> <rule-id> ...` | checks the code for the listed rules only; writes nothing. When every rule passes on unchanged files, proposes status `implemented` |
 | `/sdd spec-validate <id> status`, `/sdd spec-review <id> status` | lists each part or rule as passed, failed or not run; no model call |
-| `/sdd review` | reviews the uncommitted changes (`git diff HEAD --relative` plus untracked files; paths are relative to the project dir); writes nothing |
+| `/sdd review` | takes no argument (like `init` and `last`); reviews the uncommitted changes (`git diff HEAD --relative` plus untracked files; paths are relative to the project dir); writes nothing |
 | `/sdd last` | opens the last result (the full model answer, the diff and the summary) in `$VISUAL` or `$EDITOR`; no model call; kept in memory only |
 
 `<input>` is free text, or a single file path (read only). `<id>` is a feature id from `specs/index.md`.
@@ -146,7 +147,7 @@ Each provider in `models.json` needs a `type`. Three are built in:
 Provider fields: `type` (required), `baseUrl`, `apiKey` (optional; local servers need none), `timeoutSeconds` (1 to 3600, default 60: how long the tool waits for the first byte and between streamed pieces; there is no limit on the total length).
 Model fields: `id` (what you put in `strategies.json`), `provider`, `model` (the exact name sent to the provider; defaults to `id`), `maxOutputTokens` (sent when set; Anthropic defaults to 8192).
 
-Failures are shown with the provider name and a reason (rejected key, unknown model, rate limit, unreachable, no response). The tool never retries and never switches to another model.
+Failures are shown with the provider name and a reason (rejected key, unknown model, rate limit, unreachable, no response). The tool never switches to another model. It never retries, except in `/sdd spec-validate <id> auto`, which retries a part once after a broken stream or a timeout.
 
 ## Upgrading
 
