@@ -47,7 +47,7 @@ func TestSDD66PartialRunSyntax(t *testing.T) {
 		}
 	})
 	t.Run("SDD-66 help lists the partial syntax", func(t *testing.T) {
-		if !strings.Contains(subcommandList(), "spec-validate <id> [rules|acceptance|consistency|status]") ||
+		if !strings.Contains(subcommandList(), "spec-validate <id> [rules|acceptance|consistency|status|auto]") ||
 			!strings.Contains(subcommandList(), "spec-review <id> [rule-id ...|status]") {
 			t.Fatal(subcommandList())
 		}

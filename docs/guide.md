@@ -26,7 +26,7 @@ Rules worth knowing:
 
 - Routing commands are fixed: `/fast`, `/code`, `/reason`, `/creative`. Matching is case-sensitive.
 - No command, or an unknown/disabled/unassigned one → the request is refused, nothing is sent.
-- With several models listed for a command, only the **first** is used. No fallback, no retry.
+- With several models listed for a command, only the **first** is used. No fallback. No retry, except the single retry of `/sdd spec-validate <id> auto`.
 - Every request is independent: no conversation memory.
 - The tool never writes `models.json` or `strategies.json`. Edits only take effect after `/refresh`.
 

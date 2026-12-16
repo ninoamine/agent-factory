@@ -5,6 +5,7 @@ package gitcli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -57,6 +58,10 @@ func (Git) Status(ctx context.Context, dir string, paths []string) ([]sdd.Status
 	}
 	args := append([]string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored", "--"}, paths...)
 	out, err := run(ctx, dir, args...)
+	if errors.Is(err, ErrNotRepo) && hasDotGit(dir) {
+		// A broken work tree is not "no repository": refuse (SDD-104).
+		return nil, fmt.Errorf("git says this is not a repository, but a .git exists here or above; repair or remove it")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -88,6 +93,25 @@ func (Git) Status(ctx context.Context, dir string, paths []string) ([]sdd.Status
 		}
 	}
 	return entries, nil
+}
+
+// hasDotGit reports whether dir or a parent holds a .git that is not an empty directory.
+func hasDotGit(dir string) bool {
+	cur, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return true // cannot tell, so refuse (SDD-104)
+	}
+	for ; ; cur = filepath.Dir(cur) {
+		p := filepath.Join(cur, ".git")
+		if st, err := os.Lstat(p); err == nil {
+			if entries, rerr := os.ReadDir(p); !st.IsDir() || rerr != nil || len(entries) > 0 {
+				return true
+			}
+		}
+		if filepath.Dir(cur) == cur {
+			return false
+		}
+	}
 }
 
 // matchesAny reports whether the reported path is one of paths, inside one, or a

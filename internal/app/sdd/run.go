@@ -147,6 +147,7 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 	}
 	out.Notice(fmt.Sprintf("%s (/sdd %s):", d.Model, j.sub))
 	rec := s.Runner.RunSDD(ctx, cfg, d, j.sub, col)
+	j.rec = rec
 	hid, hidden := col.state()
 	if rec.Status != execution.StatusSuccess { // a partial run records nothing (SDD-71); no summary (SDD-86)
 		var lines []string
@@ -298,6 +299,9 @@ func (s *Service) present(j *job, files []File, raw string) (Reply, error) {
 		p.stale = true
 		warn = []string{(&staleError{paths: stale}).Error()}
 	}
+	if j.noCalls { // no run to open: the diff itself (SDD-155)
+		p.openText = diff
+	}
 	s.pend = p
 	s.mu.Unlock()
 	return Reply{Lines: warn, Changes: short, diff: diff, Summary: j.res.lines(paths), Pass: j.res.passed(),
@@ -340,6 +344,9 @@ func (s *Service) Answer(ctx context.Context, line string, out execution.Output)
 		return Reply{}, errors.New("no SDD proposal is waiting for approval")
 	}
 	word, rest := splitFirst(strings.TrimSpace(line))
+	if rest != "" && strings.ToLower(word) != "redo" { // SDD-49: only redo takes text
+		word = ""
+	}
 	if w := strings.ToLower(word); w == "yes" || w == "y" || w == "redo" || w == "edit" { // SDD-143
 		s.mu.Lock()
 		stale := p.stale
@@ -369,6 +376,9 @@ func (s *Service) Answer(ctx context.Context, line string, out execution.Output)
 	case "show": // SDD-120
 		return Reply{Changes: p.changes, Diff: p.diff, Prompt: "Write these files? " + p.answerLine(), Waiting: true}, nil
 	case "open": // SDD-124
+		if p.openText != "" { // SDD-155
+			return s.rewait(p, s.openInEditor(ctx, p.openText)...), nil
+		}
 		return s.rewait(p, s.openLast(ctx)...), nil
 	case "redo":
 		if p.j.allPassed { // SDD-77

@@ -149,7 +149,11 @@ type (
 	tickMsg    struct{ id int } // advances the working indicator (TUI-34)
 	toolMsg    struct{ lines []line }
 	confirmMsg struct{ c *Confirmation }
-	sddMsg     struct {
+	summaryMsg struct { // a completed part of a staged run (SDD-156)
+		lines []string
+		pass  bool
+	}
+	sddMsg struct {
 		r   SDDReply
 		err error
 	}
@@ -197,6 +201,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.addLines(msg.lines)
 	case sddMsg:
 		m.onSDD(msg)
+	case summaryMsg:
+		m.out.closeLine()
+		m.addLines(summaryLines(msg.lines, msg.pass))
 	case tickMsg:
 		return m, m.onTick(msg)
 	case confirmMsg:
@@ -651,6 +658,11 @@ func (s sink) Chunk(t string)  { s.post(outMsg{kind: kindChunk, text: t}) }
 func (s sink) Final(t string)  { s.post(outMsg{kind: kindPlain, text: t}) }
 func (s sink) Notice(t string) { s.post(outMsg{kind: kindInfo, text: t}) }
 func (s sink) Error(t string)  { s.post(outMsg{kind: kindError, text: t}) }
+
+var _ sdd.SummaryOutput = sink{}
+
+// Summary shows a result summary while the run goes on (SDD-156).
+func (s sink) Summary(lines []string, pass bool) { s.post(summaryMsg{lines: lines, pass: pass}) }
 
 // sddStart dispatches a /sdd command. A model-using subcommand makes the screen
 // busy until it finishes or its proposal is answered (TUI-27, SDD-40).

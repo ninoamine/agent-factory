@@ -14,6 +14,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
 	"github.com/ninoamine/agent-factory/internal/app/execution"
 	"github.com/ninoamine/agent-factory/internal/app/metadata"
@@ -1337,4 +1338,61 @@ func TestSDD84_SummaryComesAfterTheError(t *testing.T) {
 	if o < 0 || e < o || s < e {
 		t.Fatalf("SDD-84: want outcome, error, summary:\n%s", all)
 	}
+}
+
+func TestTUI83_IndicatorStaysThroughAStagedRun(t *testing.T) { // AC81
+	b := newBackend(newAdapter())
+	b.sddGate = make(chan struct{})
+	h := ready(t, b)
+	c := withClock(h)
+	h.send("/sdd spec-validate AUTH auto")
+	h.waitScreen("proposal-stream")
+	c.t = c.t.Add(7 * time.Second)
+	h.feed(summaryMsg{lines: []string{"── spec-validate AUTH rules: PASS ──"}, pass: true})
+	if !strings.Contains(h.m.screen(), "rules: PASS") || !strings.Contains(statusRow(h), "working... 7s") {
+		t.Fatalf("TUI-83 / SDD-156: %s", h.m.screen())
+	}
+	close(b.sddGate)
+	h.waitFor("approval", func() bool { return h.m.approval })
+	if strings.Contains(h.m.screen(), "working") {
+		t.Fatal(h.m.screen())
+	}
+}
+
+func TestSDD158RoutingRefusedDuringAStagedRun(t *testing.T) { // AC137
+	a := newAdapter()
+	b := newBackend(a)
+	b.sddGate = make(chan struct{})
+	h := ready(t, b)
+	h.send("/sdd spec-validate AUTH auto")
+	h.waitScreen("proposal-stream")
+	h.feed(summaryMsg{lines: []string{"── part ──"}, pass: true}) // between two calls
+	h.send("/code hi")
+	if !strings.Contains(h.m.screen(), "/sdd spec-validate is active: routing requests are refused") {
+		t.Fatalf("SDD-158: %s", h.m.screen())
+	}
+	if a.calls.Load() != 0 {
+		t.Fatal("the routing request reached the provider")
+	}
+	close(b.sddGate)
+	h.waitFor("approval", func() bool { return h.m.approval })
+}
+
+func TestSDD156SummaryReachesTheScreenThroughTheSink(t *testing.T) {
+	t.Run("SDD-156 TUI-74 a part summary is cut to the window like any other", func(t *testing.T) {
+		h := ready(t, newBackend(newAdapter()))
+		h.feed(tea.WindowSizeMsg{Width: 30, Height: 24})
+		var out execution.Output = sink{post: h.m.post}
+		so, ok := out.(sdd.SummaryOutput)
+		if !ok {
+			t.Fatal("the screen output cannot show a part summary")
+		}
+		so.Summary([]string{"── spec-validate AUTH rules: PASS " + strings.Repeat("─", 30)}, true)
+		h.waitScreen("rules: P")
+		for _, row := range strings.Split(h.m.screen(), "\n") {
+			if strings.Contains(row, "rules:") && ansi.StringWidth(row) > 30 {
+				t.Fatalf("not cut: %q", row)
+			}
+		}
+	})
 }

@@ -78,7 +78,11 @@ func setIndexStatus(content, id, status string) (string, bool) {
 			continue
 		}
 		c[2] = status
-		lines[i] = "| " + strings.Join(c, " | ") + " |"
+		eol := ""
+		if strings.HasSuffix(line, "\r") {
+			eol = "\r"
+		}
+		lines[i] = "| " + strings.Join(c, " | ") + " |" + eol
 		return strings.Join(lines, "\n"), true
 	}
 	return content, false
@@ -132,12 +136,24 @@ func setFeatureStatus(text, status string) (string, error) {
 	done := false
 	for i, l := range lines {
 		if strings.HasPrefix(strings.TrimSpace(l), "status:") {
-			lines[i] = "status: " + status
+			eol := ""
+			if strings.HasSuffix(l, "\r") {
+				eol = "\r"
+			}
+			lines[i] = "status: " + status + eol
 			done = true
 		}
 	}
 	if !done {
-		lines = append([]string{lines[0]}, append([]string{"status: " + status}, lines[1:]...)...)
+		add := "status: " + status
+		if strings.Contains(text, "\r\n") {
+			if len(lines) == 1 { // the only line has no \r inside the block
+				lines[0] += "\r"
+			} else {
+				add += "\r"
+			}
+		}
+		lines = append([]string{lines[0]}, append([]string{add}, lines[1:]...)...)
 	}
 	return text[:m[2]] + strings.Join(lines, "\n") + text[m[3]:], nil
 }

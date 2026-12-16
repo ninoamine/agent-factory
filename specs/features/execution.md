@@ -14,7 +14,7 @@ Goal: run one request on the selected model, stream it, report usage, never fall
 - EXEC-1 MUST call only the model selected by ROUTE, through the provider adapter (ARCH-2).
 - EXEC-2 MUST stream chunks when the adapter supports streaming; otherwise show the full response when complete.
 - EXEC-3 Ctrl+C MUST stop the request: cancel at the provider if the adapter supports it; otherwise stop displaying output and say the provider could not be cancelled.
-- EXEC-4 On error, MUST show the normalized error (`auth`, `model_unavailable`, `provider_failure`, `interrupted`). MUST NOT retry, fall back to another model, or change strategy (ARCH-6).
+- EXEC-4 On error, MUST show the normalized error (`auth`, `model_unavailable`, `provider_failure`, `interrupted`). MUST NOT retry, fall back to another model, or change strategy (ARCH-6). EXEC itself never retries; the only retry in the tool is the SDD caller's second EXEC call of SDD-150.
 - EXEC-5 After a successful run, MUST display model name, input tokens, output tokens, total tokens. If unavailable, say "unavailable". MUST NOT invent counts.
 - EXEC-6 MUST NOT display monetary cost.
 - EXEC-7 MUST send only the stripped prompt; no history, no context (ROUTE-9).
@@ -40,5 +40,7 @@ Apply only when SDD is built, after `v1.0.0` (D-022). V1 rules above stay unchan
 - EXEC-10 EXEC-7 applies to normal requests. An SDD run MAY send a prompt with file context built by SDD (SDD-41). EXEC MUST NOT add history or context of its own.
 - EXEC-11 EXEC MUST accept the context size cap check result from SDD and MUST NOT enforce SDD limits itself (SDD-43).
 - EXEC-12 Every other EXEC rule (EXEC-1..6, EXEC-8, EXEC-9) applies unchanged to SDD runs.
+- EXEC-13 The outcome of a failed request MUST tell the caller, as a typed value, whether the failure is retryable. It is retryable only for a stream failure (PROV-26, or an `error` event or line in a stream) or a timeout (PROV-29), and not for any other error. It MUST NOT be derived from error text, and MUST NOT change the error kinds, the messages shown (PROV-28, PROV-29) or the history record.
 
 - AC6 (EXEC-10): an SDD prompt with file context reaches the fake provider unchanged; a normal `/code hi` still sends exactly `hi`.
+- AC7 (EXEC-13): a truncated stream, an in-stream `error` and an idle timeout are reported retryable; HTTP 401, 404, 429, 500, a refused connection and a cancel are not; the messages are unchanged.

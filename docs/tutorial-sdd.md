@@ -119,7 +119,7 @@ SDD subcommands:
   /sdd roadmap <input>
   /sdd spec <input>
   /sdd spec <id> <input>
-  /sdd spec-validate <id> [rules|acceptance|consistency|status]
+  /sdd spec-validate <id> [rules|acceptance|consistency|status|auto]
   /sdd implement <id>
   /sdd spec-review <id> [rule-id ...|status]
   /sdd review
@@ -603,9 +603,16 @@ nothing was written
 next: /sdd spec-validate PRODUCTS
 ```
 
-The provider closed the connection before the answer was complete. The tool never retries and never switches models. What to do:
+The provider closed the connection before the answer was complete. The tool never switches models, and it only retries in `spec-validate <id> auto`. What to do:
 
 - Run the same command again; this is often a passing problem.
+- For `spec-validate`, run all the parts with one command:
+
+  ```
+  /sdd spec-validate PRODUCTS auto
+  ```
+
+  It runs `rules`, `acceptance` and `consistency` in order, skipping those already passed, and shows `rules, attempt 1/2` before each call. A broken stream or a timeout is retried once on the same model. A `fail` verdict, any other error or a second failure stops the run. When all parts pass, it proposes `ready`.
 - If it keeps failing on long answers, run `spec-validate` and `spec-review` in parts. Each part is a smaller answer:
 
   ```
