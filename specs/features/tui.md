@@ -271,3 +271,9 @@ Open questions for TUI-74..76: none.
 Open questions for TUI-78..82: none (D-060).
 
 Open questions for TUI-77: none.
+
+### Staged spec-validate (issue #50, D-065)
+
+- TUI-83 During a staged run (SDD-146), the working indicator (TUI-29) MUST stay visible from the submission until the run ends or waits for approval, also between calls, with the elapsed time counted from the submission and not restarted by a new part or a retry (amends TUI-31, TUI-35).
+
+- AC81 (TUI-83): with a fake staged run whose first call fails and is retried, a line containing `working` is shown during the retry and between parts, the elapsed time does not go back, and no line contains `working` once the approval prompt shows.

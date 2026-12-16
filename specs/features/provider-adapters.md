@@ -66,6 +66,7 @@ Goal: ship built-in adapters so a routed request really reaches an Anthropic, Op
   | context cancelled | `interrupted` | (EXEC-3) |
 
 - PROV-29 A timeout from PROV-20 MUST be `provider_failure` with reason `no response from "<name>" for <n>s`.
+- V2: see EXEC-13 for which failures are retryable (D-065).
 - PROV-30 The provider message MUST be taken from the response's error field when one is present (Anthropic `error.message`, OpenAI `error.message`, Ollama `error`), else from the raw body. It MUST be cut to 300 characters, and control characters other than space (ANSI escapes included) MUST be removed before display.
 - PROV-31 Adapters MUST read at most 64 KiB of an error response body.
 - PROV-32 Error reasons MUST NOT contain the API key, even when the provider echoes it back (SEC-1).
