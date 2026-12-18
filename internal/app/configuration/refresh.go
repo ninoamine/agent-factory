@@ -123,6 +123,13 @@ func (m *Manager) Refresh(ctx context.Context) (RefreshOutcome, error) {
 	return out, nil
 }
 
+// Refreshing reports whether a /refresh is in progress (REFRESH-11).
+func (m *Manager) Refreshing() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.refreshing
+}
+
 // String formats the outcome for display, with errors per file (REFRESH-4).
 func (o RefreshOutcome) String() string {
 	var b strings.Builder

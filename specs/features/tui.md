@@ -31,7 +31,7 @@ Goal: an interactive terminal screen (built with Bubble Tea, D-016) and the app'
 ### While a request runs
 
 - TUI-13 The input box MUST stay editable while a request runs. `/help`, `/models`, `/suggest` and `/history` (list) MUST run normally and print their output while the stream continues.
-- TUI-14 A routing request submitted while a request runs MUST be refused with `error: a request is already running`. Nothing is executed.
+- TUI-14 A routing request submitted while a request runs MUST be refused with `error: a request is already running`. Nothing is executed. (Issue #67: REFRESH-11 also refuses it during a `/refresh`.)
 - TUI-15 `/history delete` and `/history clear` submitted while a request runs MUST be refused with a message. `/refresh` is refused per REFRESH-9.
 
 ### Cancellation and exit

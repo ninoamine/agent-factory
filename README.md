@@ -70,7 +70,7 @@ Tool commands:
 | `/help` | list all commands |
 | `/models` | list models, providers and assigned routing commands |
 | `/suggest <cost\|speed\|capability>` | show a suggested `strategies.json` |
-| `/refresh` | reload both files and refresh metadata |
+| `/refresh` | reload both files and refresh metadata; new requests are refused until it ends |
 | `/history` | list runs; `/history delete <id>`; `/history clear` (asks to confirm) |
 | `/usage` | your use per model, declared limits, what remains, rate-limit status and, when configured, what usage endpoints report (see below); no model call |
 | `/sdd` | spec-driven development in the current directory (see below) |

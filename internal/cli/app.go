@@ -100,7 +100,7 @@ type Model struct {
 	usageWaiting   bool
 	usageCancelled bool
 	usageCancel    context.CancelFunc
-	refreshes      int // /refresh commands that have not ended (TUI-92)
+	refreshes      int // /refresh commands that have not ended (TUI-92, REFRESH-11)
 
 	sdd      string // SDD subcommand running or waiting for approval (TUI-27)
 	approval bool   // the next submitted line answers the SDD approval prompt (TUI-25)
@@ -588,6 +588,10 @@ func (m *Model) routed(line string) (tea.Model, tea.Cmd) {
 		m.add(kindError, "a request is already running")
 		return m, nil
 	}
+	if m.refreshes > 0 { // REFRESH-11
+		m.add(kindError, "routing requests are refused while /refresh is running")
+		return m, nil
+	}
 	m.running = true
 	ctx, cancel := context.WithCancel(context.Background())
 	m.runCancel = cancel
@@ -736,6 +740,10 @@ func (m *Model) sddStart(args string) tea.Cmd {
 	kind := m.backend.SDDKind(args)
 	if m.running { // TUI-14
 		m.add(kindError, "a request is already running")
+		return nil
+	}
+	if kind != "" && m.refreshes > 0 { // REFRESH-11
+		m.add(kindError, "/sdd "+kind+" is refused while /refresh is running")
 		return nil
 	}
 	return m.sddRun(kind, kind != "", func(ctx context.Context, out execution.Output) (SDDReply, error) {

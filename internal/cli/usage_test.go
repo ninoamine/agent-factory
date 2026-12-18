@@ -281,3 +281,23 @@ func TestTUI90_NoUsagePromptWithoutEndpoints(t *testing.T) { // AC88
 	}
 	h.waitScreen("note below")
 }
+
+func TestREFRESH11_NoModelRunDuringARefresh(t *testing.T) { // AC7
+	a := newAdapter()
+	b := newBackend(a)
+	b.refreshGate = make(chan struct{})
+	h := ready(t, b)
+	h.send("/refresh")
+	h.send("/code hi")
+	h.send("/sdd roadmap x")
+	h.waitScreen("error: routing requests are refused while /refresh is running")
+	h.waitScreen("error: /sdd roadmap is refused while /refresh is running")
+	if a.calls.Load() != 0 || h.m.running || len(b.sddCalls) != 0 {
+		t.Fatal(a.calls.Load(), b.sddCalls)
+	}
+	close(b.refreshGate)
+	h.waitScreen("refresh done")
+	h.send("/code hi")
+	h.waitScreen("Hel")
+	close(a.gate)
+}

@@ -10,7 +10,7 @@ Status: `draft` (not ready to implement) | `ready` | `implemented`. Version: see
 | ROUTE | features/routing.md | implemented | V1 (limited wait and failover, issue #65, D-072) (+usage, issue #66, D-073) | CFG | internal/app/routing, internal/domain |
 | EXEC | features/execution.md | implemented | V1 (+V2 EXEC-13, issues #50, #51) (limited wait and failover, issue #65, D-072) (+usage, issue #66, D-073) | ROUTE | internal/app/execution, internal/infra/providers |
 | HIST | features/history.md | implemented | V1 (limited wait and failover, issue #65, D-072) | EXEC | internal/app/history, internal/infra/storage |
-| REFRESH | features/refresh.md | implemented | V1 | CFG, META | internal/app/configuration |
+| REFRESH | features/refresh.md | implemented | V1 (+REFRESH-11, issue #67, D-074) | CFG, META | internal/app/configuration, internal/cli, cmd/agent-factory |
 | TUI | features/tui.md | implemented | V1 (+V2 amendments TUI-29..83; TUI-78..82, issue #26; TUI-83, issue #50) (limited wait and failover, issue #65, D-072) (+usage, issue #66, D-073) (+usage endpoints, issue #67, D-074) | all | cmd/agent-factory, internal/cli |
 | PROV | features/provider-adapters.md | implemented | V1 (+V2 output-limit stops PROV-39..45, issue #51, D-068) (limited wait and failover, issue #65, D-072) (+usage, issue #66, D-073) (+usage endpoints, issue #67, D-074) | CFG, META, EXEC | internal/infra/providers, internal/app/configuration, cmd/agent-factory |
 | USAGE | features/usage.md | implemented | V2 (issue #66, D-073) (+usage endpoints, issue #67, D-074) | CFG, ROUTE, EXEC, HIST, PROV | internal/app/usage, internal/app/execution, internal/app/configuration, internal/infra/providers, internal/domain, internal/cli, cmd/agent-factory |
