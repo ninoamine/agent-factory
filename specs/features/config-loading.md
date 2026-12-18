@@ -70,3 +70,19 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - CFG-16 A model entry and a provider entry in `models.json` MAY have `limits`: a list of objects, each with exactly `unit` (`tokens` or `requests`), `max` (integer of at least 1) and `windowSeconds` (integer from 1 to 31536000), all required. An absent, `null` or empty list means no declared limit. Any other type or value, or two entries of one list with the same `unit` and `windowSeconds`, MUST be a CFG-5 error naming the file and the field. Limits are for display only (USAGE-18).
 
 - AC12 (CFG-16): `"limits": [{"unit": "tokens", "max": 1000000, "windowSeconds": 3600}, {"unit": "requests", "max": 60, "windowSeconds": 60}]` loads on a model and on a provider. On the first model, `"unit": "words"` gives an error naming `models.json` and `models[0].limits[0].unit`; `"max": 0`, `"max": 1.5`, a missing `windowSeconds` and a repeated unit and window each give an error naming the file and the field. On provider `p`, the path starts with `providers.p.limits`.
+
+### Usage endpoint (issue #67, D-074)
+
+- CFG-17 A provider entry in `models.json` MAY have `usage`: an object with exactly `path` (CFG-18) and `mappings` (CFG-19), both required. Absent or `null` means no usage endpoint. Every violation of CFG-17..20 MUST be a CFG-5 error naming the file and the field.
+- CFG-18 `path` MUST be text that starts with a single `/` and is a valid URL path with an optional fixed query. A scheme, a host (an absolute URL or a leading `//`), a fragment, a backslash, a space or a control character MUST be refused.
+- CFG-19 `mappings` MUST be a list of 1 to 20 objects. Each has `fields` (required) and MAY have `window` and `items`:
+  - `window`: text of 1 to 30 printable characters, shown as written, for example `1d` or `month`.
+  - `items`: the dotted path of a list in the response.
+  - `fields`: an object whose keys are among `model`, `tokensUsed`, `tokensLimit`, `tokensRemaining`, `requestsUsed`, `requestsLimit`, `requestsRemaining` and `resetAt`, and whose values are dotted paths. At least one of the six count fields (`tokens...` or `requests...`) MUST be present.
+- CFG-20 A dotted path MUST be one or more non-empty names separated by `.`. Each name is an exact, case-sensitive JSON object key. There is no syntax for list positions, wildcards, escapes or expressions.
+- CFG-21 When the entry's `apiKey` has 8 characters or more, a `path`, `window`, `items` or `fields` value that contains it, as written or percent-encoded, MUST be a CFG-5 error that names the field and does not show the value (SEC-1, PROV-19).
+
+- AC13 (CFG-17, CFG-19): the FILE-9 example loads. On provider `p`, a missing `path` gives an error naming `models.json` and `providers.p.usage.path`; an empty `mappings`, an unknown key `method`, `fields` with only `model` and `resetAt`, an unknown field `cost` and a 31-character `window` each give an error naming the file and the field.
+- AC14 (CFG-18): `/v1/usage` and `/v1/usage?period=day` load; `https://other.example/usage`, `//other.example/usage`, `v1/usage`, `/v1/usage#x`, `/\\other.example` (JSON) and the empty text are refused.
+- AC15 (CFG-20): `tokens.used` loads; the empty text, `tokens..used`, `.used` and `used.` are refused.
+- AC16 (CFG-21): with `apiKey` `sk-test-SECRET`, the path `/usage?key=sk-test-SECRET` gives an error naming `providers.p.usage.path` that does not contain `sk-test-SECRET`. With `apiKey` `x`, the path `/x/usage` loads.

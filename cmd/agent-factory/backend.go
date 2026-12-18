@@ -79,6 +79,10 @@ func (b *backend) Route(input string) routing.Decision {
 }
 
 func (b *backend) Execute(ctx context.Context, d routing.Decision, out execution.Output) {
+	if b.manager.Refreshing() { // REFRESH-11
+		out.Error("routing requests are refused while /refresh is running")
+		return
+	}
 	cfg, release := b.manager.BeginRequest() // REFRESH-9
 	defer release()
 	b.exec.Run(ctx, cfg, d, out)
@@ -99,6 +103,12 @@ func (b *backend) Refresh(ctx context.Context) (configuration.RefreshOutcome, er
 	return o, err
 }
 
+// UsageCallsEndpoints reports whether /usage will call a usage endpoint
+// (USAGE-20).
+func (b *backend) UsageCallsEndpoints(args string) bool {
+	return b.usage.CallsEndpoints(b.manager.Active(), args)
+}
+
 // Usage runs /usage on the active configuration (USAGE-1).
 func (b *backend) Usage(ctx context.Context, args string) (usage.Report, error) {
 	return b.usage.Command(ctx, b.manager.Active(), args)
@@ -116,6 +126,9 @@ func (b *backend) SDDKind(args string) string { return sdd.ModelSubcommand(args)
 // SDD runs a /sdd command (SDD-31). Model runs take the active configuration
 // through the manager so /refresh waits for them (REFRESH-9).
 func (b *backend) SDD(ctx context.Context, args string, out execution.Output) (cli.SDDReply, error) {
+	if kind := sdd.ModelSubcommand(args); kind != "" && b.manager.Refreshing() { // REFRESH-11
+		return cli.SDDReply{}, fmt.Errorf("/sdd %s is refused while /refresh is running", kind)
+	}
 	return b.sdd.Run(ctx, args, out)
 }
 

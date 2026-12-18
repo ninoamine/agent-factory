@@ -3,7 +3,7 @@ id: REFRESH
 status: implemented
 version: V1
 depends_on: [CFG, META]
-modules: [internal/app/configuration]
+modules: [internal/app/configuration, internal/cli, cmd/agent-factory]
 ---
 # Refresh
 
@@ -44,3 +44,7 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - REFRESH-10 `/refresh` MUST be refused while an SDD subcommand is running or waiting for approval (SDD-40), with a message, so the models cannot change under a pending proposal. The active configuration is unchanged.
 
 - AC6 (REFRESH-10): `/refresh` during an SDD proposal prompt is refused and the configuration fake is not called.
+
+- REFRESH-11 While a `/refresh` is in progress, a routing request and a model-using `/sdd` subcommand MUST be refused with a message and nothing executed, so that a run never mixes the old and the new configuration.
+
+- AC7 (REFRESH-11): while a fake `/refresh` is blocked, `/code hi` and `/sdd roadmap x` are refused and no model is called; after it ends, `/code hi` runs.

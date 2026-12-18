@@ -24,7 +24,7 @@ Modular monolith, one local process. Layers depend downward only: `cli` to `appl
 
 ## Provider adapter contract
 
-Methods: `identify()`, `fetchMetadata()` (optional), `execute(prompt)`, `stream(prompt)` (optional), `cancel()` (optional), usage returned with the result when available. Errors normalized to: `auth`, `model_unavailable`, `provider_failure`, `interrupted`.
+Methods: `identify()`, `fetchMetadata()` (optional), `execute(prompt)`, `stream(prompt)` (optional), `cancel()` (optional), `fetchUsage()` (optional, only for `/usage`, PROV-48, D-074), usage returned with the result when available. Errors normalized to: `auth`, `model_unavailable`, `provider_failure`, `interrupted`.
 
 ## Source tree
 

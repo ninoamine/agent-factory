@@ -252,7 +252,7 @@ You can edit the file freely first, for example to force a different model on on
 
 `/history` lists past runs (model, token counts, status; never your prompts or answers).
 
-`/usage` shows how much you have used each model, against any `limits` you declare in `models.json`, and whether it is rate limited. See [Usage and limits](../README.md#usage-and-limits).
+`/usage` shows how much you have used each model, against any `limits` you declare in `models.json`, and whether it is rate limited. If your provider has a usage URL, it can show that too. See [Usage and limits](../README.md#usage-and-limits).
 
 ### Keys
 

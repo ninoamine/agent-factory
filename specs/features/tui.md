@@ -31,7 +31,7 @@ Goal: an interactive terminal screen (built with Bubble Tea, D-016) and the app'
 ### While a request runs
 
 - TUI-13 The input box MUST stay editable while a request runs. `/help`, `/models`, `/suggest` and `/history` (list) MUST run normally and print their output while the stream continues.
-- TUI-14 A routing request submitted while a request runs MUST be refused with `error: a request is already running`. Nothing is executed.
+- TUI-14 A routing request submitted while a request runs MUST be refused with `error: a request is already running`. Nothing is executed. (Issue #67: REFRESH-11 also refuses it during a `/refresh`.)
 - TUI-15 `/history delete` and `/history clear` submitted while a request runs MUST be refused with a message. `/refresh` is refused per REFRESH-9.
 
 ### Cancellation and exit
@@ -204,7 +204,7 @@ Prompt: the text before the typed text in the input box. Run in progress: a rout
 - TUI-62 While an SDD approval prompt (TUI-25) waits, the prompt MUST list the answers the proposal accepts (SDD-80): `(yes/no/redo/edit) > `, or `(yes/no/edit) > ` on the SDD-77 status-only proposal. (Issue #26: TUI-79 adds `show` and `open` to the list; on an out-of-date proposal, SDD-143, the list is `(no/show/open) > `.)
 - TUI-63 While a run is in progress, the prompt MUST be `(running, Ctrl+C to cancel) > `.
 - TUI-64 Otherwise, including during startup loading, the prompt MUST be `> `.
-- TUI-65 When several states apply, MUST use the first of TUI-61, TUI-62, TUI-63, which is what Enter and Ctrl+C act on.
+- TUI-65 When several states apply, MUST use the first of TUI-61, TUI-62, TUI-90 (issue #67), TUI-63, which is what Enter and Ctrl+C act on.
 - TUI-66 The prompt MUST change as soon as the state changes: back to `> ` after success, error or cancel, and directly between running and approval, including on `redo`.
 - TUI-67 The states MUST differ by text. Color MAY be added but MUST NOT be the only difference (like TUI-6).
 - TUI-68 A prompt change MUST NOT alter the typed text, the cursor position, the recall list or recall navigation (TUI-37..49). The input box stays editable (TUI-13).
@@ -299,3 +299,20 @@ Open questions for TUI-77: none.
 - AC85 (TUI-87): `/help` lists `/usage`.
 - AC86 (TUI-88): during a fake stream and during a fake SDD run, `/usage` prints its table, the stream keeps going and the provider is called only once.
 - AC87 (TUI-89): at 160 columns, each column of a two-model table starts at the same position in every row; at 40 columns every cell's full text is still present.
+
+### Usage endpoints (issue #67, D-074)
+
+`/usage` is waiting from its submission until its output is shown, when it calls at least one usage endpoint (USAGE-20).
+
+- TUI-90 While `/usage` is waiting and Ctrl+C has not cancelled its calls, the prompt MUST be `(usage, Ctrl+C to cancel) > `, in the TUI-65 order. TUI-66 to TUI-71 apply to it. Lines submitted meanwhile are handled as usual, except as TUI-92 says. With no endpoint to call, the prompt does not change.
+- TUI-91 Ctrl+C while `/usage` is waiting MUST cancel only its endpoint calls (USAGE-31): it MUST NOT cancel a running request or SDD run, nor exit the app (amends TUI-5, TUI-17). The next Ctrl+C acts as usual. At a confirmation or approval prompt, Ctrl+C acts on that prompt first (TUI-19, TUI-25). Exiting the app MUST also cancel the calls.
+- TUI-92 While `/usage` is waiting, another `/usage` MUST be refused with `error: /usage is already running`, and `/refresh` with `error: /refresh is refused while /usage is running`. While a `/refresh` is in progress, a `/usage` that would call a usage endpoint (USAGE-20) MUST be refused with `error: /usage is refused while /refresh is running`, so that a call never mixes the old and the new configuration. A `/usage` with no endpoint to call runs normally.
+- TUI-93 The endpoint table (USAGE-22) MUST be rendered as TUI-89 says, with its own column widths.
+
+- AC88 (TUI-90): with a fake endpoint that stalls, the prompt is `(usage, Ctrl+C to cancel) > `; once it answers, the output is shown and the prompt is `> `. With no `usage` block, that prompt never appears.
+- AC89 (TUI-91): during a fake stream, `/usage` waits on a stalled endpoint. The first Ctrl+C shows the USAGE-3 table and the cancelled warning, the stream goes on and the prompt is `(running, Ctrl+C to cancel) > `; the second cancels the stream. With no request running, the first Ctrl+C does not exit and the second does.
+- AC90 (TUI-91): `/history clear` waits for its answer while `/usage` is waiting: Ctrl+C cancels the confirmation and the endpoint call goes on.
+- AC91 (TUI-92): while `/usage` is waiting, `/usage` and `/refresh` each show their error and the endpoint receives one request in total; `/code hi` runs normally. While a fake `/refresh` is blocked, `/usage` shows its error and calls no endpoint, also after a second `/refresh` has been refused; once the refresh ends, `/usage` runs. With no endpoint to call, `/usage` runs during the refresh.
+- AC92 (TUI-93): at 160 columns, each column of the endpoint table starts at the same position in every row; at 40 columns every cell's full text is still present.
+
+Open questions for TUI-90..93: none (D-074).

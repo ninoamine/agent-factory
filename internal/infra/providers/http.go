@@ -44,6 +44,8 @@ type base struct {
 	models   map[string]modelInfo // by model id
 	client   *http.Client
 	now      func() time.Time // for Retry-After dates (PROV-46)
+	// usageLimit shortens PROV-49 in tests; 0 means usageTimeout.
+	usageLimit time.Duration
 
 	reachHint string // advice appended when the provider cannot be reached
 	pullHint  bool   // model_unavailable advises "ollama pull" (Ollama only)

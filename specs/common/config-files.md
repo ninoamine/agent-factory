@@ -55,3 +55,25 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - FILE-6 `history.jsonl` lines MAY carry an `sdd` field (HIST-11).
 - FILE-7 A command in `strategies.json` MAY list several models and MAY carry `failover` and `maxWaitSeconds` (CFG-13, CFG-14, D-072). Still user-owned, never written by the tool.
 - FILE-8 A model or provider entry in `models.json` MAY carry `limits` (CFG-16, D-073), for example `"limits": [{ "unit": "tokens", "max": 1000000, "windowSeconds": 3600 }]`. Still user-owned, never written by the tool.
+
+- FILE-9 A provider entry in `models.json` MAY carry `usage` (CFG-17..21, D-074), which tells `/usage` where to read the provider's own numbers. Still user-owned, never written by the tool. Example:
+
+  ```json
+  "usage": {
+    "path": "/v1/usage",
+    "mappings": [
+      {
+        "window": "1d",
+        "items": "data",
+        "fields": {
+          "model": "model_id",
+          "tokensUsed": "tokens.used",
+          "tokensLimit": "tokens.limit",
+          "requestsUsed": "requests.used",
+          "requestsLimit": "requests.limit",
+          "resetAt": "reset_at"
+        }
+      }
+    ]
+  }
+  ```

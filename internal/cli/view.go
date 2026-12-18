@@ -346,8 +346,25 @@ func usageLines(r usage.Report, err error) []line {
 	for _, w := range r.Warnings {
 		ls = append(ls, toLines(kindWarning, w)...)
 	}
+	ls = append(ls, tableLines(r.Rows)...)
+	if r.Message != "" {
+		ls = append(ls, toLines(kindInfo, r.Message)...)
+	}
+	if len(r.EndpointRows) > 0 { // TUI-93
+		ls = append(ls, toLines(kindInfo, r.EndpointTitle)...)
+		ls = append(ls, tableLines(r.EndpointRows)...)
+	}
+	for _, n := range r.EndpointNotes {
+		ls = append(ls, toLines(kindInfo, n)...)
+	}
+	return withErr(ls, err)
+}
+
+// tableLines pads each column to its widest cell (TUI-89, TUI-93).
+func tableLines(rows [][]string) []line {
+	var ls []line
 	var widths []int
-	for _, row := range r.Rows {
+	for _, row := range rows {
 		for i, c := range row {
 			if i == len(widths) {
 				widths = append(widths, 0)
@@ -355,7 +372,7 @@ func usageLines(r usage.Report, err error) []line {
 			widths[i] = max(widths[i], ansi.StringWidth(c))
 		}
 	}
-	for _, row := range r.Rows {
+	for _, row := range rows {
 		var b strings.Builder
 		for i, c := range row {
 			b.WriteString(c)
@@ -365,10 +382,7 @@ func usageLines(r usage.Report, err error) []line {
 		}
 		ls = append(ls, toLines(kindInfo, b.String())...)
 	}
-	if r.Message != "" {
-		ls = append(ls, toLines(kindInfo, r.Message)...)
-	}
-	return withErr(ls, err)
+	return ls
 }
 
 // modelsLines lists each configured model with its id, provider and assigned

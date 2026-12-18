@@ -53,6 +53,7 @@ func (p ProviderEntry) validate(path string) []FieldError {
 			fmt.Sprintf("must be an integer from %d to %d", MinTimeoutSeconds, MaxTimeoutSeconds)})
 	}
 	errs = append(errs, validateLimits(path, p.Limits)...)
+	errs = append(errs, validateUsage(path, p.Usage, p.APIKey)...)
 	return errs
 }
 
