@@ -41,6 +41,7 @@ The SDD spec is `implemented`, including partial runs (D-044, D-045) and the res
 - **Output-limit stops** (PROV-39..45, EXEC-13, D-068, issue #51): an answer cut off by the output token limit ends as a non-retryable `provider_failure` instead of a success, so `implement` writes nothing; an `openai` stream with `finish_reason: "stop"` and a clean close succeeds without `[DONE]`.
 
 - **Requests too big for the model** (SDD-160..178, EXEC-14, TUI-84, CFG-12, D-069, issue #58): a hint after a failed `spec` or `roadmap`, `/sdd plan` to split a request, and `/sdd spec-staged` to write a spec in short calls.
+- **Better `/sdd plan` split** (SDD-164..167 amended, SDD-179..183, D-070, issue #64): concrete split limits, `modules` per feature, optional `into <N>`, a notice for a single-feature answer to a multi-action request, and short `/sdd spec` commands. Audit fixes (D-071): bare patches are rejected, `/sdd last` follows staged calls, and the suggested `plan` command keeps a trailing `into <N>` as text.
 
 Still out of V2: fallback to another model, automatic retry (except the one retry of SDD-150, D-065), agentic tool-calling loops, running tests or other commands (except git for `/sdd review` and `/sdd implement` and the user's editor for `edit`, D-037, D-043, D-059), agent teams, free-form multi-turn chat, automatic strategy adaptation, writing `models.json`/`strategies.json`, GUI, hosted backend, telemetry, database, encryption at rest.
 

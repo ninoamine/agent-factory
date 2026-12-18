@@ -88,7 +88,7 @@ To scroll with the wheel the app captures the mouse. Shift+drag still selects te
 |---|---|
 | `/sdd init` | creates `AGENTS.md` and a `specs/` skeleton from built-in templates; lists what it will create and skip, asks first, never overwrites; no model call |
 | `/sdd roadmap <input>` | updates `specs/roadmap.md` (and appends to `specs/decisions.md`) |
-| `/sdd plan <input>` | splits a request into a list of small features, each with a ready-to-copy `/sdd spec` command; one call, writes nothing |
+| `/sdd plan <input> [into <N>]` | splits a request into small features, each with its dependencies, modules and a short ready-to-copy `/sdd spec` command (description cut to 80 characters); `into <N>` (2 to 10) asks for that many; one feature for a request listing several actions shows a notice instead of a command; one call, writes nothing |
 | `/sdd spec <input>` | writes a new feature spec with status `draft` |
 | `/sdd spec <id> <input>` | changes an existing spec and resets it to `draft` |
 | `/sdd spec-staged <input>` | writes a new spec in several short calls (outline, rules, acceptance criteria), then asks for one approval (no `redo`). After a failed step, the same command resumes; `spec-staged reset` drops the draft. The draft is kept in memory only |

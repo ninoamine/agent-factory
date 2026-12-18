@@ -198,3 +198,15 @@ func TestSDD177_RowGoesInTheFeatureTable(t *testing.T) { // AC160
 		t.Fatal(e.read("specs/index.md"))
 	}
 }
+
+func TestSDD123_StagedLastResult(t *testing.T) { // AC171
+	e := newEnv(t)
+	e.project("draft")
+	e.run("plan first", features("A | a | none | none\n"))
+	e.run("spec-staged build x", "bad outline answer")
+	e.vars["EDITOR"] = "ed"
+	e.run("last")
+	if !strings.Contains(e.editor.got, "bad outline answer") {
+		t.Fatalf("SDD-123: %q", e.editor.got)
+	}
+}

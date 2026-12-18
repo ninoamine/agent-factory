@@ -245,3 +245,24 @@ func TestSDD136TwoStatusLines(t *testing.T) { // AC119
 		}
 	}
 }
+
+func TestSDD61_BarePatch(t *testing.T) { // AC170
+	patches := []string{
+		"@@ -1,2 +1,2 @@\n-a\n+b", "\n@@ -1 +1 @@ func x()", "  @@ -1 +1 @@\n-a", "@@\n-a\n+b",
+		"*** Begin Patch", "--- a/x.go\n+++ b/x.go\n-a\n+b", "```diff\n@@ -1 +1 @@\n-a\n```",
+		"```patch\ndiff --git a/x b/x\n```",
+	}
+	for _, body := range patches {
+		e := implEnv(t)
+		before := e.read("src/auth/a.go")
+		r, err := e.run("implement AUTH", block("src/auth/a.go", body+"\n"))
+		if !strings.Contains(errText(err), "diff") || r.Report != nil || e.read("src/auth/a.go") != before {
+			t.Errorf("SDD-61 %q: %v %+v", body, err, r)
+		}
+	}
+	for _, body := range []string{"Example:\n@@ -1 +1 @@", "---\nid: A\n---", "```diff\nsome text\n```", "@@count = 0"} {
+		if _, _, err := parseProposal(block("a.md", body+"\n")); err != nil {
+			t.Errorf("SDD-61 %q: %v", body, err)
+		}
+	}
+}

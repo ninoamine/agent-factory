@@ -73,7 +73,34 @@ func parseProposal(text string) (files []File, deletes []string, err error) {
 // errNoFileBlock is the unparsable-output error of an answer with no file block.
 var errNoFileBlock = fmt.Errorf("no %q block found", "=== FILE: <path> ===")
 
+// patchStart is how a bare patch begins (SDD-61).
+var patchStart = regexp.MustCompile(`^(@@ -\d+(,\d+)? \+\d+(,\d+)? @@|@@$|\*\*\* Begin Patch)`)
+
+// startsLikePatch looks at the first non-blank line, and past a diff fence (SDD-61).
+func startsLikePatch(body []string) bool {
+	var lines []string
+	for _, l := range body {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	fenced := len(lines) > 0 && (lines[0] == "```diff" || lines[0] == "```patch")
+	if fenced {
+		lines = lines[1:]
+	}
+	switch {
+	case len(lines) == 0:
+		return false
+	case patchStart.MatchString(lines[0]), fenced && strings.HasPrefix(lines[0], "diff --git "):
+		return true
+	}
+	return len(lines) > 1 && strings.HasPrefix(lines[0], "--- ") && strings.HasPrefix(lines[1], "+++ ")
+}
+
 func looksLikeDiff(body []string) bool {
+	if startsLikePatch(body) {
+		return true
+	}
 	hunk, header := false, false
 	for i, l := range body {
 		if strings.HasPrefix(l, "diff --git ") {
