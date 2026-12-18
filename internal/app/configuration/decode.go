@@ -33,7 +33,8 @@ func decodeStrict(data []byte, v any) []FieldError {
 	case errors.As(err, &syn):
 		return []FieldError{{"$", fmt.Sprintf("invalid JSON at byte %d: %s", syn.Offset, syn.Error())}}
 	case errors.As(err, &typ):
-		path := typ.Field
+		// A map key may come back escaped as in a JSON pointer.
+		path := strings.NewReplacer("~1", "/", "~0", "~").Replace(typ.Field)
 		if path == "" {
 			path = "$"
 		}

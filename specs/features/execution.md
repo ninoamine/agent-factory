@@ -7,14 +7,14 @@ modules: [internal/app/execution, internal/infra/providers]
 ---
 # Execution
 
-Goal: run one request on the selected model, stream it, report usage, never fall back.
+Goal: run one request on the selected model, stream it, report usage, never fall back unless the command opted in (D-072).
 
 ## Rules
 
-- EXEC-1 MUST call only the model selected by ROUTE, through the provider adapter (ARCH-2).
+- EXEC-1 MUST call only the model selected by ROUTE, through the provider adapter (ARCH-2). V2: "selected" means a model of the ROUTE-15 list, one per attempt (EXEC-16).
 - EXEC-2 MUST stream chunks when the adapter supports streaming; otherwise show the full response when complete.
 - EXEC-3 Ctrl+C MUST stop the request: cancel at the provider if the adapter supports it; otherwise stop displaying output and say the provider could not be cancelled.
-- EXEC-4 On error, MUST show the normalized error (`auth`, `model_unavailable`, `provider_failure`, `interrupted`). MUST NOT retry, fall back to another model, or change strategy (ARCH-6). EXEC itself never retries; the only retry in the tool is the SDD caller's second EXEC call of SDD-150.
+- EXEC-4 On error, MUST show the normalized error (`auth`, `model_unavailable`, `provider_failure`, `interrupted`). MUST NOT retry, fall back to another model, or change strategy (ARCH-6). V2: the only exceptions are EXEC-18 and EXEC-19, when `failover` is true, and the SDD caller's second EXEC call of SDD-150, when it is not (SDD-185).
 - EXEC-5 After a successful run, MUST display model name, input tokens, output tokens, total tokens. If unavailable, say "unavailable". MUST NOT invent counts.
 - EXEC-6 MUST NOT display monetary cost.
 - EXEC-7 MUST send only the stripped prompt; no history, no context (ROUTE-9).
@@ -23,7 +23,7 @@ Goal: run one request on the selected model, stream it, report usage, never fall
 
 ## Out of scope
 
-Retries, fallback, multi-model calls, cost computation.
+Retries and fallback other than EXEC-15..24, parallel or multi-model calls, cost computation.
 
 ## Acceptance criteria
 
@@ -46,3 +46,25 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - AC6 (EXEC-10): an SDD prompt with file context reaches the fake provider unchanged; a normal `/code hi` still sends exactly `hi`.
 - AC7 (EXEC-13): a truncated stream, an in-stream `error` and an idle timeout are reported retryable; HTTP 401, 404, 429, 500, a refused connection, a stop at the output limit (PROV-41) and a cancel are not; the messages are unchanged.
 - AC8 (EXEC-14): a stop at the output limit (PROV-41) reports the typed value; a truncated stream, a timeout and HTTP 500 do not.
+
+### Limited wait and failover (D-072, issue #65)
+
+- EXEC-15 When `failover` is absent or false, a request MUST make one call to the first listed model, with the same output as before D-072: no wait, switch or summary line. The one exception is an error status with a stalled body (PROV-46).
+- EXEC-16 An attempt is one request to one model and passes one record to HIST (EXEC-8). With `failover: true`, the models of ROUTE-15 are tried in order, each in one turn: one attempt, plus at most one more by EXEC-19. Every attempt MUST send the same prompt (EXEC-7, EXEC-10).
+- EXEC-17 The outcome of a failed attempt MUST tell, as typed values, whether it was a rate limit (HTTP 429) and its wait when one was readable, an HTTP 5xx, a timeout, an unreachable provider or a stream failure (PROV-46). They MUST NOT be derived from error text and change no message, error kind, history record, EXEC-13 or EXEC-14 value. A 429 stays not retryable for EXEC-13.
+- EXEC-18 The next model MUST be tried only when `failover` is true, no non-empty chunk was received in the attempt (content hidden by SDD-87 included), and the attempt failed with a rate limit (after EXEC-19 applies), HTTP 5xx, a timeout, an unreachable provider or a stream failure. Every other outcome MUST end the request: `auth`, `model_unavailable` (also when the status was 429 or 5xx, PROV-28), other HTTP errors, a stop at the output limit, `interrupted`, success, and any failure after text was received.
+- EXEC-19 When `failover` is true and a model's first attempt fails with a rate limit whose wait is readable and at most `maxWaitSeconds`, MUST show `rate limited: waiting <n>s before retrying <model> (Ctrl+C to cancel)`, wait that long, then make one more attempt on the same model. `<n>` is the wait in seconds, rounded up. With `maxWaitSeconds` 0, or a wait that is missing, unreadable or longer, MUST NOT wait or retry that model. The second attempt never waits again; its failure is handled by EXEC-18. The wait MUST use an injectable clock.
+- EXEC-20 Ctrl+C during a wait MUST end it at once with the `interrupted` outcome (EXEC-3) and no further call. A wait is not an attempt and adds no history record. Ctrl+C during an attempt stops that attempt and the whole request.
+- EXEC-21 Before the first attempt on the next model, after the failed attempt's error (EXEC-4), MUST show `switching to <next model>: <failed model> failed: <reason>`, `<reason>` being that error's reason, redacted (EXEC-9).
+- EXEC-22 When every model of a list of two or more has failed in a way EXEC-18 passes on, MUST show `all models failed:` then one line `<model>: <reason>` per model, in order, with the reason of its last attempt. A list of one model shows only its error.
+- EXEC-23 The request's outcome for the caller (answer text, status, usage, typed values) MUST be that of the last attempt, or `interrupted` after a cancelled wait. Text from two attempts MUST NOT be joined. EXEC-5 names the model that answered.
+- EXEC-24 The wait and failover behavior MUST NOT depend on the provider or model.
+
+- AC9 (EXEC-19, EXEC-16): fake clock, 429 with wait 5s then success: the wait is shown, two calls to the same model, two history records.
+- AC10 (EXEC-19, EXEC-18): 429 with wait 5s, then 429 again: the second model is called; no second wait.
+- AC11 (EXEC-19): 429 with wait 31s (default maximum), with no wait value, or with `maxWaitSeconds` 0: no wait, the second model is called.
+- AC12 (EXEC-18, EXEC-21): HTTP 500, a timeout, a refused connection and a stream that fails, each before any text: the second model is called and the switch is shown.
+- AC13 (EXEC-18): a stream failure after one chunk, HTTP 401, HTTP 404, a stop at the output limit and a cancel: no second model is called.
+- AC14 (EXEC-22): both models return HTTP 500: the output names each with its reason.
+- AC15 (EXEC-20): Ctrl+C during the wait: no further call, one history record, outcome `interrupted`.
+- AC16 (EXEC-15): `failover` absent or false, two models, first returns 429 with wait 5s: one call to the first, same output as before.

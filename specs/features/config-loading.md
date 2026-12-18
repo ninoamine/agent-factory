@@ -24,7 +24,7 @@ Goal: locate, check, and validate the user's files at startup without ever modif
 
 ## Clarifications
 
-- CFG-5 checks: `models.json` rejects empty or duplicate model ids and models naming an undeclared provider; `strategies.json` requires `strategy` in `cost|speed|capability`, command keys in `/fast|/code|/reason|/creative`, no empty model id, and at most one model per command (D-004). Provider and model entry fields added by PROV (`type`, `baseUrl`, `timeoutSeconds`, `model`, `maxOutputTokens`) are validated as PROV-1..9 state.
+- CFG-5 checks: `models.json` rejects empty or duplicate model ids and models naming an undeclared provider; `strategies.json` requires `strategy` in `cost|speed|capability`, command keys in `/fast|/code|/reason|/creative`, no empty model id, and no model twice in one command (CFG-14, D-072, which partly reverses D-004). Provider and model entry fields added by PROV (`type`, `baseUrl`, `timeoutSeconds`, `model`, `maxOutputTokens`) are validated as PROV-1..9 state.
 - CFG-5 also covers a file that exists but cannot be read: reported as a problem (path `$`), never a crash. Only context cancellation returns an error.
 - CFG-8 warns when any group or other permission bit is set.
 - CFG-10: one unknown model in an assignment makes that command unusable.
@@ -56,3 +56,11 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - AC7 (CFG-11): `"sdd": {"review": "/fast"}` loads; `"sdd": {"deploy": "/code"}` and `"sdd": {"spec": "/nope"}` each give an error naming file and field; no `sdd` object loads.
 - CFG-12 The `sdd` object also accepts the keys `plan` and `spec-staged` (amends CFG-11, D-069).
 - AC8 (CFG-12): `"sdd": {"plan": "/fast", "spec-staged": "/reason"}` loads.
+- CFG-13 A command in `strategies.json` MAY have `failover` (boolean, default `false`) and `maxWaitSeconds` (integer from 0 to 300, default 30; 0 means never wait). Any other type or value MUST be a CFG-5 error naming the file and the field. `maxWaitSeconds` is used only when `failover` is true (EXEC-19).
+- CFG-14 A command MAY list several models. The same model id twice in one list MUST be a CFG-5 error naming the file and the field. The order is the user's; the tool MUST NOT add or reorder models. CFG-10 applies to every listed model, with or without `failover`.
+
+- AC9 (CFG-13): `"failover": "yes"`, `"maxWaitSeconds": 301`, `-1` and `1.5` each give an error naming `strategies.json` and the field; a command with neither field loads.
+- AC10 (CFG-14, CFG-10): `["p/x", "p/y"]` loads; `["p/x", "p/x"]` gives an error naming `commands./code.models`; `["p/x", "p/unknown"]` makes the command unusable with a warning.
+- CFG-15 In the CFG-7 summary, a command with `failover` MUST be followed by `(failover)`. A command without it that lists several models MUST show the first, then `(not used without failover: <the others>)`.
+
+- AC11 (CFG-15): `["a", "b"]` shows `/code -> a (not used without failover: b)`; with `failover: true`, `/code -> a, b (failover)`; one model and no `failover` shows `/code -> a`.

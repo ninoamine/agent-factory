@@ -112,7 +112,7 @@ Partial runs are for models or providers that cannot finish a whole run (for exa
 
 `/sdd implement` writes its files directly; review them with `git diff` and undo with `git restore` (delete created files). It refuses to start while files under the feature's `modules` have uncommitted changes, so commit or stash first. It writes nothing if a target file changed during the run or is an existing git-ignored file. Outside a git repository it writes with a warning that there is no safety net; if `git` cannot run, or `GIT_DIR` or `GIT_WORK_TREE` is set, it refuses. It ends with a report of each file (created, modified, unchanged or not written) with added and removed line counts. To retry, run the command again.
 
-Every other file change needs your approval. The tool lists each proposed file with its added and removed line counts, then you answer `yes`, `no`, `redo [feedback]`, `edit` (opens the proposal in `$VISUAL` or `$EDITOR`), `show` (prints the full diff and keeps waiting) or `open` (opens the last result in your editor, like `/sdd last`). Nothing is written before `yes`. If a file the proposal would write changes while it is built or while it waits, `yes`, `redo` and `edit` write and run nothing and says which files changed; the proposal is then out of date, so answer `no` and run the command again. For every subcommand, files are written atomically, deletions and paths outside the allowed ones for that subcommand are rejected, and `models.json` and `strategies.json` are never written. Only one `/sdd` subcommand runs at a time. Each model run is one request on one model and one line in `history.jsonl` (with an `sdd` field and no text).
+Every other file change needs your approval. The tool lists each proposed file with its added and removed line counts, then you answer `yes`, `no`, `redo [feedback]`, `edit` (opens the proposal in `$VISUAL` or `$EDITOR`), `show` (prints the full diff and keeps waiting) or `open` (opens the last result in your editor, like `/sdd last`). Nothing is written before `yes`. If a file the proposal would write changes while it is built or while it waits, `yes`, `redo` and `edit` write and run nothing and says which files changed; the proposal is then out of date, so answer `no` and run the command again. For every subcommand, files are written atomically, deletions and paths outside the allowed ones for that subcommand are rejected, and `models.json` and `strategies.json` are never written. Only one `/sdd` subcommand runs at a time. Each request goes to one model and adds one line to `history.jsonl`, with an `sdd` field and no text. A run can make several requests: `spec-validate <id> auto`, `spec-staged`, or a command with [failover](#rate-limits-and-failover).
 
 While a `/sdd` run streams, the content of proposed files is hidden; it appears in the diff (never for `implement`, which shows none), or raw if the proposal cannot be read. After `spec-validate`, `spec-review` and `review`, a summary shows `PASS` or `FAIL`, the numbered problems and the proposed files, just above the approval prompt, or at the end when there is nothing to approve. Problems in a dependency feature are listed apart as `Dependency problems:`, and a proposal that touches a dependency's file is rejected whole. A rejection says what happened, that nothing was written and what to do. Every run ends with a `next: <command>` line. Added and removed diff lines and the verdict are colored; set `NO_COLOR` to turn that color off.
 
@@ -151,7 +151,25 @@ Each provider in `models.json` needs a `type`. Three are built in:
 Provider fields: `type` (required), `baseUrl`, `apiKey` (optional; local servers need none), `timeoutSeconds` (1 to 3600, default 60: how long the tool waits for the first byte and between streamed pieces; there is no limit on the total length).
 Model fields: `id` (what you put in `strategies.json`), `provider`, `model` (the exact name sent to the provider; defaults to `id`), `maxOutputTokens` (sent when set; Anthropic defaults to 8192).
 
-Failures are shown with the provider name and a reason (rejected key, unknown model, rate limit, unreachable, no response, output limit). An answer cut off by the output token limit is a failure: the text already shown stays on screen (`/sdd` hides file contents while streaming), `/sdd` writes and records no result from it, and you raise `maxOutputTokens` or use a model with a larger context. The tool never switches to another model. It never retries, except in `/sdd spec-validate <id> auto`, which retries a part once after a broken stream or a timeout.
+Failures are shown with the provider name and a reason (rejected key, unknown model, rate limit, unreachable, no response, output limit). An answer cut off by the output token limit is a failure: the text already shown stays on screen (`/sdd` hides file contents while streaming), `/sdd` writes and records no result from it, and you raise `maxOutputTokens` or use a model with a larger context. Unless a command opts in to [failover](#rate-limits-and-failover), the tool never switches to another model, and it never retries, except in `/sdd spec-validate <id> auto`, which retries a part once after a broken stream or a timeout.
+
+## Rate limits and failover
+
+A command in `strategies.json` may list several models. Only the first is used unless it sets `"failover": true`:
+
+```json
+"/code": { "enabled": true, "failover": true, "maxWaitSeconds": 30, "models": ["groq/model-a", "local/model-b"] }
+```
+
+With failover on:
+
+- On HTTP 429 with a `Retry-After` of at most `maxWaitSeconds` (0 to 300, default 30; 0 never waits), the tool shows the wait, then retries the same model once. Ctrl+C stops the wait.
+- A model that is still rate limited, or fails with HTTP 5xx, a timeout, an unreachable provider or a broken stream, is followed by the next one in your order, each in one turn. Every switch is shown. When all fail, each model is listed with its reason.
+- There is no switch once answer text has arrived (hidden `/sdd` file content included), nor after a rejected key, an unknown model, another HTTP error, the output limit or a cancel.
+- Each request made is one line in `history.jsonl`.
+- `spec-validate <id> auto` does not add its own retry.
+
+**Your prompt, and for `/sdd` your file context, may be sent to every provider in the list.** The same model cannot be listed twice. Failover can be used with a single model, for the wait and retry alone. The configuration summary shows `(failover)`, or which listed models are not used. `/suggest` proposes one model per command and no failover.
 
 ## Upgrading
 

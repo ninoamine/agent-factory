@@ -96,7 +96,7 @@ func TestCFG5Validation(t *testing.T) {
 		{"duplicate id", "models.json", `{"providers":{"p":{"type":"openai","apiKey":"k"}},"models":[{"id":"a","provider":"p"},{"id":"a","provider":"p"}]}`, "models[1].id"},
 		{"bad strategy", "strategies.json", `{"strategy":"magic","commands":{}}`, "strategy"},
 		{"unknown command", "strategies.json", `{"strategy":"cost","commands":{"/nope":{"enabled":true,"models":[]}}}`, "commands./nope"},
-		{"two models on one command", "strategies.json", `{"strategy":"cost","commands":{"/fast":{"enabled":true,"models":["a","b"]}}}`, "commands./fast.models"},
+		{"same model twice on one command", "strategies.json", `{"strategy":"cost","commands":{"/fast":{"enabled":true,"models":["a","a"]}}}`, "commands./fast.models"},
 		{"trailing data", "strategies.json", `{"strategy":"cost","commands":{}} {}`, "$"},
 	}
 	for _, tc := range cases {

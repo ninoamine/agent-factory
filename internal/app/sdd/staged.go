@@ -50,6 +50,10 @@ func (s *Service) staged(ctx context.Context, start *job, rows []IndexRow, out e
 		}
 		j.args = start.args
 		var reply Reply
+		attempts := maxAttempts
+		if j.decision.Failover { // SDD-185: failover replaces the retry
+			attempts = 1
+		}
 		for attempt := 1; ; attempt++ {
 			if ctx.Err() != nil { // SDD-152
 				return stop(j, "cancelled; nothing was written")
@@ -58,7 +62,11 @@ func (s *Service) staged(ctx context.Context, start *job, rows []IndexRow, out e
 				return stop(j, changedMsg)
 			}
 			if _, perr := j.prompt(); perr == nil { // a refusal makes no call, so no label
-				out.Notice(fmt.Sprintf("%s, attempt %d/%d", p, attempt, maxAttempts)) // SDD-157
+				label := fmt.Sprintf("%s, attempt %d/%d", p, attempt, maxAttempts) // SDD-157
+				if j.decision.Failover {
+					label = p // SDD-186
+				}
+				out.Notice(label)
 			}
 			j.rec = execution.Record{}
 			reply, err = s.execute(ctx, j, out)
@@ -68,7 +76,7 @@ func (s *Service) staged(ctx context.Context, start *job, rows []IndexRow, out e
 			if j.rec.Status == "" { // refused before the call, such as the size cap
 				return reply, err
 			}
-			if attempt < maxAttempts && j.rec.Retryable && ctx.Err() == nil {
+			if attempt < attempts && j.rec.Retryable && ctx.Err() == nil {
 				for _, l := range reply.Lines[:len(reply.Lines)-1] { // hidden line count (SDD-91)
 					out.Notice(l)
 				}

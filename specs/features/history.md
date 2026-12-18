@@ -11,7 +11,7 @@ Goal: keep minimal local run metadata the user can view and delete.
 
 ## Rules
 
-- HIST-1 MUST append one JSON line per request to `history.jsonl` with: id, timestamp, routing command, selected model, input tokens, output tokens, status.
+- HIST-1 MUST append one JSON line per request (V2: per attempt, HIST-14) to `history.jsonl` with: id, timestamp, routing command, selected model, input tokens, output tokens, status.
 - HIST-2 Status MUST be one of `success`, `error`, `interrupted`.
 - HIST-3 MUST NOT store prompt or response text by default.
 - HIST-4 Unavailable token counts MUST be stored as null.
@@ -42,3 +42,6 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - HIST-12 `command` for an SDD record is the routing command the subcommand was mapped to (SDD-37).
 
 - AC5 (HIST-11): an SDD run writes a line with `sdd` set; a normal request writes none; no file text appears.
+- HIST-14 A request with several attempts (EXEC-16) MUST write one record per attempt, each with its model and status and the same routing command and `sdd` value. A wait, cancelled or not, adds no record. No new field.
+
+- AC6 (HIST-14): a failed attempt then a successful one give two lines, `error` for the first model and `success` for the second.

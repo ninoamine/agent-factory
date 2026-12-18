@@ -1,10 +1,12 @@
-// Package routing turns an explicit routing command into one model reference.
+// Package routing turns an explicit routing command into model references: one,
+// or the ordered candidates of a command with failover (ROUTE-15).
 // It never imports provider code (ROUTE-8, ARCH-1).
 package routing
 
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
@@ -31,6 +33,29 @@ type Decision struct {
 	Model   domain.ModelRef       // set when Kind == Routed
 	Prompt  string                // set when Kind == Routed
 	Message string                // set when Kind == Refused
+
+	// Models are the candidates in order, Model first (ROUTE-15). Without
+	// Failover there is only Model.
+	Models   []domain.ModelRef
+	Failover bool
+	MaxWait  time.Duration
+}
+
+// routed builds the decision for a usable command (ROUTE-6, ROUTE-15).
+func routed(cfg configuration.Config, cmd domain.RoutingCommand) Decision {
+	a := cfg.Strategies.Commands[string(cmd)]
+	ids := a.Models[:1]
+	if a.Failover {
+		ids = a.Models
+	}
+	d := Decision{Kind: Routed, Command: cmd, Model: domain.ModelRef(ids[0]), Failover: a.Failover}
+	for _, id := range ids {
+		d.Models = append(d.Models, domain.ModelRef(id))
+	}
+	if a.Failover {
+		d.MaxWait = a.MaxWait()
+	}
+	return d
 }
 
 // Route decides what to do with one user input. Requests are independent:
@@ -63,9 +88,9 @@ func Route(cfg configuration.Config, input string) Decision {
 	if prompt == "" {
 		return Decision{Kind: Refused, Message: fmt.Sprintf("%s needs a prompt: type %s followed by your request.", cmd, cmd)}
 	}
-	// With several models, use the first listed (ROUTE-6, D-004).
-	model := cfg.Strategies.Commands[string(cmd)].Models[0]
-	return Decision{Kind: Routed, Command: cmd, Model: domain.ModelRef(model), Prompt: prompt}
+	d := routed(cfg, cmd)
+	d.Prompt = prompt
+	return d
 }
 
 // splitFirst returns the first whitespace-delimited token and the remainder.
@@ -133,6 +158,5 @@ func Resolve(cfg configuration.Config, cmd domain.RoutingCommand) Decision {
 	if reason, bad := checkUsable(cfg, cmd); bad {
 		return Decision{Kind: Refused, Message: reason}
 	}
-	model := cfg.Strategies.Commands[string(cmd)].Models[0]
-	return Decision{Kind: Routed, Command: cmd, Model: domain.ModelRef(model)}
+	return routed(cfg, cmd)
 }

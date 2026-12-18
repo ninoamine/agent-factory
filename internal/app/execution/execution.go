@@ -1,5 +1,5 @@
-// Package execution runs one routed request on one model and reports the
-// outcome. It never retries and never falls back (ARCH-6, EXEC-4).
+// Package execution runs one routed request and reports the outcome. It waits,
+// retries or falls back only when the command opted in (EXEC-15..24).
 package execution
 
 import (
@@ -34,7 +34,24 @@ type Error struct {
 	Retryable bool
 	// OutputLimit marks a stop at the output limit (EXEC-14).
 	OutputLimit bool
+	// Failure and Wait drive the limited wait and failover (EXEC-17). Wait is
+	// the readable Retry-After of a rate limit, nil when there is none.
+	Failure Failure
+	Wait    *time.Duration
 }
+
+// Failure is the typed cause of a provider failure that another attempt may
+// get past (EXEC-17). The zero value is every other outcome.
+type Failure int
+
+const (
+	FailureNone Failure = iota
+	FailureRateLimit
+	FailureServer
+	FailureTimeout
+	FailureUnreachable
+	FailureStream
+)
 
 func (e *Error) Error() string {
 	if e.Err == nil {
@@ -108,6 +125,8 @@ type Record struct {
 	Retryable bool   // the failure is a stream failure or a timeout (EXEC-13)
 	// OutputLimit: the answer stopped at the output limit (EXEC-14).
 	OutputLimit bool
+	Failure     Failure        // EXEC-17
+	Wait        *time.Duration // EXEC-17
 }
 
 // Recorder is implemented by the history service (HIST-1).
@@ -120,9 +139,11 @@ type Service struct {
 	Providers Resolver
 	History   Recorder
 	Now       func() time.Time // defaults to time.Now
+	// Sleep waits d or until ctx is done (EXEC-19); nil means a real timer.
+	Sleep func(ctx context.Context, d time.Duration) error
 }
 
-// Run executes one routed decision (ARCH-10). It calls only the model chosen
+// Run executes one routed decision (ARCH-10). It calls only the models listed
 // by routing (EXEC-1) and sends only the stripped prompt (EXEC-7).
 func (s Service) Run(ctx context.Context, cfg configuration.Config, d routing.Decision, out Output) Record {
 	return s.RunSDD(ctx, cfg, d, "", out)
@@ -137,17 +158,76 @@ func (s Service) RunSDD(ctx context.Context, cfg configuration.Config, d routing
 		out.Error("nothing to execute: the input was not routed to a model")
 		return Record{}
 	}
-	rec := Record{Time: s.now(), Command: d.Command, Model: d.Model, Prompt: d.Prompt, SDD: sdd}
+	models := d.Models
+	if len(models) == 0 {
+		models = []domain.ModelRef{d.Model}
+	}
+	if !d.Failover {
+		models = models[:1] // EXEC-15
+	}
+	var failed []string
+	for i := 0; ; i++ {
+		model := models[i]
+		a := s.attempt(ctx, cfg, d, model, sdd, out)
+		if d.Failover && a.passOn() && a.rec.Failure == FailureRateLimit &&
+			d.MaxWait > 0 && a.rec.Wait != nil && *a.rec.Wait <= d.MaxWait { // EXEC-19
+			secs := int64((*a.rec.Wait + time.Second - 1) / time.Second)
+			out.Notice(fmt.Sprintf("rate limited: waiting %ds before retrying %s (Ctrl+C to cancel)", secs, model))
+			if s.sleep(ctx, *a.rec.Wait) != nil || ctx.Err() != nil { // EXEC-20
+				rec := a.rec
+				rec.Status, rec.ErrorKind = StatusInterrupted, KindInterrupted
+				rec.Failure, rec.Wait, rec.Retryable = FailureNone, nil, false
+				out.Error(format(KindInterrupted, "request stopped"))
+				return rec
+			}
+			a = s.attempt(ctx, cfg, d, model, sdd, out)
+		}
+		if !d.Failover || !a.passOn() { // EXEC-18, EXEC-23
+			return a.rec
+		}
+		failed = append(failed, fmt.Sprintf("%s: %s", model, a.reason))
+		if i == len(models)-1 {
+			if len(models) > 1 { // EXEC-22
+				out.Error("all models failed:\n" + strings.Join(failed, "\n"))
+			}
+			return a.rec
+		}
+		if ctx.Err() != nil { // EXEC-20
+			out.Error(format(KindInterrupted, "request stopped"))
+			rec := a.rec
+			rec.Status, rec.ErrorKind = StatusInterrupted, KindInterrupted
+			return rec
+		}
+		out.Notice(fmt.Sprintf("switching to %s: %s failed: %s", models[i+1], model, a.reason)) // EXEC-21
+	}
+}
 
-	adapter, modelID, err := s.resolve(cfg, d.Model)
+type attempted struct {
+	rec    Record
+	reason string // redacted error reason
+	text   bool   // answer text was received
+}
+
+// passOn reports a failure that a later attempt may follow (EXEC-18).
+func (a attempted) passOn() bool {
+	return a.rec.Status == StatusError && a.rec.ErrorKind == KindProviderFailure &&
+		a.rec.Failure != FailureNone && !a.text
+}
+
+// attempt is one request to one model, with its history record (EXEC-16).
+func (s Service) attempt(ctx context.Context, cfg configuration.Config, d routing.Decision, model domain.ModelRef, sdd string, out Output) attempted {
+	rec := Record{Time: s.now(), Command: d.Command, Model: model, Prompt: d.Prompt, SDD: sdd}
+
+	adapter, modelID, err := s.resolve(cfg, model)
 	if err != nil {
 		rec.Status, rec.ErrorKind = StatusError, KindModelUnavailable
 		out.Error(format(KindModelUnavailable, redact(err.Error(), cfg)))
 		s.record(ctx, cfg, rec, out)
-		return rec
+		return attempted{rec: rec}
 	}
 
-	resp, execErr, abandoned := call(ctx, adapter, modelID, d.Prompt, out)
+	var reason string
+	resp, execErr, abandoned, gotText := call(ctx, adapter, modelID, d.Prompt, out)
 	switch {
 	case abandoned || isKind(execErr, KindInterrupted) || (execErr != nil && ctx.Err() != nil):
 		rec.Status, rec.ErrorKind = StatusInterrupted, KindInterrupted
@@ -168,6 +248,11 @@ func (s Service) RunSDD(ctx context.Context, cfg configuration.Config, d routing
 		var ee *Error
 		if errors.As(execErr, &ee) {
 			rec.Retryable, rec.OutputLimit = ee.Retryable, ee.OutputLimit
+			rec.Failure, rec.Wait = ee.Failure, ee.Wait
+		}
+		reason = redact(execErr.Error(), cfg)
+		if ee != nil && ee.Err != nil {
+			reason = redact(ee.Err.Error(), cfg)
 		}
 		out.Error(format(kind, redact(execErr.Error(), cfg)))
 	default:
@@ -175,10 +260,24 @@ func (s Service) RunSDD(ctx context.Context, cfg configuration.Config, d routing
 		if _, streamed := adapter.(Streamer); !streamed {
 			out.Final(resp.Text)
 		}
-		out.Notice(FormatUsage(string(d.Model), resp.Usage)) // EXEC-5; no cost (EXEC-6)
+		out.Notice(FormatUsage(string(model), resp.Usage)) // EXEC-5; no cost (EXEC-6)
 	}
 	s.record(ctx, cfg, rec, out)
-	return rec
+	return attempted{rec: rec, reason: reason, text: gotText}
+}
+
+func (s Service) sleep(ctx context.Context, d time.Duration) error {
+	if s.Sleep != nil {
+		return s.Sleep(ctx, d)
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 func (s Service) now() time.Time {
@@ -208,13 +307,14 @@ func (s Service) resolve(cfg configuration.Config, ref domain.ModelRef) (Adapter
 // call runs the adapter in a goroutine so Ctrl+C returns promptly even when
 // the adapter ignores the context. Chunks arriving after cancel are dropped.
 // abandoned is true when call returned without the adapter finishing.
-func call(ctx context.Context, a Adapter, modelID, prompt string, out Output) (Response, error, bool) {
+func call(ctx context.Context, a Adapter, modelID, prompt string, out Output) (Response, error, bool, bool) {
 	var mu sync.Mutex
-	stopped := false
+	stopped, gotText := false, false
 	onChunk := func(t string) {
 		mu.Lock()
 		defer mu.Unlock()
 		if !stopped {
+			gotText = gotText || t != ""
 			out.Chunk(t)
 		}
 	}
@@ -228,7 +328,10 @@ func call(ctx context.Context, a Adapter, modelID, prompt string, out Output) (R
 		}
 		done <- r
 	}()
-	return wait(ctx, done, func() { mu.Lock(); stopped = true; mu.Unlock() })
+	resp, err, abandoned := wait(ctx, done, func() { mu.Lock(); stopped = true; mu.Unlock() })
+	mu.Lock()
+	defer mu.Unlock()
+	return resp, err, abandoned, gotText
 }
 
 type result struct {

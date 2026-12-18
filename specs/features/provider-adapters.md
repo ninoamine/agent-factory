@@ -91,6 +91,10 @@ Goal: ship built-in adapters so a routed request really reaches an Anthropic, Op
 - PROV-44 `openai`: a `finish_reason` of any value MUST NOT stop the reading; the adapter MUST read up to `data: [DONE]` or the end of the stream, so a later usage chunk is used.
 - PROV-45 `openai`: a stream that closes with neither a `stop` or `length` finish reason nor `data: [DONE]` MUST fail as `ended early` (PROV-26) and stays retryable (EXEC-13).
 
+### Failure signals (V2, issue #65, D-072)
+
+- PROV-46 Every execution adapter MUST set the EXEC-17 typed values: rate limit for HTTP 429; server error for HTTP 500 to 599; timeout for PROV-20; unreachable for connection refused, DNS and TLS errors; stream failure for an `error` event or line or PROV-26. For a 429, the wait is read from `Retry-After` as a non-negative whole number of seconds or an HTTP date (time from now; 0 when past). Absent or any other value means no wait value. The PROV-28 and PROV-29 reasons are unchanged. Once an error status is received, it decides the kind, reason and typed value, even when the response body then stalls past the PROV-20 idle timeout.
+
 ## Clarifications
 
 - Example provider entries:
@@ -115,7 +119,7 @@ Goal: ship built-in adapters so a routed request really reaches an Anthropic, Op
 
 ## Out of scope
 
-- Retries, backoff, fallback to another model or provider (ARCH-6).
+- Retries, backoff, fallback to another model or provider (ARCH-6). V2: adapters only report the failure (PROV-46); EXEC-18 and EXEC-19 act on it.
 - Handling other stop reasons (`content_filter`, `refusal`, `model_context_window_exceeded`): they end as before.
 - Tools/function calling, images, files, JSON mode, temperature or other sampling options.
 - System prompts, multi-turn messages (D-008).
@@ -154,3 +158,4 @@ All tests use `httptest` servers; no network, no real keys (TEST-2, ARCH-8).
 - AC24 (PROV-44, V2): an `openai` stream with `finish_reason: "stop"`, then a usage chunk 3/4/7, succeeds with usage 3/4/7, with and without `[DONE]`.
 - AC25 (PROV-45, V2): an `openai` stream with no `stop` or `length` finish reason (none, `null`, `""`, `content_filter` or `error`) that closes without `[DONE]` gives `provider_failure: "p" stream failed: ended early`, retryable.
 - AC26 (PROV-42, V2): an `openai` stream with `finish_reason: "length"` that closes without `[DONE]` gives the output-limit reason, not `ended early`; so does an `error` chunk or an idle timeout after the signal. A cancel after the signal gives `interrupted`.
+- AC27 (PROV-46): for each adapter, 429 with `Retry-After: 5` and with an HTTP date 5s ahead give a 5s wait; a past date gives 0s; no header, `soon` and `-1` give none; 500, a timeout, a refused connection and a truncated stream set their typed value; 401 and 404 set none.

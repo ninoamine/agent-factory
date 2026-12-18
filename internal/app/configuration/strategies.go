@@ -3,6 +3,7 @@ package configuration
 import (
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/ninoamine/agent-factory/internal/domain"
 )
@@ -34,6 +35,24 @@ var SDDSubcommands = []string{"roadmap", "plan", "spec", "spec-staged", "spec-va
 type CommandAssignment struct {
 	Enabled bool     `json:"enabled"`
 	Models  []string `json:"models"`
+	// Failover opts in to the limited wait and the next models (CFG-13).
+	Failover bool `json:"failover,omitempty"`
+	// MaxWaitSeconds is the longest rate-limit wait; nil means the default.
+	MaxWaitSeconds *int `json:"maxWaitSeconds,omitempty"`
+}
+
+const (
+	defaultMaxWait = 30
+	maxMaxWait     = 300
+)
+
+// MaxWait is the longest wait on a rate limit (CFG-13).
+func (a CommandAssignment) MaxWait() time.Duration {
+	n := defaultMaxWait
+	if a.MaxWaitSeconds != nil {
+		n = *a.MaxWaitSeconds
+	}
+	return time.Duration(n) * time.Second
 }
 
 // Validate checks the content and returns every problem found.
@@ -53,8 +72,15 @@ func (s *StrategiesFile) Validate() []FieldError {
 			continue
 		}
 		ms := s.Commands[name].Models
-		if len(ms) > 1 {
-			errs = append(errs, FieldError{"commands." + name + ".models", "at most one model per command (D-004)"})
+		if w := s.Commands[name].MaxWaitSeconds; w != nil && (*w < 0 || *w > maxMaxWait) {
+			errs = append(errs, FieldError{"commands." + name + ".maxWaitSeconds", fmt.Sprintf("must be an integer from 0 to %d", maxMaxWait)})
+		}
+		seen := map[string]int{}
+		for _, id := range ms {
+			seen[id]++
+			if id != "" && seen[id] == 2 { // CFG-14, reported once
+				errs = append(errs, FieldError{"commands." + name + ".models", fmt.Sprintf("model %q is listed twice or more", id)})
+			}
 		}
 		for i, id := range ms {
 			if id == "" {

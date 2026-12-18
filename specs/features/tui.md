@@ -283,3 +283,9 @@ Open questions for TUI-77: none.
 - TUI-84 `/help` MUST list `/sdd plan` and `/sdd spec-staged` (extends TUI-24). During a staged spec run (SDD-168) the working indicator behaves as in TUI-83. Its approval prompt is `(yes/no/edit/show/open) > ` (amends TUI-79).
 
 - AC82 (TUI-84): `/help` lists both subcommands; a fake `spec-staged` run shows `working` between calls and its approval prompt has no `redo`.
+- TUI-85 With `failover: true`, the working indicator (TUI-29) MUST stay visible through waits and switches until the whole request or model run ends, with elapsed time not restarted by an attempt (amends TUI-31). Ctrl+C during a wait returns the input box to idle (TUI-16).
+
+- AC83 (TUI-85, EXEC-20): with a fake clock, a line containing `working` is shown during the wait; Ctrl+C then shows the interrupted outcome, no further call is made and the input box is idle.
+- TUI-86 `/models` MUST list an enabled command for the first listed model only, or for every listed model when `failover` is true (amends TUI-9, CFG-15). A command unusable by CFG-10 is listed as before.
+
+- AC84 (TUI-86): `/code` with `["a", "b"]` is listed for `a` only; with `failover: true`, for both.
