@@ -118,7 +118,7 @@ func TestSDD164_167_Plan(t *testing.T) {
 		e := newEnv(t)
 		e.project("draft")
 		index := e.read("specs/index.md")
-		r, err := e.run("plan a pipeline", features("DB | database | none\nDEPLOY | deployment | DB, AUTH\n"))
+		r, err := e.run("plan a pipeline", features("DB | database | none | none\nDEPLOY | deployment | DB, AUTH | none\n"))
 		if err != nil || r.Waiting || e.adapter.calls() != 1 || e.read("specs/index.md") != index {
 			t.Fatalf("%v %+v", err, r)
 		}
@@ -152,4 +152,170 @@ func TestSDD164_167_Plan(t *testing.T) {
 			}
 		}
 	})
+}
+
+const singleNotice = `the plan has a single feature; run /sdd plan again with "into <N>"`
+
+func planRun(t *testing.T, args, answer string) (*env, []string, string) {
+	t.Helper()
+	e := newEnv(t)
+	e.project("draft")
+	index := e.read("specs/index.md")
+	r, err := e.run(args, answer)
+	if err != nil || r.Waiting || e.adapter.calls() != 1 || e.read("specs/index.md") != index {
+		t.Fatalf("SDD-164: %v %+v", err, r) // AC169
+	}
+	return e, r.Lines, r.Next
+}
+
+func TestSDD182_SingleFeature(t *testing.T) {
+	one := features("A | do it | none | none\n")
+	for _, c := range []struct {
+		name, input string
+		notice      bool
+	}{
+		{"SDD-182 four actions (AC161)", "create a database, run the migrations, build an image and deploy the app", true},
+		{"SDD-182 short single action (AC162)", "add a logout button", false},
+		{"SDD-182 two joins", "a, b and c", false},
+		{"SDD-182 three joins", "a, b, c AND d", true},
+		{"SDD-182 android brand", "a, b, android brand", false},
+		{"SDD-182 300 characters", strings.Repeat("é", 300), false},
+		{"SDD-182 301 characters", strings.Repeat("é", 301), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, lines, next := planRun(t, "plan "+c.input, one)
+			got := strings.Join(lines, "\n")
+			if !strings.Contains(got, "A | do it | depends on: none | modules: none") {
+				t.Fatal(got)
+			}
+			if strings.Contains(got, singleNotice) != c.notice || strings.Contains(got, "/sdd spec") == c.notice {
+				t.Fatal(got)
+			}
+			want := "next: /sdd spec A: do it"
+			if c.notice {
+				want = "next: /sdd plan <input> into <N>"
+			}
+			if next != want {
+				t.Fatal(next)
+			}
+		})
+	}
+}
+
+func TestSDD167_183_Commands(t *testing.T) {
+	t.Run("SDD-167 order, depends and modules (AC163)", func(t *testing.T) {
+		_, lines, next := planRun(t, "plan pipeline", features("PIPE-DB | db | none | none\nPIPE-IMG | image | none | none\nPIPE-DEPLOY | deploy | PIPE-DB, PIPE-IMG | deploy\n"))
+		got := strings.Join(lines, "\n")
+		want := "commands:\n  /sdd spec PIPE-DB: db\n  /sdd spec PIPE-IMG: image\n  /sdd spec PIPE-DEPLOY: deploy (depends on PIPE-DB, PIPE-IMG) (modules deploy)"
+		if !strings.HasSuffix(got, want) || next != "next: /sdd spec PIPE-DB: db" {
+			t.Fatal(got, next)
+		}
+	})
+	t.Run("SDD-183 cut (AC164)", func(t *testing.T) {
+		exact := strings.Repeat("a", 80)
+		for in, want := range map[string]string{
+			exact:                                   exact,
+			strings.Repeat("é", 75) + " bbbbbbbbbb": strings.Repeat("é", 75),
+			exact + " tail":                         exact,
+			strings.Repeat("a", 100):                exact,
+		} {
+			if got := shortDesc(in); got != want {
+				t.Errorf("shortDesc(%q) = %q", in, got)
+			}
+		}
+	})
+	t.Run("SDD-167 never the whole request (AC164)", func(t *testing.T) {
+		req := strings.TrimSpace(strings.Repeat("word ", 80))
+		_, lines, next := planRun(t, "plan "+req, features("A | "+req+" | none | none\nB | b | none | none\n"))
+		for _, l := range append(lines, next) {
+			if strings.Contains(l, "/sdd spec") && strings.Contains(l, req) {
+				t.Fatal(l)
+			}
+		}
+	})
+}
+
+func TestSDD179_Instruction(t *testing.T) { // AC165
+	for _, want := range []string{"one feature does one job", "at most about 6 rules", "split by action", "hints for the split", "PIPELINE-DB"} {
+		if !strings.Contains(strings.ToLower(instructions["plan"]), strings.ToLower(want)) {
+			t.Errorf("SDD-179: missing %q", want)
+		}
+	}
+}
+
+func TestSDD165_166_Modules(t *testing.T) { // AC166
+	for _, m := range []string{"none", "NONE", "deploy, .gitlab-ci.yml"} {
+		if _, err := parsePlan(features("A | a | none | "+m+"\n"), nil); err != nil {
+			t.Errorf("SDD-166 %q: %v", m, err)
+		}
+	}
+	for _, line := range []string{"A | a | none", "A | a | none | ", "A | a | none | /etc", "A | a | none | C:\\x", "A | a | none | ../x", "A | a | none | a/.git/b", "A | a | none | x,,y"} {
+		_, lines, _ := planRun(t, "plan x", features(line+"\n"))
+		if !strings.HasPrefix(lines[0], "rejected: ") {
+			t.Errorf("SDD-165 SDD-166 %q: %v", line, lines)
+		}
+	}
+}
+
+func TestSDD180_181_Into(t *testing.T) {
+	two := features("A | a | none | none\nB | b | none | none\n")
+	t.Run("SDD-180 free text (AC167)", func(t *testing.T) {
+		e, _, _ := planRun(t, "plan build and deploy into 3", two)
+		p := e.adapter.lastPrompt()
+		if !strings.Contains(p, "build and deploy") || strings.Contains(p, "into 3") || !strings.Contains(p, "exactly 3 features") {
+			t.Fatal(p)
+		}
+		e, _, _ = planRun(t, "plan deploy into prod", two)
+		if p := e.adapter.lastPrompt(); !strings.Contains(p, "deploy into prod") || strings.Contains(p, "exactly") {
+			t.Fatal(p)
+		}
+	})
+	t.Run("SDD-180 file (AC167)", func(t *testing.T) {
+		e := newEnv(t)
+		e.project("draft")
+		e.write("req.md", "FILE-REQUEST a, b, c, d")
+		r, _ := e.run("plan req.md into 3", features("A | a | none | none\n"))
+		got := strings.Join(r.Lines, "\n")
+		if p := e.adapter.lastPrompt(); !strings.Contains(p, "FILE-REQUEST") {
+			t.Fatal(p)
+		}
+		if !strings.Contains(got, "asked for 3 features, the plan has 1") || !strings.Contains(got, singleNotice) {
+			t.Fatalf("SDD-181 SDD-182: %s", got)
+		}
+	})
+	t.Run("SDD-180 range (AC167)", func(t *testing.T) {
+		for _, n := range []string{"1", "11", "99999999999999999999"} {
+			e := newEnv(t)
+			e.project("draft")
+			r, err := e.run("plan x into " + n)
+			if err == nil || err.Error() != "into <N> must be from 2 to 10" || r.Next != "next: /sdd plan <input> into <N>" || e.adapter.calls() != 0 {
+				t.Fatalf("%s: %v %+v", n, err, r)
+			}
+		}
+	})
+	t.Run("SDD-181 other count (AC168)", func(t *testing.T) {
+		_, lines, next := planRun(t, "plan x into 3", two)
+		got := strings.Join(lines, "\n")
+		if !strings.Contains(got, "asked for 3 features, the plan has 2") || !strings.Contains(got, "/sdd spec B: b") || next != "next: /sdd spec A: a" {
+			t.Fatal(got, next)
+		}
+	})
+}
+
+func TestSDD162_IntoSuffix(t *testing.T) { // AC172
+	r, _ := failingEnv(t, "", errBroken).run("spec merge tables into 12")
+	if r.Next != "next: /sdd plan merge tables into 12." {
+		t.Fatal(r.Next)
+	}
+	e, _, _ := planRun(t, "plan merge tables into 12.", features("A | a | none | none\n"))
+	if p := e.adapter.lastPrompt(); !strings.Contains(p, "merge tables into 12.") {
+		t.Fatal(p)
+	}
+}
+
+func TestSDD167_FailedPlanKeepsInto(t *testing.T) {
+	r, _ := failingEnv(t, "", errBroken).run("plan build it into 4")
+	if r.Next != "next: /sdd plan build it into 4" {
+		t.Fatal(r.Next)
+	}
 }

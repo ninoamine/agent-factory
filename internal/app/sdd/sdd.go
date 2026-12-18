@@ -159,8 +159,9 @@ type job struct {
 	stays     string            // set when every item passed but the status stays (SDD-139, SDD-140)
 	args      string            // the full /sdd arguments, to repeat the run (SDD-114)
 	isChange  bool              // `spec <id> <change>`
-	input     string            // text of `<input>`, for the size warning (SDD-163)
+	input     string            // text of `<input>`, for SDD-163 and SDD-182
 	rows      []IndexRow        // the index, to check a plan (SDD-166)
+	into      int               // features asked for by `plan ... into <N>`, else 0 (SDD-180)
 	// dependency features of the checked feature: id list and file to id (SDD-117, SDD-118)
 	depIDs   []string
 	depFiles map[string]string

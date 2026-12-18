@@ -240,6 +240,7 @@ func (s *Service) stagedCall(ctx context.Context, j *job, d *draft, st draftStep
 		return stop(), nil, false
 	}
 	text := col.text()
+	s.remember(text, Reply{})                        // every completed call (SDD-123)
 	if err := s.accept(j, d, st, text); err != nil { // SDD-171, SDD-172
 		lines := []string{"rejected: " + err.Error()}
 		if hid {
