@@ -11,6 +11,7 @@ import (
 	"github.com/ninoamine/agent-factory/internal/app/routing"
 	"github.com/ninoamine/agent-factory/internal/app/sdd"
 	"github.com/ninoamine/agent-factory/internal/app/strategies"
+	"github.com/ninoamine/agent-factory/internal/app/usage"
 	"github.com/ninoamine/agent-factory/internal/cli"
 )
 
@@ -23,6 +24,7 @@ type backend struct {
 	exec     execution.Service
 	history  *history.Service
 	suggest  strategies.Service
+	usage    *usage.Service // nil in tests that do not use it
 	// registry builds the provider adapters from a configuration (PROV-10); may be nil in tests.
 	registry interface{ Configure(configuration.Config) }
 
@@ -90,7 +92,16 @@ func (b *backend) Refresh(ctx context.Context) (configuration.RefreshOutcome, er
 	if b.sdd != nil && b.sdd.Active() != "" { // REFRESH-10
 		return configuration.RefreshOutcome{}, fmt.Errorf("/refresh is refused while /sdd %s is active", b.sdd.Active())
 	}
-	return b.manager.Refresh(ctx)
+	o, err := b.manager.Refresh(ctx)
+	if err == nil && o.Applied && b.usage != nil {
+		b.usage.Reset() // the key or provider may have changed (USAGE-13)
+	}
+	return o, err
+}
+
+// Usage runs /usage on the active configuration (USAGE-1).
+func (b *backend) Usage(ctx context.Context, args string) (usage.Report, error) {
+	return b.usage.Command(ctx, b.manager.Active(), args)
 }
 
 func (b *backend) HistoryMutates(args string) bool { return history.Mutates(args) }

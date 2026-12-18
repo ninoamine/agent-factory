@@ -80,6 +80,7 @@ func (a *openaiAdapter) Stream(ctx context.Context, modelID, prompt string, onCh
 		return execution.Response{}, err
 	}
 	defer req.finish()
+	execution.ReportHeaders(ctx, readLimits(req.resp.Header, openaiHeaders)) // PROV-47
 	if !ok2xx(req.resp.StatusCode) {
 		return execution.Response{}, a.statusErr(req, m)
 	}

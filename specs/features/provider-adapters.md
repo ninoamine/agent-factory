@@ -93,7 +93,11 @@ Goal: ship built-in adapters so a routed request really reaches an Anthropic, Op
 
 ### Failure signals (V2, issue #65, D-072)
 
-- PROV-46 Every execution adapter MUST set the EXEC-17 typed values: rate limit for HTTP 429; server error for HTTP 500 to 599; timeout for PROV-20; unreachable for connection refused, DNS and TLS errors; stream failure for an `error` event or line or PROV-26. For a 429, the wait is read from `Retry-After` as a non-negative whole number of seconds or an HTTP date (time from now; 0 when past). Absent or any other value means no wait value. The PROV-28 and PROV-29 reasons are unchanged. Once an error status is received, it decides the kind, reason and typed value, even when the response body then stalls past the PROV-20 idle timeout.
+- PROV-46 Every execution adapter MUST set the EXEC-17 typed values: rate limit for HTTP 429; server error for HTTP 500 to 599; timeout for PROV-20; unreachable for connection refused, DNS and TLS errors; stream failure for an `error` event or line or PROV-26. For a 429, the wait is read from `Retry-After` as a non-negative whole number of seconds or an HTTP date (time from when the response headers arrived, before the body is read; 0 when past). Absent or any other value means no wait value. The PROV-28 and PROV-29 reasons are unchanged. Once an error status is received, it decides the kind, reason and typed value, even when the response body then stalls past the PROV-20 idle timeout.
+
+### Rate-limit headers (V2, issue #66, D-073)
+
+- PROV-47 An execution adapter MUST report, as soon as the response headers arrive, so that a later failure or cancel does not lose them, the remaining value and the limit for `requests` and for `tokens` read from the response headers, for any HTTP status. The headers are, for `anthropic`, `anthropic-ratelimit-<unit>-remaining` and `anthropic-ratelimit-<unit>-limit`; for `openai`, `x-ratelimit-remaining-<unit>` and `x-ratelimit-limit-<unit>`. `ollama` reports none. A header that is absent or not a non-negative whole number MUST be treated as not given, with no error or warning. The values MUST NOT change the outcome of the request.
 
 ## Clarifications
 
@@ -159,3 +163,5 @@ All tests use `httptest` servers; no network, no real keys (TEST-2, ARCH-8).
 - AC25 (PROV-45, V2): an `openai` stream with no `stop` or `length` finish reason (none, `null`, `""`, `content_filter` or `error`) that closes without `[DONE]` gives `provider_failure: "p" stream failed: ended early`, retryable.
 - AC26 (PROV-42, V2): an `openai` stream with `finish_reason: "length"` that closes without `[DONE]` gives the output-limit reason, not `ended early`; so does an `error` chunk or an idle timeout after the signal. A cancel after the signal gives `interrupted`.
 - AC27 (PROV-46): for each adapter, 429 with `Retry-After: 5` and with an HTTP date 5s ahead give a 5s wait; a past date gives 0s; no header, `soon` and `-1` give none; 500, a timeout, a refused connection and a truncated stream set their typed value; 401 and 404 set none.
+- AC28 (PROV-47): an `openai` fake sending `x-ratelimit-remaining-requests: 49` and `x-ratelimit-limit-requests: 60` reports 49 and 60 for requests and nothing for tokens, on a 200 and on a 429; an `anthropic` fake does the same with its own header names. No header, `many` and `-1` report nothing and the request still succeeds. An `ollama` fake sending the `openai` headers reports nothing.
+- AC29 (PROV-47, PROV-46): for each adapter, a 429 whose `Retry-After` is a date 5s ahead and whose body stalls 1.5s reports on arrival of the headers, before the stall ends, and gives a wait counted from then, not from the end of the body.

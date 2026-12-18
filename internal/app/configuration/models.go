@@ -13,10 +13,11 @@ type ModelsFile struct {
 
 // ProviderEntry holds provider settings. APIKey must never be printed (SEC-1).
 type ProviderEntry struct {
-	Type           string `json:"type"`                     // PROV-1
-	BaseURL        string `json:"baseUrl,omitempty"`        // PROV-2, PROV-3
-	APIKey         string `json:"apiKey"`                   // PROV-4
-	TimeoutSeconds *int   `json:"timeoutSeconds,omitempty"` // PROV-7
+	Type           string  `json:"type"`                     // PROV-1
+	BaseURL        string  `json:"baseUrl,omitempty"`        // PROV-2, PROV-3
+	APIKey         string  `json:"apiKey"`                   // PROV-4
+	TimeoutSeconds *int    `json:"timeoutSeconds,omitempty"` // PROV-7
+	Limits         []Limit `json:"limits,omitempty"`         // CFG-16
 }
 
 // ModelEntry is one user-declared model.
@@ -28,6 +29,7 @@ type ModelEntry struct {
 	// MaxOutputTokens limits the answer length when set (PROV-9).
 	MaxOutputTokens *int          `json:"maxOutputTokens,omitempty"`
 	Metadata        *UserMetadata `json:"metadata,omitempty"`
+	Limits          []Limit       `json:"limits,omitempty"` // CFG-16
 }
 
 // APIName returns the model name sent to the provider API (PROV-8).
@@ -97,6 +99,7 @@ func (m *ModelsFile) Validate() []FieldError {
 		if md.MaxOutputTokens != nil && *md.MaxOutputTokens <= 0 {
 			errs = append(errs, FieldError{p + ".maxOutputTokens", "must be a positive integer"})
 		}
+		errs = append(errs, validateLimits(p, md.Limits)...)
 		if md.Metadata != nil {
 			if r := md.Metadata.Pricing.Validate(); r != "" {
 				errs = append(errs, FieldError{p + ".metadata.pricing", r})

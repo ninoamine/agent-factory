@@ -11,6 +11,7 @@ import (
 
 	"github.com/ninoamine/agent-factory/internal/app/configuration"
 	"github.com/ninoamine/agent-factory/internal/app/sdd"
+	"github.com/ninoamine/agent-factory/internal/app/usage"
 	"github.com/ninoamine/agent-factory/internal/domain"
 )
 
@@ -319,6 +320,7 @@ var toolHelp = map[string]string{
 	"/suggest": "suggest a strategies.json: /suggest <cost|speed|capability>",
 	"/models":  "list configured models and their commands",
 	"/history": "list runs; /history delete <id>; /history clear",
+	"/usage":   "your use per model, declared limits, remaining and rate-limit status",
 	"/help":    "show this help",
 	"/sdd":     "spec-driven development: init, roadmap, plan, spec, spec-staged, spec-validate, implement, spec-review, review, last (/sdd lists them)",
 }
@@ -335,6 +337,38 @@ func helpLines() []line {
 		fmt.Fprintf(&b, "  %-10s %s\n", c, routingHelp[c])
 	}
 	return toLines(kindInfo, strings.TrimRight(b.String(), "\n"))
+}
+
+// usageLines renders the /usage table with aligned columns; no cell is cut
+// (TUI-89).
+func usageLines(r usage.Report, err error) []line {
+	var ls []line
+	for _, w := range r.Warnings {
+		ls = append(ls, toLines(kindWarning, w)...)
+	}
+	var widths []int
+	for _, row := range r.Rows {
+		for i, c := range row {
+			if i == len(widths) {
+				widths = append(widths, 0)
+			}
+			widths[i] = max(widths[i], ansi.StringWidth(c))
+		}
+	}
+	for _, row := range r.Rows {
+		var b strings.Builder
+		for i, c := range row {
+			b.WriteString(c)
+			if i < len(row)-1 {
+				b.WriteString(strings.Repeat(" ", widths[i]-ansi.StringWidth(c)+2))
+			}
+		}
+		ls = append(ls, toLines(kindInfo, b.String())...)
+	}
+	if r.Message != "" {
+		ls = append(ls, toLines(kindInfo, r.Message)...)
+	}
+	return withErr(ls, err)
 }
 
 // modelsLines lists each configured model with its id, provider and assigned

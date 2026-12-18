@@ -138,6 +138,7 @@ type Recorder interface {
 type Service struct {
 	Providers Resolver
 	History   Recorder
+	Usage     UsageReporter    // may be nil (EXEC-25)
 	Now       func() time.Time // defaults to time.Now
 	// Sleep waits d or until ctx is done (EXEC-19); nil means a real timer.
 	Sleep func(ctx context.Context, d time.Duration) error
@@ -169,11 +170,18 @@ func (s Service) RunSDD(ctx context.Context, cfg configuration.Config, d routing
 	for i := 0; ; i++ {
 		model := models[i]
 		a := s.attempt(ctx, cfg, d, model, sdd, out)
-		if d.Failover && a.passOn() && a.rec.Failure == FailureRateLimit &&
-			d.MaxWait > 0 && a.rec.Wait != nil && *a.rec.Wait <= d.MaxWait { // EXEC-19
-			secs := int64((*a.rec.Wait + time.Second - 1) / time.Second)
+		var wait *time.Duration // what is left of a rate-limit wait
+		if a.rec.Failure == FailureRateLimit && a.rec.Wait != nil {
+			left := *a.rec.Wait
+			if !a.arrived.IsZero() { // the body was read since the headers
+				left = max(0, left-s.now().Sub(a.arrived))
+			}
+			wait = &left
+		}
+		if d.Failover && a.passOn() && d.MaxWait > 0 && wait != nil && *wait <= d.MaxWait { // EXEC-19
+			secs := int64((*wait + time.Second - 1) / time.Second)
 			out.Notice(fmt.Sprintf("rate limited: waiting %ds before retrying %s (Ctrl+C to cancel)", secs, model))
-			if s.sleep(ctx, *a.rec.Wait) != nil || ctx.Err() != nil { // EXEC-20
+			if s.sleep(ctx, *wait) != nil || ctx.Err() != nil { // EXEC-20
 				rec := a.rec
 				rec.Status, rec.ErrorKind = StatusInterrupted, KindInterrupted
 				rec.Failure, rec.Wait, rec.Retryable = FailureNone, nil, false
@@ -206,6 +214,8 @@ type attempted struct {
 	rec    Record
 	reason string // redacted error reason
 	text   bool   // answer text was received
+	// arrived is when the response headers arrived, zero when none did.
+	arrived time.Time
 }
 
 // passOn reports a failure that a later attempt may follow (EXEC-18).
@@ -223,10 +233,13 @@ func (s Service) attempt(ctx context.Context, cfg configuration.Config, d routin
 		rec.Status, rec.ErrorKind = StatusError, KindModelUnavailable
 		out.Error(format(KindModelUnavailable, redact(err.Error(), cfg)))
 		s.record(ctx, cfg, rec, out)
+		s.report(rec, &headers{})
 		return attempted{rec: rec}
 	}
 
 	var reason string
+	var head headers
+	ctx = WithHeaders(ctx, func(l RateLimits) { head.set(l, s.now()) })
 	resp, execErr, abandoned, gotText := call(ctx, adapter, modelID, d.Prompt, out)
 	switch {
 	case abandoned || isKind(execErr, KindInterrupted) || (execErr != nil && ctx.Err() != nil):
@@ -263,7 +276,26 @@ func (s Service) attempt(ctx context.Context, cfg configuration.Config, d routin
 		out.Notice(FormatUsage(string(model), resp.Usage)) // EXEC-5; no cost (EXEC-6)
 	}
 	s.record(ctx, cfg, rec, out)
-	return attempted{rec: rec, reason: reason, text: gotText}
+	s.report(rec, &head)
+	_, arrived := head.get()
+	return attempted{rec: rec, reason: reason, text: gotText, arrived: arrived}
+}
+
+// report tells the usage service how an attempt ended (EXEC-25).
+func (s Service) report(rec Record, head *headers) {
+	if s.Usage == nil {
+		return
+	}
+	limits, at := head.get()
+	if at.IsZero() {
+		at = s.now() // no response headers arrived
+	}
+	limited := rec.Failure == FailureRateLimit
+	o := Observation{Model: rec.Model, At: at, Success: rec.Status == StatusSuccess, RateLimited: limited, Limits: limits}
+	if limited {
+		o.Wait = rec.Wait
+	}
+	s.Usage.Report(o)
 }
 
 func (s Service) sleep(ctx context.Context, d time.Duration) error {

@@ -66,6 +66,7 @@ func (a *ollamaAdapter) Stream(ctx context.Context, modelID, prompt string, onCh
 		return execution.Response{}, err
 	}
 	defer req.finish()
+	execution.ReportHeaders(ctx, execution.RateLimits{}) // no values, but the arrival time (PROV-47)
 	if !ok2xx(req.resp.StatusCode) {
 		return execution.Response{}, a.statusErr(req, m)
 	}

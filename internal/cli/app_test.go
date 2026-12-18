@@ -21,6 +21,7 @@ import (
 	"github.com/ninoamine/agent-factory/internal/app/routing"
 	"github.com/ninoamine/agent-factory/internal/app/sdd"
 	"github.com/ninoamine/agent-factory/internal/app/strategies"
+	"github.com/ninoamine/agent-factory/internal/app/usage"
 )
 
 const secret = "sk-test-SECRET"
@@ -86,6 +87,8 @@ type fakeBackend struct {
 	adapter  execution.Adapter
 
 	suggestText string
+	usageReport usage.Report
+	usageArgs   []string
 	recorder    execution.Recorder // run history, when a test needs it
 	noRedo      bool               // redo is refused at the prompt (SDD-77)
 	stale       bool               // the proposal is out of date (SDD-143)
@@ -126,6 +129,11 @@ func fixtureConfig() configuration.Config {
 func newBackend(a execution.Adapter) *fakeBackend {
 	cfg := fixtureConfig()
 	return &fakeBackend{cfg: cfg, adapter: a, startup: Startup{Summary: cfg.Summary()}}
+}
+
+func (b *fakeBackend) Usage(_ context.Context, args string) (usage.Report, error) {
+	b.usageArgs = append(b.usageArgs, args)
+	return b.usageReport, nil
 }
 
 func (b *fakeBackend) Load(ctx context.Context) (Startup, error) {

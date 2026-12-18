@@ -77,6 +77,7 @@ func (a *anthropicAdapter) Stream(ctx context.Context, modelID, prompt string, o
 		return execution.Response{}, err
 	}
 	defer req.finish()
+	execution.ReportHeaders(ctx, readLimits(req.resp.Header, anthropicHeaders)) // PROV-47
 	if !ok2xx(req.resp.StatusCode) {
 		return execution.Response{}, a.statusErr(req, m)
 	}
