@@ -15,6 +15,7 @@ import (
 	"github.com/ninoamine/agent-factory/internal/app/metadata"
 	"github.com/ninoamine/agent-factory/internal/app/sdd"
 	"github.com/ninoamine/agent-factory/internal/app/strategies"
+	"github.com/ninoamine/agent-factory/internal/app/usage"
 	"github.com/ninoamine/agent-factory/internal/cli"
 	"github.com/ninoamine/agent-factory/internal/infra/editor"
 	"github.com/ninoamine/agent-factory/internal/infra/gitcli"
@@ -46,12 +47,14 @@ func run() error {
 	registry.Version = version
 	hist := &history.Service{Store: storage.HistoryFile{Path: filepath.Join(dir, "history.jsonl"), Writer: writer}}
 
+	limits := &usage.Service{History: hist} // /usage values, in memory only (USAGE-13)
 	b := &backend{
+		usage:    limits,
 		dir:      dir,
 		registry: registry,
 		reader:   files,
 		metadata: metadata.Service{Reader: files, Writer: writer, Fetcher: registry},
-		exec:     execution.Service{Providers: registry, History: hist},
+		exec:     execution.Service{Providers: registry, History: hist, Usage: limits},
 		history:  hist,
 		suggest:  strategies.Service{Reader: files},
 	}

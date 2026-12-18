@@ -252,6 +252,8 @@ You can edit the file freely first, for example to force a different model on on
 
 `/history` lists past runs (model, token counts, status; never your prompts or answers).
 
+`/usage` shows how much you have used each model, against any `limits` you declare in `models.json`, and whether it is rate limited. See [Usage and limits](../README.md#usage-and-limits).
+
 ### Keys
 
 Enter sends. Up/Down recall previously sent lines (kept in memory only, lost on exit). PgUp/PgDn scroll. Ctrl+C cancels a running request (exits when idle). Ctrl+D on an empty input exits.

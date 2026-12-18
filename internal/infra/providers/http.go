@@ -309,6 +309,8 @@ func (b *base) retryAfter(v string) *time.Duration {
 // response body is read up to 64 KiB (PROV-31).
 func (b *base) statusErr(r *request, model modelInfo) error {
 	resp := r.resp
+	// Read before the body: a slow one must not shorten a date wait (PROV-46).
+	wait := b.retryAfter(resp.Header.Get("Retry-After"))
 	raw := readLimited(r.body)
 	if r.parent.Err() != nil {
 		return &execution.Error{Kind: execution.KindInterrupted, Err: r.parent.Err()}
@@ -331,7 +333,7 @@ func (b *base) statusErr(r *request, model modelInfo) error {
 		err := mark(fail(execution.KindProviderFailure, "%s", s), execution.FailureRateLimit)
 		var e *execution.Error
 		if errors.As(err, &e) {
-			e.Wait = b.retryAfter(resp.Header.Get("Retry-After"))
+			e.Wait = wait
 		}
 		return err
 	}

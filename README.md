@@ -72,6 +72,7 @@ Tool commands:
 | `/suggest <cost\|speed\|capability>` | show a suggested `strategies.json` |
 | `/refresh` | reload both files and refresh metadata |
 | `/history` | list runs; `/history delete <id>`; `/history clear` (asks to confirm) |
+| `/usage` | your use per model, declared limits, what remains and rate-limit status (see below); no model call |
 | `/sdd` | spec-driven development in the current directory (see below) |
 
 Keys: Enter sends, Up/Down recall previously sent lines (kept in memory only), PgUp/PgDn or the mouse wheel scroll the output, Ctrl+C cancels a running request (or exits when idle), Ctrl+D on an empty input exits. The input prompt shows when a request is running or an answer is expected (windows too narrow for it show `> `).
@@ -163,13 +164,32 @@ A command in `strategies.json` may list several models. Only the first is used u
 
 With failover on:
 
-- On HTTP 429 with a `Retry-After` of at most `maxWaitSeconds` (0 to 300, default 30; 0 never waits), the tool shows the wait, then retries the same model once. Ctrl+C stops the wait.
+- On HTTP 429 with at most `maxWaitSeconds` left of its `Retry-After`, counted from when the response headers arrived (0 to 300, default 30; 0 never waits), the tool shows the wait, then retries the same model once. Ctrl+C stops the wait.
 - A model that is still rate limited, or fails with HTTP 5xx, a timeout, an unreachable provider or a broken stream, is followed by the next one in your order, each in one turn. Every switch is shown. When all fail, each model is listed with its reason.
 - There is no switch once answer text has arrived (hidden `/sdd` file content included), nor after a rejected key, an unknown model, another HTTP error, the output limit or a cancel.
 - Each request made is one line in `history.jsonl`.
 - `spec-validate <id> auto` does not add its own retry.
 
 **Your prompt, and for `/sdd` your file context, may be sent to every provider in the list.** The same model cannot be listed twice. Failover can be used with a single model, for the wait and retry alone. The configuration summary shows `(failover)`, or which listed models are not used. `/suggest` proposes one model per command and no failover.
+
+## Usage and limits
+
+`/usage` shows one row per model and declared limit: your own use, the limit, what remains and the status. It calls no model.
+
+Limits are optional, on a model or a provider (shared by all its models) in `models.json`. They are for display only and never block a request:
+
+```json
+"limits": [
+  { "unit": "tokens", "max": 1000000, "windowSeconds": 3600 },
+  { "unit": "requests", "max": 60, "windowSeconds": 60 }
+]
+```
+
+`unit` is `tokens` or `requests`, `max` is at least 1 and `windowSeconds` is 1 to 31536000. All three are required.
+
+- **Your use** counts what `history.jsonl` holds, over a sliding window: not deleted entries, not calls made with other tools, not a request still running. A model without `limits` shows tokens over the last hour.
+- **Remaining** is what the provider last reported in its rate-limit response headers (Anthropic and OpenAI-compatible; not Ollama), with its age. Its time window may differ from yours. It is never computed from your limit.
+- **Status** is `ok`, `limited` or `unknown` (nothing observed yet). Remaining and status are kept in memory only and cleared by a successful `/refresh`.
 
 ## Upgrading
 

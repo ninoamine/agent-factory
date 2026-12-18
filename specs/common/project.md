@@ -23,7 +23,7 @@ Interactive terminal app: center area for tool and model output, bottom input bo
 | Term | Meaning |
 |---|---|
 | routing command | `/fast`, `/code`, `/reason`, `/creative`; selects the model for one request |
-| tool command | `/refresh`, `/suggest`, `/models`, `/history`, `/help`; controls the app, never routed |
+| tool command | `/refresh`, `/suggest`, `/models`, `/history`, `/usage` (V2, ROUTE-16), `/help`; controls the app, never routed |
 | API metadata | model info fetched from the provider |
 | user metadata | optional model info the user writes in `models.json`; wins over API metadata |
 | strategy | one global optimization goal: cost, speed, or capability |

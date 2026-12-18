@@ -53,3 +53,6 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - ROUTE-15 A routed result, from a request or from ROUTE-13, MUST carry an ordered list of model references: the first listed model only when `failover` is absent or false; every listed model, in the user's order, when true, with the command's `maxWaitSeconds` (CFG-13). ROUTE MUST NOT call a provider, wait or choose again after a failure (ROUTE-8).
 
 - AC8 (ROUTE-15, ROUTE-13): `/code` with `["a", "b"]` and `failover: true` resolves to `a`, `b` in that order, with or without a prompt; with `failover` absent it resolves to `a` only.
+- ROUTE-16 `/usage` MUST be handled as a tool command before routing (extends ROUTE-7), and MUST NOT be sent to a model.
+
+- AC9 (ROUTE-16): `/usage` never reaches routing.

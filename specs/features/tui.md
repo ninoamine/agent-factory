@@ -2,7 +2,7 @@
 id: TUI
 status: implemented
 version: V1 (+V2 amendments)
-depends_on: [CFG, META, STRAT, ROUTE, EXEC, HIST, REFRESH]
+depends_on: [CFG, META, STRAT, ROUTE, EXEC, HIST, REFRESH, USAGE]
 modules: [cmd/agent-factory, internal/cli]
 ---
 # TUI
@@ -289,3 +289,13 @@ Open questions for TUI-77: none.
 - TUI-86 `/models` MUST list an enabled command for the first listed model only, or for every listed model when `failover` is true (amends TUI-9, CFG-15). A command unusable by CFG-10 is listed as before.
 
 - AC84 (TUI-86): `/code` with `["a", "b"]` is listed for `a` only; with `failover: true`, for both.
+
+### Usage (issue #66, D-073)
+
+- TUI-87 `/help` MUST list `/usage` (extends TUI-8).
+- TUI-88 `/usage` MUST run normally while a request runs (extends TUI-13) and while an SDD subcommand runs (extends TUI-27). It shows no working indicator of its own. At a prompt that takes the next line as its answer (TUI-19, TUI-25), it is an answer like any other line.
+- TUI-89 The `/usage` table MUST be rendered with aligned columns, padded with spaces. A row wider than the window wraps as TUI-22; no cell is cut.
+
+- AC85 (TUI-87): `/help` lists `/usage`.
+- AC86 (TUI-88): during a fake stream and during a fake SDD run, `/usage` prints its table, the stream keeps going and the provider is called only once.
+- AC87 (TUI-89): at 160 columns, each column of a two-model table starts at the same position in every row; at 40 columns every cell's full text is still present.

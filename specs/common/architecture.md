@@ -5,7 +5,7 @@ Modular monolith, one local process. Layers depend downward only: `cli` to `appl
 | Layer | Contains | Must not |
 |---|---|---|
 | cli | TUI rendering, input parsing, Ctrl+C | hold business logic |
-| application | configuration, model registry, metadata, strategies, routing, execution, history services | import provider SDKs |
+| application | configuration, model registry, metadata, strategies, routing, execution, history, usage services | import provider SDKs |
 | domain | model, provider, metadata, strategy, routing command, request, result, history entry | import UI or provider libs; do I/O |
 | infrastructure | provider adapters, JSON/JSONL storage, atomic writer, logging | leak SDK types upward |
 
@@ -32,7 +32,7 @@ Methods: `identify()`, `fetchMetadata()` (optional), `execute(prompt)`, `stream(
 cmd/agent-factory/main.go
 internal/
   cli/       app.go, commands/, components/              (layer: cli)
-  app/       configuration/ models/ metadata/ strategies/ routing/ execution/ history/ sdd/   (layer: application)
+  app/       configuration/ models/ metadata/ strategies/ routing/ execution/ history/ usage/ sdd/   (layer: application)
   domain/    model.go provider.go strategy.go routingcommand.go request.go
   infra/     providers/ storage/ logging/ editor/ gitcli/                (layer: infrastructure)
 test/        integration tests (unit tests live beside code as *_test.go)

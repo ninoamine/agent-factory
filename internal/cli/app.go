@@ -21,6 +21,7 @@ import (
 	"github.com/ninoamine/agent-factory/internal/app/history"
 	"github.com/ninoamine/agent-factory/internal/app/routing"
 	"github.com/ninoamine/agent-factory/internal/app/sdd"
+	"github.com/ninoamine/agent-factory/internal/app/usage"
 	"github.com/ninoamine/agent-factory/internal/domain"
 )
 
@@ -55,6 +56,8 @@ type Backend interface {
 	History(ctx context.Context, args string) (HistoryReply, error)
 	// HistoryMutates reports whether the /history arguments delete data (TUI-15).
 	HistoryMutates(args string) bool
+	// Usage runs /usage; it calls no provider (USAGE-1).
+	Usage(ctx context.Context, args string) (usage.Report, error)
 	// SDDKind returns the subcommand name when /sdd args run a model, else "" (SDD-40).
 	SDDKind(args string) string
 	// SDD runs a /sdd command; out receives streamed model output.
@@ -586,6 +589,11 @@ func (m *Model) tool(name, args string) (tea.Model, tea.Cmd) {
 		}
 	case "/sdd":
 		return m, m.sddStart(args)
+	case "/usage": // runs during requests and SDD runs (TUI-88)
+		return m, func() tea.Msg {
+			r, err := b.Usage(context.Background(), args)
+			return toolMsg{lines: usageLines(r, err)}
+		}
 	case "/refresh":
 		if m.sdd != "" {
 			m.add(kindError, "/refresh is refused while /sdd "+m.sdd+" is active")

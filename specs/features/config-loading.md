@@ -64,3 +64,9 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - CFG-15 In the CFG-7 summary, a command with `failover` MUST be followed by `(failover)`. A command without it that lists several models MUST show the first, then `(not used without failover: <the others>)`.
 
 - AC11 (CFG-15): `["a", "b"]` shows `/code -> a (not used without failover: b)`; with `failover: true`, `/code -> a, b (failover)`; one model and no `failover` shows `/code -> a`.
+
+### Declared limits (issue #66, D-073)
+
+- CFG-16 A model entry and a provider entry in `models.json` MAY have `limits`: a list of objects, each with exactly `unit` (`tokens` or `requests`), `max` (integer of at least 1) and `windowSeconds` (integer from 1 to 31536000), all required. An absent, `null` or empty list means no declared limit. Any other type or value, or two entries of one list with the same `unit` and `windowSeconds`, MUST be a CFG-5 error naming the file and the field. Limits are for display only (USAGE-18).
+
+- AC12 (CFG-16): `"limits": [{"unit": "tokens", "max": 1000000, "windowSeconds": 3600}, {"unit": "requests", "max": 60, "windowSeconds": 60}]` loads on a model and on a provider. On the first model, `"unit": "words"` gives an error naming `models.json` and `models[0].limits[0].unit`; `"max": 0`, `"max": 1.5`, a missing `windowSeconds` and a repeated unit and window each give an error naming the file and the field. On provider `p`, the path starts with `providers.p.limits`.
