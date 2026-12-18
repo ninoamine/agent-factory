@@ -274,6 +274,13 @@ func TestSTRAT8_ModelReuseAndD004(t *testing.T) {
 			t.Error(errs)
 		}
 	})
+	t.Run("STRAT-8 never proposes failover or a wait", func(t *testing.T) {
+		s, _ := Suggest("cost", sampleEntries())
+		data, err := json.Marshal(s.File())
+		if err != nil || strings.Contains(string(data), "failover") || strings.Contains(string(data), "maxWaitSeconds") {
+			t.Fatal(err, string(data))
+		}
+	})
 	t.Run("STRAT-8 models without metadata are never suggested", func(t *testing.T) {
 		s, _ := Suggest("capability", []metadata.Entry{{ID: "nothing"}})
 		for _, a := range s.Assignments {

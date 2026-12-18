@@ -34,7 +34,7 @@ Directory: `$AGENT_FACTORY_HOME` if set, else `~/.agent-factory/`.
   "strategy": "capability",
   "commands": {
     "/fast": { "enabled": true, "models": ["provider-a/model-x"] },
-    "/code": { "enabled": true, "models": [] }
+    "/code": { "enabled": true, "failover": true, "maxWaitSeconds": 30, "models": ["provider-a/model-x", "provider-b/model-y"] }
   }
 }
 ```
@@ -53,3 +53,4 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
   `plan` and `spec-staged` are also valid keys (CFG-12).
 - FILE-5 Project files (`AGENTS.md`, `specs/**`, and source files under a feature's `modules`) are owned by the user and written only through approved proposals, or by `implement` after its checks (SDD-35, SDD-46, SDD-101..103, D-059). They never contain API keys.
 - FILE-6 `history.jsonl` lines MAY carry an `sdd` field (HIST-11).
+- FILE-7 A command in `strategies.json` MAY list several models and MAY carry `failover` and `maxWaitSeconds` (CFG-13, CFG-14, D-072). Still user-owned, never written by the tool.

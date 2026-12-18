@@ -607,7 +607,7 @@ nothing was written
 next: /sdd spec-validate PRODUCTS
 ```
 
-The provider closed the connection before the answer was complete. The tool never switches models, and it only retries in `spec-validate <id> auto`. What to do:
+The provider closed the connection before the answer was complete. Unless the command has [failover](../README.md#rate-limits-and-failover) on, the tool never switches models, and it only retries in `spec-validate <id> auto`. With failover on, it moves to the next model only if no text had arrived. What to do:
 
 - Run the same command again; this is often a passing problem.
 - For `spec-validate`, run all the parts with one command:

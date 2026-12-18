@@ -16,7 +16,7 @@ Goal: turn an explicit routing command into exactly one model, or a clear refusa
 - ROUTE-3 MUST NOT infer a command from the prompt. MUST NOT choose a default model.
 - ROUTE-4 If the command is missing, unknown, disabled, or unassigned: explain which, list available commands, and MUST NOT execute.
 - ROUTE-5 MUST remove the routing command from the prompt before forwarding the rest.
-- ROUTE-6 MUST select exactly one model per request. With several assigned models, use the first listed (D-004, proposed).
+- ROUTE-6 MUST select exactly one model per request. With several assigned models, use the first listed. V2: with `failover: true` the later ones are candidates for later attempts only (ROUTE-15, EXEC-18).
 - ROUTE-7 Tool commands (`/refresh`, `/suggest`, `/models`, `/history`, `/help`) MUST be handled before routing and never sent to a model.
 - ROUTE-8 The routing engine MUST return a model reference only. It MUST NOT call or import provider code (ARCH-1).
 - ROUTE-9 Requests are independent: no conversation context (D-008).
@@ -25,7 +25,7 @@ Goal: turn an explicit routing command into exactly one model, or a clear refusa
 
 ## Out of scope
 
-Automatic classification, fallback, model ranking at runtime, custom commands.
+Automatic classification, performing fallback (EXEC-18 does it; ROUTE only lists candidates, ROUTE-15), model ranking at runtime, custom commands.
 
 ## Acceptance criteria
 
@@ -50,3 +50,6 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - ROUTE-14 ROUTE-9 is unchanged for normal requests; SDD prompts carry file context (SDD-44).
 
 - AC6 (ROUTE-12): `/sdd init` never reaches routing. AC7 (ROUTE-13): resolving `/code` returns its first model; a disabled `/code` returns the ROUTE-4 reason.
+- ROUTE-15 A routed result, from a request or from ROUTE-13, MUST carry an ordered list of model references: the first listed model only when `failover` is absent or false; every listed model, in the user's order, when true, with the command's `maxWaitSeconds` (CFG-13). ROUTE MUST NOT call a provider, wait or choose again after a failure (ROUTE-8).
+
+- AC8 (ROUTE-15, ROUTE-13): `/code` with `["a", "b"]` and `failover: true` resolves to `a`, `b` in that order, with or without a prompt; with `failover` absent it resolves to `a` only.

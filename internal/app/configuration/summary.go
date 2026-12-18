@@ -38,6 +38,12 @@ func (c Config) Summary() string {
 			continue
 		}
 		entry := fmt.Sprintf("%s -> %s", name, strings.Join(a.Models, ", "))
+		switch { // CFG-15
+		case a.Failover:
+			entry += " (failover)"
+		case len(a.Models) > 1:
+			entry = fmt.Sprintf("%s -> %s (not used without failover: %s)", name, a.Models[0], strings.Join(a.Models[1:], ", "))
+		}
 		if reason, bad := c.Unusable[name]; bad {
 			entry += " (unusable: " + reason + ")"
 		}

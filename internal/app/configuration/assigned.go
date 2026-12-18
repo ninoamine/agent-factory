@@ -12,7 +12,11 @@ func (c Config) AssignedCommands(modelID string) []string {
 		if !ok || !a.Enabled {
 			continue
 		}
-		for _, id := range a.Models {
+		ids := a.Models
+		if !a.Failover && len(ids) > 1 { // only the first is reachable (TUI-86)
+			ids = ids[:1]
+		}
+		for _, id := range ids {
 			if id == modelID {
 				out = append(out, cmd)
 				break

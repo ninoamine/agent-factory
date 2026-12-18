@@ -15,8 +15,8 @@ Modular monolith, one local process. Layers depend downward only: `cli` to `appl
 - ARCH-2 Provider integrations MUST be replaceable behind one internal adapter interface.
 - ARCH-3 `cli` MUST NOT contain routing, strategy, or configuration logic.
 - ARCH-4 Strategy generation MUST NOT execute requests or write files.
-- ARCH-5 Each request MUST select exactly one model.
-- ARCH-6 Provider failures MUST NOT trigger fallback.
+- ARCH-5 Each request MUST select exactly one model. V2: with `failover: true` (D-072) a request MAY make several attempts in turn, each on exactly one model (EXEC-16).
+- ARCH-6 Provider failures MUST NOT trigger fallback. V2: the only exception is the opt-in failover of EXEC-18 (D-072).
 - ARCH-7 The tool MUST NOT write `models.json` or `strategies.json`.
 - ARCH-8 Core logic MUST be testable without network or real credentials.
 - ARCH-9 Provider SDK types MUST NOT appear in domain or routing code.

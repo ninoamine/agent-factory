@@ -18,7 +18,7 @@ Goal: show a suggested `strategies.json` the user can copy-paste. The tool chang
 - STRAT-5 capability: pick the best match per routing command from metadata and user metadata.
 - STRAT-6 MUST show a short reason per assignment as text OUTSIDE the JSON block so the pasted JSON stays valid.
 - STRAT-7 If no suitable model is known for a command, leave it unassigned (empty list) and say so.
-- STRAT-8 Reuse of a model across commands is allowed. At most one model per command (D-004, CFG-5).
+- STRAT-8 Reuse of a model across commands is allowed. `/suggest` MUST propose at most one model per command and MUST NOT emit `failover` or `maxWaitSeconds` (D-072). A user's file MAY list more (CFG-14).
 - STRAT-9 MUST NOT write any file. MUST NOT execute a request (ARCH-4).
 - STRAT-10 MUST end with: paste into `<dir>/strategies.json`, then run `/refresh`.
 - STRAT-11 The JSON block MUST pass the `strategies.json` schema (CFG-5).

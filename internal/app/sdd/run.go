@@ -125,7 +125,7 @@ func (j *job) prompt() (string, error) {
 	return b.String(), nil
 }
 
-// execute runs the model once (SDD-39) and turns its answer into a verdict
+// execute makes one model run (SDD-39, SDD-184) and turns its answer into a verdict
 // and/or a proposal waiting for approval.
 func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Reply, error) {
 	if j.snap == nil { // the text the model is sent, kept once for SDD-143

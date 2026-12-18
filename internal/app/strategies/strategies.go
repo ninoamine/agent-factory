@@ -63,8 +63,8 @@ type Suggestion struct {
 	Assignments []Assignment
 }
 
-// File builds the strategies.json content. At most one model per command
-// (D-004); unassigned commands are disabled with an empty list (STRAT-7).
+// File builds the strategies.json content. It proposes at most one model
+// per command and no failover (STRAT-8); unassigned commands are disabled with an empty list (STRAT-7).
 func (s Suggestion) File() configuration.StrategiesFile {
 	f := configuration.StrategiesFile{Strategy: s.Strategy, Commands: map[string]configuration.CommandAssignment{}}
 	for _, a := range s.Assignments {

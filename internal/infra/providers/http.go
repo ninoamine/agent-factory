@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +43,7 @@ type base struct {
 	version  string
 	models   map[string]modelInfo // by model id
 	client   *http.Client
+	now      func() time.Time // for Retry-After dates (PROV-46)
 
 	reachHint string // advice appended when the provider cannot be reached
 	pullHint  bool   // model_unavailable advises "ollama pull" (Ollama only)
@@ -62,6 +64,7 @@ func newBase(provider, baseURL, apiKey string, timeout time.Duration, version st
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		active: map[*request]struct{}{},
+		now:    time.Now,
 	}
 }
 
@@ -213,12 +216,13 @@ func (b *base) transportErr(r *request, err error) error {
 	if b.hint() != "" {
 		hint = "; " + b.hint()
 	}
-	return fail(execution.KindProviderFailure, "cannot reach %q at %s: %s%s",
-		b.provider, redactedURL(b.baseURL), b.scrub(oneLine(err.Error())), hint)
+	return mark(fail(execution.KindProviderFailure, "cannot reach %q at %s: %s%s",
+		b.provider, redactedURL(b.baseURL), b.scrub(oneLine(err.Error())), hint), execution.FailureUnreachable)
 }
 
 func (b *base) timeoutErr() error {
-	return retryable(fail(execution.KindProviderFailure, "no response from %q for %ds", b.provider, int(b.timeout/time.Second)))
+	err := fail(execution.KindProviderFailure, "no response from %q for %ds", b.provider, int(b.timeout/time.Second))
+	return retryable(mark(err, execution.FailureTimeout))
 }
 
 // hint is extra advice for a provider that cannot be reached; set per adapter.
@@ -243,7 +247,8 @@ func (b *base) streamErr(r *request, err error) error {
 }
 
 func (b *base) streamFailed(reason string) error {
-	return retryable(fail(execution.KindProviderFailure, "%q stream failed: %s", b.provider, b.scrub(reason)))
+	err := fail(execution.KindProviderFailure, "%q stream failed: %s", b.provider, b.scrub(reason))
+	return retryable(mark(err, execution.FailureStream))
 }
 
 // limitErr is the error of a stream that carried the output-limit signal
@@ -270,6 +275,36 @@ func retryable(err error) error {
 	return err
 }
 
+// mark sets the typed cause of a failure (PROV-46).
+func mark(err error, f execution.Failure) error {
+	var e *execution.Error
+	if errors.As(err, &e) {
+		e.Failure = f
+	}
+	return err
+}
+
+// retryAfter reads Retry-After as whole seconds or an HTTP date; nil when it
+// is absent or anything else (PROV-46).
+func (b *base) retryAfter(v string) *time.Duration {
+	v = strings.TrimSpace(v)
+	var d time.Duration
+	if v != "" && strings.Trim(v, "0123456789") == "" {
+		n, err := strconv.ParseInt(v, 10, 32)
+		if err != nil {
+			return nil
+		}
+		d = time.Duration(n) * time.Second
+	} else {
+		at, err := http.ParseTime(v)
+		if err != nil {
+			return nil
+		}
+		d = max(0, at.Sub(b.now()))
+	}
+	return &d
+}
+
 // statusErr maps a non-2xx response to a normalized error (PROV-28). The
 // response body is read up to 64 KiB (PROV-31).
 func (b *base) statusErr(r *request, model modelInfo) error {
@@ -278,9 +313,8 @@ func (b *base) statusErr(r *request, model modelInfo) error {
 	if r.parent.Err() != nil {
 		return &execution.Error{Kind: execution.KindInterrupted, Err: r.parent.Err()}
 	}
-	if errors.Is(context.Cause(r.ctx), errIdle) {
-		return b.timeoutErr()
-	}
+	// A body that stalls does not hide the status: a rejected key must not look
+	// like a timeout, which failover would act on (PROV-46).
 	msg := b.providerMessage(raw)
 	code := resp.StatusCode
 	switch {
@@ -294,12 +328,21 @@ func (b *base) statusErr(r *request, model modelInfo) error {
 		if ra := oneLine(resp.Header.Get("Retry-After")); ra != "" {
 			s += ", retry after " + cut(b.scrub(ra), 40)
 		}
-		return fail(execution.KindProviderFailure, "%s", s)
+		err := mark(fail(execution.KindProviderFailure, "%s", s), execution.FailureRateLimit)
+		var e *execution.Error
+		if errors.As(err, &e) {
+			e.Wait = b.retryAfter(resp.Header.Get("Retry-After"))
+		}
+		return err
 	}
-	if msg == "" {
-		return fail(execution.KindProviderFailure, "%q returned HTTP %d", b.provider, code)
+	err := fail(execution.KindProviderFailure, "%q returned HTTP %d", b.provider, code)
+	if msg != "" {
+		err = fail(execution.KindProviderFailure, "%q returned HTTP %d: %s", b.provider, code, msg)
 	}
-	return fail(execution.KindProviderFailure, "%q returned HTTP %d: %s", b.provider, code, msg)
+	if code >= 500 && code < 600 {
+		return mark(err, execution.FailureServer)
+	}
+	return err
 }
 
 // modelMissing reports a provider message saying the model does not exist
