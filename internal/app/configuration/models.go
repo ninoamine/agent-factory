@@ -13,11 +13,12 @@ type ModelsFile struct {
 
 // ProviderEntry holds provider settings. APIKey must never be printed (SEC-1).
 type ProviderEntry struct {
-	Type           string  `json:"type"`                     // PROV-1
-	BaseURL        string  `json:"baseUrl,omitempty"`        // PROV-2, PROV-3
-	APIKey         string  `json:"apiKey"`                   // PROV-4
-	TimeoutSeconds *int    `json:"timeoutSeconds,omitempty"` // PROV-7
-	Limits         []Limit `json:"limits,omitempty"`         // CFG-16
+	Type           string     `json:"type"`                     // PROV-1
+	BaseURL        string     `json:"baseUrl,omitempty"`        // PROV-2, PROV-3
+	APIKey         string     `json:"apiKey"`                   // PROV-4
+	TimeoutSeconds *int       `json:"timeoutSeconds,omitempty"` // PROV-7
+	Limits         []Limit    `json:"limits,omitempty"`         // CFG-16
+	Usage          *UsageSpec `json:"usage,omitempty"`          // CFG-17
 }
 
 // ModelEntry is one user-declared model.

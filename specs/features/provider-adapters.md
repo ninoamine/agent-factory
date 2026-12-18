@@ -99,7 +99,33 @@ Goal: ship built-in adapters so a routed request really reaches an Anthropic, Op
 
 - PROV-47 An execution adapter MUST report, as soon as the response headers arrive, so that a later failure or cancel does not lose them, the remaining value and the limit for `requests` and for `tokens` read from the response headers, for any HTTP status. The headers are, for `anthropic`, `anthropic-ratelimit-<unit>-remaining` and `anthropic-ratelimit-<unit>-limit`; for `openai`, `x-ratelimit-remaining-<unit>` and `x-ratelimit-limit-<unit>`. `ollama` reports none. A header that is absent or not a non-negative whole number MUST be treated as not given, with no error or warning. The values MUST NOT change the outcome of the request.
 
+### Usage endpoint (V2, issue #67, D-074)
+
+- PROV-48 For a provider with a `usage` block (CFG-17), the usage endpoint call MUST be one `GET` with no body, to `usage.path` resolved from the root of the `baseUrl` host: same scheme, host and port, without the path part of `baseUrl`. It MUST send the provider type's authentication headers (PROV-13, PROV-15, PROV-16; for `anthropic`, `anthropic-version` too) and PROV-18. PROV-10, PROV-19 (no redirect followed) and PROV-21 apply. It MUST NOT be retried.
+- PROV-49 The whole call, from sending to the end of the body, MUST be limited to 10 seconds. `timeoutSeconds` (PROV-7) and PROV-20 do not apply. Cancelling the context MUST close the connection.
+- PROV-50 At most 1 MiB of the body MUST be accepted, counted after any decompression. A larger body is a failure; no part of it is used.
+- PROV-51 A failed call MUST give one of these reasons, without any text from the response body (USAGE-32). PROV-30 and PROV-32 apply to `<cause>`.
+
+  | Condition | Reason |
+  |---|---|
+  | HTTP 3xx | `HTTP <n> (redirects are not followed)` |
+  | any other status outside 200 to 299 | `HTTP <n>` |
+  | PROV-49 limit reached | `no complete answer within 10s` |
+  | PROV-50 limit passed | `answer larger than 1 MiB` |
+  | body that is not exactly one JSON value | `answer is not valid JSON` |
+  | connection refused, DNS, TLS or read error | `cannot read it: <cause>` |
+  | no mapping finds its items (PROV-53) | `no list at mappings[<i>].items`, for the first mapping |
+
+- PROV-52 Values MUST be read by following each dotted path (CFG-20) inside the item. An absent key or a `null` on the way is a missing value; anything other than an object on the way is a value of the wrong type. The accepted types are:
+  - count fields: a JSON number that is whole, not negative and fits a signed 64-bit integer;
+  - `model`: non-empty text;
+  - `resetAt`: RFC 3339 text, or a JSON number that is whole, from 0 to 253402300799, read as Unix seconds.
+- PROV-53 The items of a mapping MUST be the elements of the list at `items`. Without `items`, they are the elements of the response when it is a list, else the response itself as the only item. When `items` does not lead to a list, that mapping has no items; if another mapping has found its items, the call succeeds with the warning `usage endpoint of "<provider>": no list at mappings[<i>].items`. An empty list is a list. An element that is not an object has only wrong-type values.
+
 ## Clarifications
+
+- The usage endpoint rules (PROV-48..53) are the same for every provider type and API format: what differs comes only from `models.json`. Some providers accept only a special key on their usage endpoint; with a key that is refused, `/usage` shows `HTTP 401` or `HTTP 403`.
+- Millisecond timestamps are above the `resetAt` range, so they are a wrong type, not a date far in the future.
 
 - Example provider entries:
 
@@ -165,3 +191,10 @@ All tests use `httptest` servers; no network, no real keys (TEST-2, ARCH-8).
 - AC27 (PROV-46): for each adapter, 429 with `Retry-After: 5` and with an HTTP date 5s ahead give a 5s wait; a past date gives 0s; no header, `soon` and `-1` give none; 500, a timeout, a refused connection and a truncated stream set their typed value; 401 and 404 set none.
 - AC28 (PROV-47): an `openai` fake sending `x-ratelimit-remaining-requests: 49` and `x-ratelimit-limit-requests: 60` reports 49 and 60 for requests and nothing for tokens, on a 200 and on a 429; an `anthropic` fake does the same with its own header names. No header, `many` and `-1` report nothing and the request still succeeds. An `ollama` fake sending the `openai` headers reports nothing.
 - AC29 (PROV-47, PROV-46): for each adapter, a 429 whose `Retry-After` is a date 5s ahead and whose body stalls 1.5s reports on arrival of the headers, before the stall ends, and gives a wait counted from then, not from the end of the body.
+- AC30 (PROV-48): `baseUrl` `<fake>/api/v1` and path `/v1/usage?period=day` send `GET /v1/usage?period=day` to the fake, with no body, the `User-Agent`, and `Authorization: Bearer <key>` for `openai` and `ollama` or `x-api-key` and `anthropic-version` for `anthropic`; without `apiKey`, no key header.
+- AC31 (PROV-48, PROV-51): a 302 to a second fake gives `HTTP 302 (redirects are not followed)` and the second fake receives no request. 401, 404, 429 and 500 give `HTTP <n>`, one request each, and the body text is not in the reason.
+- AC32 (PROV-49): with the limit shortened for the test, a fake that sends no headers, and one that sends a byte at a time without ending, both fail with the timeout reason; `timeoutSeconds: 300` changes nothing.
+- AC33 (PROV-50, PROV-51): a valid JSON body of exactly 1 MiB is accepted; one byte more gives `answer larger than 1 MiB`, also when sent compressed below 1 MiB. `{"a":`, an empty body, `<html>` and `{} {}` give `answer is not valid JSON`.
+- AC34 (PROV-52): for a count, `0`, `12` and `1.2e3` are read as 0, 12 and 1200; `-1`, `1.5`, `"12"`, `true`, `{}` and `1e30` are a wrong type; `null` and an absent key are missing. For the path `tokens.used`, `{"tokens": 5}` is a wrong type and `{}` is missing.
+- AC35 (PROV-52): `"2026-12-18T14:00:00Z"`, `"2026-12-18T15:00:00+01:00"` and `1797602400` are the same reset time; `"tomorrow"`, `"1797602400"` and `1797602400000` are a wrong type.
+- AC36 (PROV-53): `items: "data.rows"` reads `{"data": {"rows": [{}, {}]}}` as two items; with no `items`, `[{}, {}]` is two items and `{}` is one; `{"data": 5}` with the only mapping on `data` fails with `no list at mappings[0].items`; with a second mapping that finds its list, the call succeeds with one warning.

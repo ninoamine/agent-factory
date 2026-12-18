@@ -56,7 +56,10 @@ type Backend interface {
 	History(ctx context.Context, args string) (HistoryReply, error)
 	// HistoryMutates reports whether the /history arguments delete data (TUI-15).
 	HistoryMutates(args string) bool
-	// Usage runs /usage; it calls no provider (USAGE-1).
+	// UsageCallsEndpoints reports whether /usage with these arguments calls at
+	// least one usage endpoint (USAGE-20).
+	UsageCallsEndpoints(args string) bool
+	// Usage runs /usage; it calls no model (USAGE-1).
 	Usage(ctx context.Context, args string) (usage.Report, error)
 	// SDDKind returns the subcommand name when /sdd args run a model, else "" (SDD-40).
 	SDDKind(args string) string
@@ -92,6 +95,12 @@ type Model struct {
 
 	confirm *Confirmation
 	quit    bool
+
+	// /usage waiting on usage endpoints (TUI-90..92).
+	usageWaiting   bool
+	usageCancelled bool
+	usageCancel    context.CancelFunc
+	refreshes      int // /refresh commands that have not ended (TUI-92)
 
 	sdd      string // SDD subcommand running or waiting for approval (TUI-27)
 	approval bool   // the next submitted line answers the SDD approval prompt (TUI-25)
@@ -151,6 +160,8 @@ type (
 	runDoneMsg struct{}
 	tickMsg    struct{ id int } // advances the working indicator (TUI-34)
 	toolMsg    struct{ lines []line }
+	usageMsg   struct{ lines []line } // the output of a waiting /usage
+	refreshMsg struct{ lines []line }
 	confirmMsg struct{ c *Confirmation }
 	summaryMsg struct { // a completed part of a staged run (SDD-156)
 		lines []string
@@ -202,6 +213,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.out.closeLine()
 	case toolMsg:
 		m.addLines(msg.lines)
+	case refreshMsg:
+		m.refreshes--
+		m.addLines(msg.lines)
+	case usageMsg:
+		m.usageCancel()
+		m.usageWaiting, m.usageCancelled, m.usageCancel = false, false, nil
+		m.addLines(msg.lines)
 	case sddMsg:
 		m.onSDD(msg)
 	case summaryMsg:
@@ -231,6 +249,8 @@ func (m *Model) prompt() string {
 		p = "(y/n) > " // TUI-61
 	case m.approval:
 		p = "(" + m.answers + ") > " // TUI-62
+	case m.usageWaiting && !m.usageCancelled:
+		p = "(usage, Ctrl+C to cancel) > " // TUI-90
 	case m.running:
 		p = "(running, Ctrl+C to cancel) > " // TUI-63
 	}
@@ -310,6 +330,9 @@ func (m *Model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case m.approval: // TUI-25: Ctrl+C answers no
 			m.add(kindEcho, "> no")
 			return m, m.sddAnswer("no")
+		case m.usageWaiting && !m.usageCancelled: // TUI-91: only the endpoint calls
+			m.usageCancelled = true
+			m.usageCancel()
 		case m.running: // TUI-5
 			if m.runCancel != nil {
 				m.runCancel()
@@ -374,6 +397,9 @@ func (m *Model) exit() (tea.Model, tea.Cmd) {
 	}
 	if m.runCancel != nil {
 		m.runCancel()
+	}
+	if m.usageCancel != nil {
+		m.usageCancel()
 	}
 	m.quit = true
 	return m, tea.Quit
@@ -590,11 +616,12 @@ func (m *Model) tool(name, args string) (tea.Model, tea.Cmd) {
 	case "/sdd":
 		return m, m.sddStart(args)
 	case "/usage": // runs during requests and SDD runs (TUI-88)
-		return m, func() tea.Msg {
-			r, err := b.Usage(context.Background(), args)
-			return toolMsg{lines: usageLines(r, err)}
-		}
+		return m, m.usageStart(args)
 	case "/refresh":
+		if m.usageWaiting { // TUI-92
+			m.add(kindError, "/refresh is refused while /usage is running")
+			return m, nil
+		}
 		if m.sdd != "" {
 			m.add(kindError, "/refresh is refused while /sdd "+m.sdd+" is active")
 			return m, nil
@@ -603,9 +630,10 @@ func (m *Model) tool(name, args string) (tea.Model, tea.Cmd) {
 			m.add(kindError, "/refresh is refused while a request is running")
 			return m, nil
 		}
+		m.refreshes++
 		return m, func() tea.Msg {
 			o, err := b.Refresh(context.Background())
-			return toolMsg{lines: refreshLines(o, err)}
+			return refreshMsg{lines: refreshLines(o, err)}
 		}
 	case "/history":
 		if m.sdd != "" && b.HistoryMutates(args) {
@@ -630,6 +658,32 @@ func (m *Model) tool(name, args string) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
+}
+
+// usageStart runs /usage. It waits, and can be cancelled, only when endpoints
+// are called (TUI-90).
+func (m *Model) usageStart(args string) tea.Cmd {
+	if m.usageWaiting { // TUI-92
+		m.add(kindError, "/usage is already running")
+		return nil
+	}
+	b := m.backend
+	if !b.UsageCallsEndpoints(args) {
+		return func() tea.Msg {
+			r, err := b.Usage(context.Background(), args)
+			return toolMsg{lines: usageLines(r, err)}
+		}
+	}
+	if m.refreshes > 0 { // TUI-92: the adapters may already be the new ones
+		m.add(kindError, "/usage is refused while /refresh is running")
+		return nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.usageWaiting, m.usageCancel = true, cancel
+	return func() tea.Msg {
+		r, err := b.Usage(ctx, args)
+		return usageMsg{lines: usageLines(r, err)}
+	}
 }
 
 func (m *Model) add(k lineKind, text string) { m.addLines(toLines(k, text)) }

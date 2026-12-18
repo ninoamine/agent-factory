@@ -1,6 +1,7 @@
 // Package usage answers /usage: the user's own use from history, the declared
-// limits, what providers last reported and the rate-limit status. It never
-// calls a provider (USAGE-1) and never affects a request (USAGE-18).
+// limits, what providers last reported, the rate-limit status and what the
+// configured usage endpoints say. It calls no model (USAGE-1) and never affects
+// a request (USAGE-18).
 package usage
 
 import (
@@ -36,12 +37,19 @@ type Report struct {
 	Warnings []string
 	Rows     [][]string
 	Message  string
+	// The endpoint table, header row first, its title and the lines below it
+	// (USAGE-22, USAGE-28).
+	EndpointTitle string
+	EndpointRows  [][]string
+	EndpointNotes []string
 }
 
 // Service keeps the last values of each model in memory only (USAGE-13).
 type Service struct {
 	History History
 	Now     func() time.Time // defaults to time.Now
+	// Endpoints calls usage endpoints; nil when none can be called.
+	Endpoints Endpoints
 
 	mu     sync.Mutex
 	models map[domain.ModelRef]*state
@@ -100,11 +108,13 @@ func (s *Service) Command(ctx context.Context, cfg configuration.Config, args st
 	if cfg.Models == nil || len(cfg.Models.Models) == 0 {
 		return Report{Message: "no models configured"}, nil
 	}
+	answers := s.fetch(ctx, cfg)
+	// Everything below is computed once the calls have ended (USAGE-21).
 	now := time.Now()
 	if s.Now != nil {
 		now = s.Now()
 	}
-	calls, warnings, readOK := s.calls(ctx)
+	calls, warnings, readOK := s.calls(context.WithoutCancel(ctx)) // also after a cancel (USAGE-31)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -147,6 +157,7 @@ func (s *Service) Command(ctx context.Context, cfg configuration.Config, args st
 	if anyRemaining {
 		r.Message = remainingNote // USAGE-15
 	}
+	addEndpoints(&r, cfg, answers, now)
 	return r, nil
 }
 

@@ -72,7 +72,7 @@ Tool commands:
 | `/suggest <cost\|speed\|capability>` | show a suggested `strategies.json` |
 | `/refresh` | reload both files and refresh metadata |
 | `/history` | list runs; `/history delete <id>`; `/history clear` (asks to confirm) |
-| `/usage` | your use per model, declared limits, what remains and rate-limit status (see below); no model call |
+| `/usage` | your use per model, declared limits, what remains, rate-limit status and, when configured, what usage endpoints report (see below); no model call |
 | `/sdd` | spec-driven development in the current directory (see below) |
 
 Keys: Enter sends, Up/Down recall previously sent lines (kept in memory only), PgUp/PgDn or the mouse wheel scroll the output, Ctrl+C cancels a running request (or exits when idle), Ctrl+D on an empty input exits. The input prompt shows when a request is running or an answer is expected (windows too narrow for it show `> `).
@@ -190,6 +190,40 @@ Limits are optional, on a model or a provider (shared by all its models) in `mod
 - **Your use** counts what `history.jsonl` holds, over a sliding window: not deleted entries, not calls made with other tools, not a request still running. A model without `limits` shows tokens over the last hour.
 - **Remaining** is what the provider last reported in its rate-limit response headers (Anthropic and OpenAI-compatible; not Ollama), with its age. Its time window may differ from yours. It is never computed from your limit.
 - **Status** is `ok`, `limited` or `unknown` (nothing observed yet). Remaining and status are kept in memory only and cleared by a successful `/refresh`.
+
+### Usage endpoints
+
+Some providers have a URL that reports your real use and quota. Add a `usage` block to the provider in `models.json` and `/usage` shows what it says, in a separate table:
+
+```json
+"provider-a": {
+  "type": "openai",
+  "baseUrl": "https://api.example.com/v1",
+  "apiKey": "sk-...",
+  "usage": {
+    "path": "/v1/usage",
+    "mappings": [
+      {
+        "window": "1d",
+        "items": "data",
+        "fields": {
+          "model": "model_id",
+          "tokensUsed": "tokens.used",
+          "tokensLimit": "tokens.limit",
+          "resetAt": "reset_at"
+        }
+      }
+    ]
+  }
+}
+```
+
+- `path` starts at the root of the `baseUrl` host, not after its path. It can have a fixed query, such as `?period=day`.
+- `mappings` has 1 to 20 entries. `window` is a label shown as written. `items` is the dotted path of the list; without it, the answer itself is used.
+- `fields` takes `model`, `tokensUsed`, `tokensLimit`, `tokensRemaining`, `requestsUsed`, `requestsLimit`, `requestsRemaining` and `resetAt` (RFC 3339 or Unix seconds). At least one count field is required. Nothing is computed from another value.
+- `model` must be the name sent to the API. Without it, the values are shown for `(all models)`.
+- A missing value shows `unknown`; a value of the wrong type shows `unknown` with a warning. Numbers sent as text are a wrong type.
+- Only `/usage` calls the URL: one `GET` with your provider key, no redirect or retry, at most 10 seconds and 1 MiB. Ctrl+C cancels it without stopping a running request. Some providers need a special key there, and then `/usage` shows `HTTP 401` or `HTTP 403`.
 
 ## Upgrading
 

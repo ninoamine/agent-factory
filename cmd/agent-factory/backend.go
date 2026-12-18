@@ -99,6 +99,12 @@ func (b *backend) Refresh(ctx context.Context) (configuration.RefreshOutcome, er
 	return o, err
 }
 
+// UsageCallsEndpoints reports whether /usage will call a usage endpoint
+// (USAGE-20).
+func (b *backend) UsageCallsEndpoints(args string) bool {
+	return b.usage.CallsEndpoints(b.manager.Active(), args)
+}
+
 // Usage runs /usage on the active configuration (USAGE-1).
 func (b *backend) Usage(ctx context.Context, args string) (usage.Report, error) {
 	return b.usage.Command(ctx, b.manager.Active(), args)

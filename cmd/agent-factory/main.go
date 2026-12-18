@@ -47,7 +47,7 @@ func run() error {
 	registry.Version = version
 	hist := &history.Service{Store: storage.HistoryFile{Path: filepath.Join(dir, "history.jsonl"), Writer: writer}}
 
-	limits := &usage.Service{History: hist} // /usage values, in memory only (USAGE-13)
+	limits := &usage.Service{History: hist, Endpoints: registry} // /usage values, in memory only (USAGE-13)
 	b := &backend{
 		usage:    limits,
 		dir:      dir,

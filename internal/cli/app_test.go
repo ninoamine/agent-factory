@@ -89,6 +89,10 @@ type fakeBackend struct {
 	suggestText string
 	usageReport usage.Report
 	usageArgs   []string
+	usageGate   chan struct{} // when set, /usage waits on it, as on an endpoint
+	usageCalls  atomic.Int32
+	usageEnded  atomic.Int32       // calls that saw their context cancelled
+	refreshGate chan struct{}      // when set, the first /refresh blocks until it is closed
 	recorder    execution.Recorder // run history, when a test needs it
 	noRedo      bool               // redo is refused at the prompt (SDD-77)
 	stale       bool               // the proposal is out of date (SDD-143)
@@ -131,8 +135,21 @@ func newBackend(a execution.Adapter) *fakeBackend {
 	return &fakeBackend{cfg: cfg, adapter: a, startup: Startup{Summary: cfg.Summary()}}
 }
 
-func (b *fakeBackend) Usage(_ context.Context, args string) (usage.Report, error) {
+func (b *fakeBackend) UsageCallsEndpoints(string) bool { return b.usageGate != nil }
+
+func (b *fakeBackend) Usage(ctx context.Context, args string) (usage.Report, error) {
 	b.usageArgs = append(b.usageArgs, args)
+	if b.usageGate != nil { // a stalled usage endpoint
+		b.usageCalls.Add(1)
+		select {
+		case <-b.usageGate:
+		case <-ctx.Done():
+			b.usageEnded.Add(1)
+			r := b.usageReport
+			r.Warnings = []string{`usage endpoint of "a" cancelled`}
+			return r, nil
+		}
+	}
 	return b.usageReport, nil
 }
 
@@ -166,7 +183,12 @@ func (b *fakeBackend) Suggest(ctx context.Context, args string) (string, error) 
 }
 
 func (b *fakeBackend) Refresh(ctx context.Context) (configuration.RefreshOutcome, error) {
-	b.refreshCalls.Add(1)
+	if n := b.refreshCalls.Add(1); b.refreshGate != nil {
+		if n > 1 { // as the manager does
+			return configuration.RefreshOutcome{}, configuration.ErrRefreshInProgress
+		}
+		<-b.refreshGate
+	}
 	return configuration.RefreshOutcome{Applied: true, Summary: b.cfg.Summary()}, nil
 }
 
