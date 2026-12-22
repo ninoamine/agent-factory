@@ -2,7 +2,7 @@
 
 Run several AI models as one team from a terminal. You choose the model for each request with an explicit routing command; nothing is chosen for you.
 
-New here? Read the **[guide](docs/guide.md)**: how routing and `/suggest` work, and a step-by-step Groq tutorial. To build a project with `/sdd`, follow the **[SDD tutorial](docs/tutorial-sdd.md)**: a small FastAPI API from an empty folder to two implemented features.
+New here? Read the **[guide](docs/guide.md)**: how routing and `/suggest` work, and a step-by-step Groq tutorial. To build a project with `/sdd`, follow the **[SDD tutorial](docs/tutorial-sdd.md)**: a small FastAPI API from an empty folder to two implemented features. To see how requests reach models and come back, see [model interactions](docs/model-interactions.md).
 
 ## Install and run
 
