@@ -78,6 +78,7 @@ type partRun struct {
 	hid    bool
 	hidden int
 	err    error // the answer was rejected (SDD-116), or nothing was sent
+	cut    bool  // Ctrl+C stopped the retry, so the part did not fail by itself
 }
 
 // changeWatch compares the feature file with its content at the start of the
@@ -161,7 +162,7 @@ func (s *Service) parallel(ctx context.Context, start *job, rows []IndexRow, tod
 		}
 		for shown < started && runs[shown].done { // SDD-193
 			proposes = shown == len(runs)-1 && !watch.changed() && allPassed()
-			s.showPart(ctx, runs[shown], live, proposes)
+			s.showPart(runs[shown], live, proposes)
 			shown++
 		}
 	}
@@ -182,8 +183,14 @@ func (s *Service) runPart(ctx context.Context, r *partRun, attempts int, watch *
 		}
 		r.text = col.text()
 		r.hid, r.hidden = col.state()
-		if j.rec.Status == execution.StatusSuccess || attempt >= attempts || !j.rec.Retryable ||
-			ctx.Err() != nil || watch.changed() {
+		if j.rec.Status == execution.StatusSuccess || attempt >= attempts || !j.rec.Retryable {
+			return
+		}
+		if ctx.Err() != nil { // SDD-196
+			r.cut = true
+			return
+		}
+		if watch.changed() {
 			return
 		}
 		if r.hidden > 0 { // SDD-91
@@ -221,7 +228,7 @@ func (s *Service) settlePart(r *partRun, key string, watch *changeWatch) bool {
 // showPart writes the block of one ended part, as a sequential run would show
 // it. The summary of the last block of a run that passed is left to the
 // reply (SDD-195).
-func (s *Service) showPart(ctx context.Context, r *partRun, live *sharedScreen, last bool) {
+func (s *Service) showPart(r *partRun, live *sharedScreen, last bool) {
 	live.mu.Lock()
 	defer live.mu.Unlock()
 	out, j := live.out, r.j
@@ -245,7 +252,7 @@ func (s *Service) showPart(ctx context.Context, r *partRun, live *sharedScreen, 
 		out.Notice("nothing was written")
 		if r.err != nil {
 			out.Error(r.err.Error())
-		} else if ctx.Err() == nil && j.rec.Status != execution.StatusInterrupted {
+		} else if !r.cut && j.rec.Status != execution.StatusInterrupted {
 			out.Notice("the staged run stopped: part " + r.name + " failed") // SDD-151, SDD-194
 		}
 		return

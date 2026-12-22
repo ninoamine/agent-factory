@@ -3,6 +3,7 @@ package sdd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"sync"
@@ -369,6 +370,169 @@ func TestSDD188_NoStrategiesFileIsRefused(t *testing.T) {
 		t.Fatal("not refused")
 	}
 	a.none(t)
+}
+
+// onRecord runs then after a history record is written.
+type onRecord struct {
+	execution.Recorder
+	then func()
+}
+
+func (o onRecord) Record(ctx context.Context, r execution.Record) error {
+	err := o.Recorder.Record(ctx, r)
+	o.then()
+	return err
+}
+
+// held behind rules, a part's block is shown only after Ctrl+C.
+func TestSDD194_SDD196_FailedPartShownAfterCtrlC(t *testing.T) {
+	for name, c := range map[string]struct {
+		err    error
+		failed bool
+	}{
+		"a part that failed by itself": {errHTTP, true},
+		"a retry stopped by Ctrl+C":    {errStream, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, a := parallelEnv(t, "3")
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if !c.failed { // Ctrl+C lands between the failed call and its retry
+				svc := e.svc.Runner.(execution.Service)
+				svc.History = onRecord{svc.History, cancel}
+				e.svc.Runner = svc
+			}
+			done := e.start(ctx)
+			calls := a.next(t, 3)
+			calls["acceptance"].answer(step{err: c.err})
+			if c.failed {
+				e.histLines(t, 1)
+				cancel()
+			}
+			wait(t, done)
+			if got := strings.Contains(e.out.String(), "part acceptance failed"); got != c.failed {
+				t.Fatal(e.out.String())
+			}
+		})
+	}
+}
+
+func TestSDD189_AWaitingPartKeepsItsSlot(t *testing.T) { // AC178
+	e, a := parallelEnv(t, "2", "m-reason", "m-fast")
+	waiting, release := make(chan struct{}, 1), make(chan struct{})
+	svc := e.svc.Runner.(execution.Service)
+	svc.Sleep = func(context.Context, time.Duration) error {
+		waiting <- struct{}{}
+		<-release
+		return nil
+	}
+	e.svc.Runner = svc
+	done := e.start(context.Background())
+	calls := a.next(t, 2)
+	calls["rules"].answer(step{err: errLimited()})
+	<-waiting
+	a.none(t)
+	close(release)
+	retry := a.next(t, 1)
+	retry["rules"].answer(answered("rules"))
+	calls["acceptance"].answer(answered("acceptance"))
+	a.next(t, 1)["consistency"].answer(answered("consistency"))
+	if r := wait(t, done); !r.Waiting {
+		t.Fatalf("%+v", r)
+	}
+}
+
+type brokenHistory struct{}
+
+func (brokenHistory) Record(context.Context, execution.Record) error { return errors.New("disk full") }
+
+func TestSDD192_HistoryWarningsNameTheirPart(t *testing.T) {
+	e, a := parallelEnv(t, "3")
+	svc := e.svc.Runner.(execution.Service)
+	svc.History = brokenHistory{}
+	e.svc.Runner = svc
+	done := e.start(context.Background())
+	for p, c := range a.next(t, 3) {
+		c.answer(answered(p))
+	}
+	wait(t, done)
+	for _, p := range validateParts {
+		if !strings.Contains(e.out.String(), "ERR "+p+": could not save history") {
+			t.Fatal(p, e.out.String())
+		}
+	}
+}
+
+// streaming sends a first line before the call is answered.
+type streaming struct{ *held }
+
+func (s streaming) Stream(ctx context.Context, model, prompt string, on func(string)) (execution.Response, error) {
+	on("early text\n")
+	r, err := s.Execute(ctx, model, prompt)
+	on(r.Text)
+	return r, err
+}
+
+func TestSDD193_StreamedAnswersAreHeld(t *testing.T) {
+	e, a := parallelEnv(t, "3")
+	e.svc.Runner = execution.Service{Providers: resolver{streaming{a}}, History: &history.Service{Store: e.hist}}
+	done := e.start(context.Background())
+	calls := a.next(t, 3)
+	if strings.Contains(e.out.String(), "early text") {
+		t.Fatal(e.out.String())
+	}
+	for p, c := range calls {
+		c.answer(answered(p))
+	}
+	wait(t, done)
+	if n := strings.Count(e.out.String(), "early text"); n != 3 {
+		t.Fatal(n, e.out.String())
+	}
+}
+
+func TestSDD195_DependencyProblemPicksTheNextLine(t *testing.T) {
+	e, a := parallelEnv(t, "3")
+	e.write("specs/index.md", strings.Replace(e.read("specs/index.md"), "\n| AUTH", "\n| DEP | features/dep.md | ready | V1 | none | src/d |\n| AUTH", 1))
+	e.write("specs/features/dep.md", featureText("DEP", "ready", "src/d"))
+	e.write("specs/features/auth.md", strings.Replace(e.read("specs/features/auth.md"), "depends_on: []", "depends_on: [DEP]", 1))
+	done := e.start(context.Background())
+	calls := a.next(t, 3)
+	calls["rules"].answer(step{text: fail}) // an own problem, earlier in part order
+	calls["acceptance"].answer(step{text: strings.Replace(fail, "AUTH-1 is", "[DEP] DEP-1 is", 1)})
+	calls["consistency"].answer(answered("consistency"))
+	if r := wait(t, done); r.Next != "next: /sdd spec DEP <change>" {
+		t.Fatal(r.Next)
+	}
+}
+
+// cancelOn cancels the run when a line is shown.
+type cancelOn struct {
+	*recOut
+	line   string
+	cancel func()
+}
+
+func (o cancelOn) Notice(t string) {
+	o.recOut.Notice(t)
+	if t == o.line {
+		o.cancel()
+	}
+}
+
+func TestSDD196_CtrlCAfterEveryPartPassed(t *testing.T) {
+	e, a := parallelEnv(t, "3")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan finished, 1)
+	go func() {
+		r, err := e.svc.Run(ctx, auto, cancelOn{e.out, "consistency result:", cancel})
+		done <- finished{r, err}
+	}()
+	for p, c := range a.next(t, 3) {
+		c.answer(answered(p))
+	}
+	if r := wait(t, done); !r.Waiting || ctx.Err() == nil {
+		t.Fatalf("%+v", r)
+	}
 }
 
 func TestSDD196_CtrlC(t *testing.T) { // AC184

@@ -111,8 +111,8 @@ type ProgressOutput interface {
 	Warning(text string)
 }
 
-// Progress shows a wait or switch line.
-func Progress(out Output, text string) {
+// progress shows a wait or switch line.
+func progress(out Output, text string) {
 	if p, ok := out.(ProgressOutput); ok {
 		p.Progress(text)
 		return
@@ -120,8 +120,8 @@ func Progress(out Output, text string) {
 	out.Notice(text)
 }
 
-// Warn shows a warning that does not end the run.
-func Warn(out Output, text string) {
+// warn shows a warning that does not end the run.
+func warn(out Output, text string) {
 	if p, ok := out.(ProgressOutput); ok {
 		p.Warning(text)
 		return
@@ -219,7 +219,7 @@ func (s Service) RunSDD(ctx context.Context, cfg configuration.Config, d routing
 		}
 		if d.Failover && a.passOn() && d.MaxWait > 0 && wait != nil && *wait <= d.MaxWait { // EXEC-19
 			secs := int64((*wait + time.Second - 1) / time.Second)
-			Progress(out, fmt.Sprintf("rate limited: waiting %ds before retrying %s (Ctrl+C to cancel)", secs, model))
+			progress(out, fmt.Sprintf("rate limited: waiting %ds before retrying %s (Ctrl+C to cancel)", secs, model))
 			if s.sleep(ctx, *wait) != nil || ctx.Err() != nil { // EXEC-20
 				rec := a.rec
 				rec.Status, rec.ErrorKind = StatusInterrupted, KindInterrupted
@@ -251,7 +251,7 @@ func (s Service) RunSDD(ctx context.Context, cfg configuration.Config, d routing
 		if !allowed(ctx) { // EXEC-27
 			return a.rec
 		}
-		Progress(out, fmt.Sprintf("switching to %s: %s failed: %s", models[i+1], model, a.reason)) // EXEC-21
+		progress(out, fmt.Sprintf("switching to %s: %s failed: %s", models[i+1], model, a.reason)) // EXEC-21
 	}
 }
 
@@ -441,7 +441,7 @@ func (s Service) record(ctx context.Context, cfg configuration.Config, rec Recor
 	}
 	// The request may have been cancelled; history must still be written.
 	if err := s.History.Record(context.WithoutCancel(ctx), rec); err != nil {
-		Warn(out, "could not save history: "+redact(err.Error(), cfg))
+		warn(out, "could not save history: "+redact(err.Error(), cfg))
 	}
 }
 

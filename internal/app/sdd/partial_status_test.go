@@ -147,6 +147,15 @@ func TestSDD141RuleIDsOfTheFeature(t *testing.T) {
 			t.Fatal(got)
 		}
 	})
+	t.Run("SDD-141 an added ## Rules section does not hide the other rules", func(t *testing.T) {
+		old := "# A\n\n## Behaviour\n\n- A-1 x\n"
+		if got := missingRuleIDs(old, old+"\n## Rules\n\n- A-2 y\n", "A"); len(got) != 0 {
+			t.Fatal(got)
+		}
+		if got := missingRuleIDs(old, "# A\n\n## Rules\n\n- A-2 y\n", "A"); len(got) != 1 || got[0] != "A-1" {
+			t.Fatal(got)
+		}
+	})
 }
 
 func TestSDD137_138ResultsSurviveStatusWrite(t *testing.T) {
