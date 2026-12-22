@@ -77,3 +77,5 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
     ]
   }
   ```
+
+- FILE-10 `strategies.json` MAY carry `sddMaxParallel` (CFG-22, D-075), for example `"sddMaxParallel": 3` beside `"sdd"`. Still user-owned, never written by the tool.

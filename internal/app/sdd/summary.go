@@ -48,6 +48,7 @@ func readProblems(text string) []string {
 type result struct {
 	title       string // subcommand, id and partial items
 	pass, found bool
+	rejected    bool // the answer was not used (SDD-116)
 	problems    []string
 	deps        []depProblem // problems in dependency features (SDD-118)
 }
@@ -103,8 +104,8 @@ func newResult(j *job, text string) *result {
 	return &result{title: title, pass: pass, found: found, problems: own, deps: deps}
 }
 
-// passed is false for subcommands without a verdict.
-func (r *result) passed() bool { return r != nil && r.pass }
+// passed is false for subcommands without a verdict and for a rejected answer.
+func (r *result) passed() bool { return r != nil && r.pass && !r.rejected }
 
 // lines renders the summary block; changes are the proposed file paths.
 func (r *result) lines(changes []string) []string {
@@ -114,6 +115,9 @@ func (r *result) lines(changes []string) []string {
 	verdictWord := "FAIL"
 	if r.pass {
 		verdictWord = "PASS"
+		if r.rejected { // a rejected answer is never shown as a pass (SDD-83)
+			verdictWord = "REJECTED"
+		}
 	}
 	head := fmt.Sprintf("── %s: %s ", r.title, verdictWord)
 	out := []string{head + strings.Repeat("─", max(1, summaryWidth-utf8.RuneCountInString(head)))}

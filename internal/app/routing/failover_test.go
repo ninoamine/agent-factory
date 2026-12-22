@@ -26,3 +26,11 @@ func TestROUTE15_OrderedCandidates(t *testing.T) { // AC8
 		}
 	}
 }
+
+func TestROUTE17_ParallelSettingKeepsTheOrder(t *testing.T) { // AC10
+	cfg := configuration.Config{Strategies: &configuration.StrategiesFile{SDDMaxParallel: []byte("3"),
+		Commands: map[string]configuration.CommandAssignment{"/reason": {Enabled: true, Failover: true, Models: []string{"a", "b"}}}}}
+	if d := Resolve(cfg, domain.CmdReason); !slices.Equal(d.Models, []domain.ModelRef{"a", "b"}) {
+		t.Fatal(d.Models)
+	}
+}

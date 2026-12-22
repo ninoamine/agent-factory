@@ -97,7 +97,7 @@ To scroll with the wheel the app captures the mouse. Shift+drag still selects te
 | `/sdd implement <id>` | writes code and tests under the feature's `modules` folders, with no approval prompt; only for a `ready` feature |
 | `/sdd spec-review <id>` | checks the code against the spec; on `pass` proposes status `implemented` |
 | `/sdd spec-validate <id> rules\|acceptance\|consistency` | checks one part only; writes nothing. When all three parts pass on the unchanged spec, proposes status `ready` |
-| `/sdd spec-validate <id> auto` | runs the parts not yet passed, in order; after a broken stream or a timeout, retries that part once on the same model |
+| `/sdd spec-validate <id> auto` | runs the parts not yet passed, in order; after a broken stream or a timeout, retries that part once on the same model; can run the parts [at the same time](#parallel-parts) |
 | `/sdd spec-review <id> <rule-id> ...` | checks the code for the listed rules only; writes nothing. When every rule passes on unchanged files, proposes status `implemented` |
 | `/sdd spec-validate <id> status`, `/sdd spec-review <id> status` | lists each part or rule as passed, failed or not run; no model call |
 | `/sdd review` | takes no argument (like `init` and `last`); reviews the uncommitted changes (`git diff HEAD --relative` plus untracked files; paths are relative to the project dir); writes nothing |
@@ -124,6 +124,25 @@ Each subcommand uses a routing command. Defaults: `implement` uses `/code`; the 
 ```
 
 Keys: `roadmap`, `plan`, `spec`, `spec-staged`, `spec-validate`, `implement`, `spec-review`, `review`. Values: `/fast`, `/code`, `/reason`, `/creative`. A prompt may hold at most 400 KB of text; the tool refuses before calling the model and names the largest files. Files ignored by `.gitignore` and binary files are never sent. The only external commands the tool runs are `git` for `/sdd review` and `/sdd implement` and your editor for `edit`.
+
+### Parallel parts
+
+An optional `sddMaxParallel` in `strategies.json`, next to the `sdd` object, lets the parts of `/sdd spec-validate <id> auto` run at the same time:
+
+```json
+"sddMaxParallel": 3
+```
+
+It is an integer from 1 to 3; the default, 1, runs one part at a time. It changes no other command.
+
+Above 1:
+
+- Progress, wait, retry and switch lines name their part and appear as they happen. Answers do not stream: each part's result is shown whole once it ends, always in the order `rules`, `acceptance`, `consistency`.
+- With [failover](#rate-limits-and-failover), the parts are spread over the `models` list: `rules` starts at the first model, `acceptance` at the second, `consistency` at the third, wrapping around. Without failover every part uses the first model.
+- When a part does not pass, parts already running finish and are recorded, but no new part starts. The next `auto` runs what is left.
+- Ctrl+C cancels every running call. Results already recorded stay.
+
+Parallel calls finish sooner but use the same quota, and can hit a provider's rate limit faster.
 
 ## Providers
 
@@ -168,7 +187,7 @@ With failover on:
 - A model that is still rate limited, or fails with HTTP 5xx, a timeout, an unreachable provider or a broken stream, is followed by the next one in your order, each in one turn. Every switch is shown. When all fail, each model is listed with its reason.
 - There is no switch once answer text has arrived (hidden `/sdd` file content included), nor after a rejected key, an unknown model, another HTTP error, the output limit or a cancel.
 - Each request made is one line in `history.jsonl`.
-- `spec-validate <id> auto` does not add its own retry.
+- `spec-validate <id> auto` does not add its own retry. With [parallel parts](#parallel-parts), each part starts at its own place in the list.
 
 **Your prompt, and for `/sdd` your file context, may be sent to every provider in the list.** The same model cannot be listed twice. Failover can be used with a single model, for the wait and retry alone. The configuration summary shows `(failover)`, or which listed models are not used. `/suggest` proposes one model per command and no failover.
 

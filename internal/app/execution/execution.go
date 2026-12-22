@@ -103,6 +103,45 @@ type Output interface {
 	Error(text string)  // normalized error
 }
 
+// ProgressOutput is an Output that tells the lines shown while a run goes on
+// (waits, switches, history warnings) apart from what the run answers, so
+// that a caller can show them at once and hold the rest (SDD-192).
+type ProgressOutput interface {
+	Progress(text string)
+	Warning(text string)
+}
+
+// progress shows a wait or switch line.
+func progress(out Output, text string) {
+	if p, ok := out.(ProgressOutput); ok {
+		p.Progress(text)
+		return
+	}
+	out.Notice(text)
+}
+
+// warn shows a warning that does not end the run.
+func warn(out Output, text string) {
+	if p, ok := out.(ProgressOutput); ok {
+		p.Warning(text)
+		return
+	}
+	out.Error(text)
+}
+
+type gateKey struct{}
+
+// WithGate gives a run a check that is asked before each attempt after the
+// first; when it returns false, no further call is made (EXEC-27).
+func WithGate(ctx context.Context, allow func() bool) context.Context {
+	return context.WithValue(ctx, gateKey{}, allow)
+}
+
+func allowed(ctx context.Context) bool {
+	allow, ok := ctx.Value(gateKey{}).(func() bool)
+	return !ok || allow()
+}
+
 // Status is the outcome of a request.
 type Status string
 
@@ -180,13 +219,16 @@ func (s Service) RunSDD(ctx context.Context, cfg configuration.Config, d routing
 		}
 		if d.Failover && a.passOn() && d.MaxWait > 0 && wait != nil && *wait <= d.MaxWait { // EXEC-19
 			secs := int64((*wait + time.Second - 1) / time.Second)
-			out.Notice(fmt.Sprintf("rate limited: waiting %ds before retrying %s (Ctrl+C to cancel)", secs, model))
+			progress(out, fmt.Sprintf("rate limited: waiting %ds before retrying %s (Ctrl+C to cancel)", secs, model))
 			if s.sleep(ctx, *wait) != nil || ctx.Err() != nil { // EXEC-20
 				rec := a.rec
 				rec.Status, rec.ErrorKind = StatusInterrupted, KindInterrupted
 				rec.Failure, rec.Wait, rec.Retryable = FailureNone, nil, false
 				out.Error(format(KindInterrupted, "request stopped"))
 				return rec
+			}
+			if !allowed(ctx) { // EXEC-27
+				return a.rec
 			}
 			a = s.attempt(ctx, cfg, d, model, sdd, out)
 		}
@@ -206,7 +248,10 @@ func (s Service) RunSDD(ctx context.Context, cfg configuration.Config, d routing
 			rec.Status, rec.ErrorKind = StatusInterrupted, KindInterrupted
 			return rec
 		}
-		out.Notice(fmt.Sprintf("switching to %s: %s failed: %s", models[i+1], model, a.reason)) // EXEC-21
+		if !allowed(ctx) { // EXEC-27
+			return a.rec
+		}
+		progress(out, fmt.Sprintf("switching to %s: %s failed: %s", models[i+1], model, a.reason)) // EXEC-21
 	}
 }
 
@@ -396,7 +441,7 @@ func (s Service) record(ctx context.Context, cfg configuration.Config, rec Recor
 	}
 	// The request may have been cancelled; history must still be written.
 	if err := s.History.Record(context.WithoutCancel(ctx), rec); err != nil {
-		out.Error("could not save history: " + redact(err.Error(), cfg))
+		warn(out, "could not save history: "+redact(err.Error(), cfg))
 	}
 }
 

@@ -235,7 +235,7 @@ func (l line) render(noColor bool) string {
 	case kindPass:
 		return colorWord(l.text, "PASS", goodStyle)
 	case kindFail:
-		return colorWord(l.text, "FAIL", errStyle)
+		return colorWord(colorWord(l.text, "FAIL", errStyle), "REJECTED", errStyle)
 	}
 	return l.text
 }

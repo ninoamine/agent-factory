@@ -23,7 +23,7 @@ Goal: run one request on the selected model, stream it, report usage, never fall
 
 ## Out of scope
 
-Retries and fallback other than EXEC-15..24, parallel or multi-model calls, cost computation.
+Retries and fallback other than EXEC-15..24, parallel calls other than separate model runs under SDD-188..198, multi-model calls, cost computation.
 
 ## Acceptance criteria
 
@@ -77,3 +77,11 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - AC18 (EXEC-25): with `failover: true`, a 429 on the first model and a success on the second give one report for each, under its own model id.
 - AC19 (EXEC-25): an adapter reports headers, then 1 minute passes and the request fails or is cancelled: the usage service receives the reported values and the time of the headers.
 - AC20 (EXEC-19): fake clock and the default maximum: a 429 with wait 40s whose body takes 15s waits 25s; wait 5s with a 1 minute body waits 0s; wait 40s with a 5s body does not wait.
+
+### Concurrent model runs (issue #68, D-075)
+
+- EXEC-26 Several model runs MAY be in progress at once (ARCH-14). Each keeps its own attempts, waits, output, history records, typed values and EXEC-25 reports. The end or failure of one MUST NOT stop, delay or change another. An adapter's `cancel()` may stop all of that provider's requests, so it MUST be used only when every run in progress is being cancelled (Ctrl+C).
+- EXEC-27 The SDD caller MAY give a model run its ROUTE-15 list starting further down (SDD-191); EXEC-16, EXEC-21 and EXEC-22 then follow the order given. It MAY also give a check that EXEC asks before each attempt after the first, after any wait; when the check says no, the run makes no further call, shows no switch line and ends with the last attempt's outcome. Without them nothing changes.
+
+- AC21 (EXEC-26): two fake runs on the same provider at once, one fails with HTTP 500: the other completes with its own text, usage and history record; `go test -race` passes.
+- AC22 (EXEC-27): list `b`, `a` with `b` failing calls `a` next; a check that says no after the first failure gives one call, one history record and no switch line.

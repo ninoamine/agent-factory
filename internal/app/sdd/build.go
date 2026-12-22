@@ -221,11 +221,9 @@ func (s *Service) checkRules(row IndexRow, text string) error {
 }
 
 // ruleIDsIn returns the `<id>-<n>` list items of a spec (SDD-141): those of its
-// `## Rules` section (found tells there is one), or, with no such section,
-// those anywhere.
-func ruleIDsIn(text, id string) (ids []string, found bool) {
+// `## Rules` section (found tells there is one) and those anywhere.
+func ruleIDsIn(text, id string) (inRules, anywhere []string, found bool) {
 	re := regexp.MustCompile(`^[-*]\s+(` + regexp.QuoteMeta(id) + `-\d+)\b`)
-	var inRules, anywhere []string
 	in := false
 	for _, line := range strings.Split(text, "\n") {
 		t := strings.TrimRight(line, " \t\r")
@@ -241,20 +239,18 @@ func ruleIDsIn(text, id string) (ids []string, found bool) {
 			}
 		}
 	}
-	if found {
-		return inRules, true
-	}
-	return anywhere, false
+	return inRules, anywhere, found
 }
 
 // missingRuleIDs lists rule IDs of the old spec that are not rules of the new
 // one (SDD-64, SDD-141). A rule that is dropped is kept in place with its ID in
-// the withdrawn form (SDD-93).
+// the withdrawn form (SDD-93). With a `## Rules` section in the old spec, only
+// that section counts in both; without one, list items anywhere count in both.
 func missingRuleIDs(oldText, newText, id string) []string {
-	old, section := ruleIDsIn(oldText, id)
-	nu, ok := ruleIDsIn(newText, id)
-	if section && !ok { // no `## Rules` section in the proposal: nothing is present
-		nu = nil
+	old, oldAll, section := ruleIDsIn(oldText, id)
+	nu, nuAll, _ := ruleIDsIn(newText, id)
+	if !section {
+		old, nu = oldAll, nuAll
 	}
 	have := map[string]bool{}
 	for _, r := range nu {

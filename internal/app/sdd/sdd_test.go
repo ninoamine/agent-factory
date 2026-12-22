@@ -811,6 +811,14 @@ func TestSDD_RuleLabels(t *testing.T) {
 			t.Fatalf("%v", err)
 		}
 	})
+	t.Run("SDD-46 a path listed twice is rejected whole", func(t *testing.T) {
+		e := newEnv(t)
+		e.project("ready")
+		r, err := e.run("implement AUTH", block("src/auth/a.go", "package auth\n")+block("src/auth/a.go", "package auth\n"))
+		if err == nil || r.Waiting || e.has("src/auth/a.go") || !strings.Contains(err.Error(), "listed twice") {
+			t.Fatalf("%v", err)
+		}
+	})
 	t.Run("SDD-47 a deletion request is rejected whole", func(t *testing.T) {
 		e := newEnv(t)
 		e.project("ready")

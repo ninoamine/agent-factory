@@ -13,7 +13,7 @@ Interactive terminal app: center area for tool and model output, bottom input bo
 1. Explicit over implicit: every request has a valid routing command.
 2. User control: the tool never writes user-owned files.
 3. Honest metadata: unknown stays unknown; never invent.
-4. Predictable execution: one request, one model, visible failures. V2: a command MAY opt in to a short wait and failover, one model per attempt, every switch shown (ARCH-5, EXEC-18, D-072).
+4. Predictable execution: one request, one model, visible failures. V2: a command MAY opt in to a short wait and failover, one model per attempt, every switch shown (ARCH-5, EXEC-18, D-072). The parts of `spec-validate auto` MAY run at the same time when the user sets `sddMaxParallel` (D-075); each still uses one model per attempt.
 5. Local-first: files stay on the user's machine.
 6. Replaceable integrations: provider code isolated behind adapters.
 7. Simple V1: no premature abstraction.

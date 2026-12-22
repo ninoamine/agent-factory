@@ -236,7 +236,7 @@ Open questions for TUI-61..73: none.
 The summary, hidden file blocks and raw-answer fallback are SDD rules (SDD-81..91); the screen renders them as output lines (TUI-3).
 
 - TUI-74 The SDD-83 header and closing lines MUST be cut to the window width, so each takes one row at any width (they are not wrapped by TUI-22). The `─` filler MUST end the line at the window width, or in a wider window at 60 columns, or one `─` after a header text that is longer (SDD-83). The header's text is cut at the right end when it is wider than the window.
-- TUI-75 In SDD diffs (SDD-48), lines starting with `+` MAY be green and lines starting with `-` red; in the SDD-83 header, `PASS` MAY be green and `FAIL` red. The `+`, `-`, `PASS` and `FAIL` text MUST stay, so color is never the only difference (TUI-6). When `NO_COLOR` is set to a non-empty value, MUST NOT add color.
+- TUI-75 In SDD diffs (SDD-48), lines starting with `+` MAY be green and lines starting with `-` red; in the SDD-83 header, `PASS` MAY be green and `FAIL` and `REJECTED` red. The `+`, `-`, `PASS`, `FAIL` and `REJECTED` text MUST stay, so color is never the only difference (TUI-6). When `NO_COLOR` is set to a non-empty value, MUST NOT add color.
 - TUI-76 Color codes and the TUI-74 cut MUST NOT change the text in the output area beyond the cut: text copied from the screen holds the same characters as with `NO_COLOR=1` (keeps TUI-23).
 
 - AC71 (TUI-74): at 80x24 the SDD-83 header and closing line are each one row of 60 columns; at 40x24 each is one row of 40 columns; a header for `spec-validate` with a 50-character id is one row at 40x24.
@@ -274,9 +274,10 @@ Open questions for TUI-77: none.
 
 ### Staged spec-validate (issue #50, D-065)
 
-- TUI-83 During a staged run (SDD-146), the working indicator (TUI-29) MUST stay visible from the submission until the run ends or waits for approval, also between calls, with the elapsed time counted from the submission and not restarted by a new part or a retry (amends TUI-31, TUI-35).
+- TUI-83 During a staged run (SDD-146), the working indicator (TUI-29) MUST stay visible from the submission until the run ends or waits for approval, also between calls, with the elapsed time counted from the submission and not restarted by a new part or a retry (amends TUI-31, TUI-35). A parallel run (SDD-188) also shows exactly one indicator, from the submission until the whole run ends or waits for approval, also while blocks are printed and with several calls and waits in progress; Ctrl+C (TUI-16) acts on the whole run (D-075).
 
 - AC81 (TUI-83): with a fake staged run whose first call fails and is retried, a line containing `working` is shown during the retry and between parts, the elapsed time does not go back, and no line contains `working` once the approval prompt shows.
+- AC93 (TUI-83): with three fake calls in progress, exactly one line contains `working`; it stays until the last part ends.
 
 ### Requests too big for the model (issue #58, D-069)
 

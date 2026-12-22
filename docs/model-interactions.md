@@ -159,5 +159,5 @@ flowchart TD
 
 - `implement` writes without asking. It refuses to start if files under the feature's `modules` have uncommitted changes. Outside a git repository it writes with a warning.
 - The approval prompt also accepts `edit`, `show` and `open`. `redo` is not offered for `spec-staged` or for a status change from partial runs. If a target file changed in the meantime, nothing is written.
-- `spec-staged` and `spec-validate <id> auto` make several model runs, one per step or part.
+- `spec-staged` and `spec-validate <id> auto` make several model runs, one per step or part, one after the other. With `sddMaxParallel` 2 or 3, the parts of `spec-validate <id> auto` run at the same time and, with failover, start at different places in the model list.
 - `/sdd`, `/sdd init`, `/sdd last`, `status` and `spec-staged reset` call no model.
