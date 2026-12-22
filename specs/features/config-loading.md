@@ -1,6 +1,6 @@
 ---
 id: CFG
-status: implemented
+status: ready
 version: V1
 depends_on: []
 modules: [internal/app/configuration, internal/infra/storage]
@@ -86,3 +86,9 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - AC14 (CFG-18): `/v1/usage` and `/v1/usage?period=day` load; `https://other.example/usage`, `//other.example/usage`, `v1/usage`, `/v1/usage#x`, `/\\other.example` (JSON) and the empty text are refused.
 - AC15 (CFG-20): `tokens.used` loads; the empty text, `tokens..used`, `.used` and `used.` are refused.
 - AC16 (CFG-21): with `apiKey` `sk-test-SECRET`, the path `/usage?key=sk-test-SECRET` gives an error naming `providers.p.usage.path` that does not contain `sk-test-SECRET`. With `apiKey` `x`, the path `/x/usage` loads.
+
+### Parallel parts (issue #68, D-075)
+
+- CFG-22 `strategies.json` MAY have a top-level `sddMaxParallel`, next to the `sdd` object: an integer from 1 to 3, default 1. Any other type or value, `null` included, MUST be a CFG-5 error naming the file and the field. It is valid with or without an `sdd` object, is read again on `/refresh`, and adds nothing to the CFG-7 summary. Its effect is SDD-188.
+
+- AC17 (CFG-22): `1`, `2`, `3` and no field load; `0`, `4`, `-1`, `1.5`, `"2"`, `true` and `null` each give an error naming `strategies.json` and `sddMaxParallel`; `sdd.sddMaxParallel` is rejected as an unknown field.

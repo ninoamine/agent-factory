@@ -1,6 +1,6 @@
 ---
 id: HIST
-status: implemented
+status: ready
 version: V1
 depends_on: [EXEC]
 modules: [internal/app/history, internal/infra/storage]
@@ -45,3 +45,6 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - HIST-14 A request with several attempts (EXEC-16) MUST write one record per attempt, each with its model and status and the same routing command and `sdd` value. A wait, cancelled or not, adds no record. No new field.
 
 - AC6 (HIST-14): a failed attempt then a successful one give two lines, `error` for the first model and `success` for the second.
+- HIST-15 Attempts of concurrent model runs (EXEC-26) MUST each add one whole line, none lost or mixed with another, in the order the attempts end. No new field.
+
+- AC7 (HIST-15): many records written at once give as many valid lines, each with its own id.

@@ -1,6 +1,6 @@
 ---
 id: TUI
-status: implemented
+status: ready
 version: V1 (+V2 amendments)
 depends_on: [CFG, META, STRAT, ROUTE, EXEC, HIST, REFRESH, USAGE]
 modules: [cmd/agent-factory, internal/cli]
@@ -274,9 +274,10 @@ Open questions for TUI-77: none.
 
 ### Staged spec-validate (issue #50, D-065)
 
-- TUI-83 During a staged run (SDD-146), the working indicator (TUI-29) MUST stay visible from the submission until the run ends or waits for approval, also between calls, with the elapsed time counted from the submission and not restarted by a new part or a retry (amends TUI-31, TUI-35).
+- TUI-83 During a staged run (SDD-146), the working indicator (TUI-29) MUST stay visible from the submission until the run ends or waits for approval, also between calls, with the elapsed time counted from the submission and not restarted by a new part or a retry (amends TUI-31, TUI-35). A parallel run (SDD-188) also shows exactly one indicator, from the submission until the whole run ends or waits for approval, also while blocks are printed and with several calls and waits in progress; Ctrl+C (TUI-16) acts on the whole run (D-075).
 
 - AC81 (TUI-83): with a fake staged run whose first call fails and is retried, a line containing `working` is shown during the retry and between parts, the elapsed time does not go back, and no line contains `working` once the approval prompt shows.
+- AC93 (TUI-83): with three fake calls in progress, exactly one line contains `working`; it stays until the last part ends.
 
 ### Requests too big for the model (issue #58, D-069)
 

@@ -1,6 +1,6 @@
 ---
 id: ROUTE
-status: implemented
+status: ready
 version: V1
 depends_on: [CFG]
 modules: [internal/app/routing, internal/domain]
@@ -56,3 +56,6 @@ These apply with SDD (V2). The V1 rules above stay unchanged for V1. New IDs nev
 - ROUTE-16 `/usage` MUST be handled as a tool command before routing (extends ROUTE-7), and MUST NOT be sent to a model.
 
 - AC9 (ROUTE-16): `/usage` never reaches routing.
+- ROUTE-17 The ROUTE-15 list is unchanged by parallel parts. With `failover: true`, SDD MAY start a part further down that list (SDD-191), which amends "the first listed" of ROUTE-6 for that case only. ROUTE takes no part in it.
+
+- AC10 (ROUTE-17): with `sddMaxParallel` 3, resolving `/reason` still returns the list in the user's order.
