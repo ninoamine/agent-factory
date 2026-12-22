@@ -48,6 +48,7 @@ func readProblems(text string) []string {
 type result struct {
 	title       string // subcommand, id and partial items
 	pass, found bool
+	rejected    bool // the answer was not used (SDD-116)
 	problems    []string
 	deps        []depProblem // problems in dependency features (SDD-118)
 }
@@ -114,6 +115,9 @@ func (r *result) lines(changes []string) []string {
 	verdictWord := "FAIL"
 	if r.pass {
 		verdictWord = "PASS"
+		if r.rejected { // a rejected answer is never shown as a pass (SDD-83)
+			verdictWord = "REJECTED"
+		}
 	}
 	head := fmt.Sprintf("── %s: %s ", r.title, verdictWord)
 	out := []string{head + strings.Repeat("─", max(1, summaryWidth-utf8.RuneCountInString(head)))}

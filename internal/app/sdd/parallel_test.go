@@ -384,7 +384,7 @@ func (o onRecord) Record(ctx context.Context, r execution.Record) error {
 	return err
 }
 
-// held behind rules, a part's block is shown only after Ctrl+C.
+// A part held behind rules has its block shown only after Ctrl+C.
 func TestSDD194_SDD196_FailedPartShownAfterCtrlC(t *testing.T) {
 	for name, c := range map[string]struct {
 		err    error
@@ -516,6 +516,40 @@ func (o cancelOn) Notice(t string) {
 	o.recOut.Notice(t)
 	if t == o.line {
 		o.cancel()
+	}
+}
+
+func TestSDD83_SDD194_SDD195_RejectedAnswer(t *testing.T) {
+	bad := "=== DECISIONS ===\nx\n=== END DECISIONS ===\nVERDICT: pass\n"
+	for _, limit := range []string{"1", "3"} {
+		t.Run("SDD-83 sddMaxParallel "+limit, func(t *testing.T) {
+			e, a := parallelEnv(t, limit)
+			done := e.start(context.Background())
+			if limit == "1" {
+				a.next(t, 1)["rules"].answer(step{text: bad})
+			} else {
+				calls := a.next(t, 3)
+				calls["rules"].answer(step{text: bad})
+				calls["acceptance"].answer(answered("acceptance"))
+				calls["consistency"].answer(answered("consistency"))
+			}
+			var f finished
+			select {
+			case f = <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the run did not end")
+			}
+			shown := e.out.String() + strings.Join(f.r.Summary, "\n")
+			if !strings.Contains(shown, "rules: REJECTED ") || strings.Contains(shown, "rules: PASS") || f.r.Next != "next: /sdd "+auto {
+				t.Fatalf("%+v\n%s", f, shown)
+			}
+			if limit == "3" { // the other parts still pass and are kept
+				s := e.status("spec-validate AUTH status")
+				if !strings.Contains(shown, "consistency: PASS ") || !strings.Contains(s, "rules: not run") || !strings.Contains(s, "acceptance: passed") {
+					t.Fatal(shown, s)
+				}
+			}
+		})
 	}
 }
 

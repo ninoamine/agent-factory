@@ -200,10 +200,6 @@ func (s *Service) runPart(ctx context.Context, r *partRun, attempts int, watch *
 	}
 }
 
-func hiddenLines(n int) string {
-	return fmt.Sprintf("%d lines of file content were hidden and not shown", n)
-}
-
 // settlePart records the result of an ended part (SDD-71, SDD-78) and reports
 // whether it passed.
 func (s *Service) settlePart(r *partRun, key string, watch *changeWatch) bool {
@@ -215,6 +211,7 @@ func (s *Service) settlePart(r *partRun, key string, watch *changeWatch) bool {
 	j.res = newResult(j, r.text)
 	if _, err := j.readEntries(r.text); err != nil { // SDD-131
 		r.err = j.reject(err)
+		j.res.rejected = true
 		return false
 	}
 	if j.refp() != j.fp { // a part that ends with the file different records nothing (SDD-197)

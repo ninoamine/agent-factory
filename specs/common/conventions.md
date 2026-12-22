@@ -31,7 +31,7 @@
 - DOC-1 After finishing a feature, MUST check whether `README.md` needs an update and update it if so. Triggers: new or changed user-visible command, config file, install or run step, or behavior. If `README.md` does not exist, create it.
 - DOC-2 README content MUST describe only what is implemented now: what the tool is, install and run, the files in `~/.agent-factory/` with their owner, available commands. MUST NOT document planned features. MUST NOT contain API keys (SEC-1); use placeholders.
 - DOC-3 After finishing a feature, MUST check whether CI needs an update and update it if so. Triggers: new build step, new tool or Go version requirement, new check. CI lives in `.github/workflows/`. If no workflow exists, create one.
-- DOC-4 CI MUST run the same checks as local work: `gofmt` (fail if any file is unformatted), `go vet ./...`, `go test ./...`. MUST NOT require real API keys or network access to providers.
+- DOC-4 CI MUST run the same checks as local work: `gofmt` (fail if any file is unformatted), `go vet ./...`, `go test ./...`; CI runs the tests with `-race` (AC188, D-077). MUST NOT require real API keys or network access to providers.
 - DOC-5 If neither file needs a change, say so in the final report. Do not edit them without a reason.
 - DOC-6 README and CI changes MUST stay within what the finished feature changed. No unrelated rewrites.
 - DOC-7 CI MUST include a release workflow triggered when a tag matching `v*` is pushed (for example `v0.1.0`). If it does not exist, create it with the first feature (DOC-3).

@@ -235,7 +235,7 @@ func (s *Service) stagedCall(ctx context.Context, j *job, d *draft, st draftStep
 	hid, hidden := col.state()
 	if rec.Status != execution.StatusSuccess {
 		if hidden > 0 { // SDD-91
-			return stop(fmt.Sprintf("%d lines of file content were hidden and not shown", hidden)), nil, false
+			return stop(hiddenLines(hidden)), nil, false
 		}
 		return stop(), nil, false
 	}

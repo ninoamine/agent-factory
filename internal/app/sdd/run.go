@@ -195,7 +195,7 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 		}
 		var lines []string
 		if hidden > 0 { // SDD-91
-			lines = append(lines, fmt.Sprintf("%d lines of file content were hidden and not shown", hidden))
+			lines = append(lines, hiddenLines(hidden))
 		}
 		return Reply{Lines: append(lines, "nothing was written"), Next: j.next(outFailed)}, nil
 	}
@@ -216,6 +216,9 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 		reply, err = s.afterRun(ctx, j, text)
 	}
 	if !reply.Waiting { // nothing to approve: the summary comes last (SDD-84)
+		if outcomeOf(err) == outRejected && j.res != nil {
+			j.res.rejected = true
+		}
 		reply.Summary, reply.Pass = j.res.lines(nil), j.res.passed()
 		if reply.Report == nil { // implement's write report has its own next line (SDD-113)
 			reply.Next = cond(rejectNext(err), j.next(outcomeOf(err)))
@@ -226,6 +229,11 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 	}
 	s.remember(text, reply) // SDD-123
 	return reply, err
+}
+
+// hiddenLines says how much file content was not shown (SDD-91).
+func hiddenLines(n int) string {
+	return fmt.Sprintf("%d lines of file content were hidden and not shown", n)
 }
 
 // cond returns a if it is set, else b.
