@@ -70,6 +70,24 @@ func (c *collector) Final(t string) {
 func (c *collector) Notice(t string) { c.flush(); c.out.Notice(t) }
 func (c *collector) Error(t string)  { c.flush(); c.out.Error(t) }
 
+// Progress and Warning pass a progress line on without releasing held text
+// when the screen tells them apart (SDD-192); else they are a notice or error.
+func (c *collector) Progress(t string) {
+	if p, ok := c.out.(execution.ProgressOutput); ok {
+		p.Progress(t)
+		return
+	}
+	c.Notice(t)
+}
+
+func (c *collector) Warning(t string) {
+	if p, ok := c.out.(execution.ProgressOutput); ok {
+		p.Warning(t)
+		return
+	}
+	c.Error(t)
+}
+
 // flush shows text held outside a file block before whatever follows the
 // stream: the usage line, or the cancel notice and error (SDD-89).
 func (c *collector) flush() {
@@ -125,20 +143,12 @@ func (j *job) prompt() (string, error) {
 	return b.String(), nil
 }
 
-// execute makes one model run (SDD-39, SDD-184) and turns its answer into a verdict
-// and/or a proposal waiting for approval.
-func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Reply, error) {
-	if j.snap == nil { // the text the model is sent, kept once for SDD-143
-		j.snap = map[string]string{}
-		for _, p := range j.parts {
-			if p.size == 0 {
-				j.snap[p.label] = p.text
-			}
-		}
-	}
+// call sends the prompt of one model run and keeps its outcome in j.rec. An
+// error means nothing was sent (SDD-43).
+func (s *Service) call(ctx context.Context, j *job, out execution.Output) (*collector, error) {
 	prompt, err := j.prompt()
 	if err != nil {
-		return Reply{Next: nextOf(err)}, err // a refusal (SDD-43, SDD-113)
+		return nil, err
 	}
 	cfg, release := s.Config()
 	defer release()
@@ -152,8 +162,32 @@ func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Re
 		out.Notice("warning: this request may be too large for a small model\n" + strings.Join(j.advice(), "\n"))
 	}
 	out.Notice(fmt.Sprintf("%s (/sdd %s):", d.Model, j.sub))
-	rec := s.Runner.RunSDD(ctx, cfg, d, j.sub, col)
-	j.rec = rec
+	j.rec = s.Runner.RunSDD(ctx, cfg, d, j.sub, col)
+	return col, nil
+}
+
+// snapshot keeps the context files as the model is sent them (SDD-143).
+func (j *job) snapshot() {
+	if j.snap != nil {
+		return
+	}
+	j.snap = map[string]string{}
+	for _, p := range j.parts {
+		if p.size == 0 {
+			j.snap[p.label] = p.text
+		}
+	}
+}
+
+// execute makes one model run (SDD-39, SDD-184) and turns its answer into a verdict
+// and/or a proposal waiting for approval.
+func (s *Service) execute(ctx context.Context, j *job, out execution.Output) (Reply, error) {
+	j.snapshot()
+	col, err := s.call(ctx, j, out)
+	if err != nil {
+		return Reply{Next: nextOf(err)}, err // a refusal (SDD-43, SDD-113)
+	}
+	rec := j.rec
 	hid, hidden := col.state()
 	if rec.Status != execution.StatusSuccess { // a partial run records nothing (SDD-71); no summary (SDD-86)
 		if j.mayBeTooLarge(rec) { // SDD-160..162

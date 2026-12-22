@@ -1,6 +1,6 @@
 ---
 id: EXEC
-status: ready
+status: implemented
 version: V1
 depends_on: [ROUTE]
 modules: [internal/app/execution, internal/infra/providers]

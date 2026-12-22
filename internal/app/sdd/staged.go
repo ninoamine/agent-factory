@@ -12,6 +12,8 @@ import (
 
 const maxAttempts = 2 // one retry per part (SDD-150)
 
+const changedMsg = "warning: the files changed during the run; nothing was written. Run it again" // SDD-153
+
 // SummaryOutput is an output that renders a result summary itself, so a
 // part's summary looks like any other (SDD-156, TUI-74).
 type SummaryOutput interface {
@@ -35,11 +37,15 @@ func (s *Service) staged(ctx context.Context, start *job, rows []IndexRow, out e
 		}
 		return r, err
 	}
+	cfg, release := s.Config()
+	release()
+	if n := cfg.Strategies.MaxParallel(); n > 1 { // SDD-188
+		return s.parallel(ctx, start, rows, todo, n, out)
+	}
 	changed := func() bool { return s.inputFingerprint(start.file, false, nil) != start.fp }
 	stop := func(j *job, line string) (Reply, error) {
 		return Reply{Lines: []string{line}, Next: j.next(outFailed)}, nil
 	}
-	const changedMsg = "warning: the files changed during the run; nothing was written. Run it again" // SDD-153
 	for i, p := range todo {
 		if changed() {
 			return stop(start, changedMsg)

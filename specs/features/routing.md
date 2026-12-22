@@ -1,6 +1,6 @@
 ---
 id: ROUTE
-status: ready
+status: implemented
 version: V1
 depends_on: [CFG]
 modules: [internal/app/routing, internal/domain]

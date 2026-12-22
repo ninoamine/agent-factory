@@ -1437,3 +1437,23 @@ func TestSDD156SummaryReachesTheScreenThroughTheSink(t *testing.T) {
 		}
 	})
 }
+
+func TestTUI83_OneIndicatorForParallelParts(t *testing.T) { // AC93
+	b := newBackend(newAdapter())
+	b.sddGate = make(chan struct{})
+	h := ready(t, b)
+	h.send("/sdd spec-validate AUTH auto")
+	h.waitScreen("proposal-stream")
+	for _, label := range []string{"rules, attempt 1/2", "acceptance, attempt 1/2", "consistency, attempt 1/2"} {
+		h.feed(outMsg{kind: kindInfo, text: label})
+	}
+	h.feed(summaryMsg{lines: []string{"── rules ──"}, pass: true}) // a block while others run
+	if n := strings.Count(h.m.screen(), "working"); n != 1 {
+		t.Fatalf("TUI-83: %d indicators:\n%s", n, h.m.screen())
+	}
+	close(b.sddGate)
+	h.waitFor("approval", func() bool { return h.m.approval })
+	if strings.Contains(h.m.screen(), "working") {
+		t.Fatal(h.m.screen())
+	}
+}

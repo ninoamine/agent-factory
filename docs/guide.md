@@ -27,6 +27,7 @@ Rules worth knowing:
 - Routing commands are fixed: `/fast`, `/code`, `/reason`, `/creative`. Matching is case-sensitive.
 - No command, or an unknown/disabled/unassigned one → the request is refused, nothing is sent.
 - With several models listed for a command, only the **first** is used, with no fallback and no retry (except the single retry of `/sdd spec-validate <id> auto`), unless the command sets `"failover": true`. Then a short rate limit is waited out once and failures move to the next listed model; your prompt and `/sdd` file context may go to every provider in the list. See [Rate limits and failover](../README.md#rate-limits-and-failover).
+- `"sddMaxParallel": 2` or `3` (top level of `strategies.json`, default 1) runs the parts of `/sdd spec-validate <id> auto` at the same time. With failover, the parts start on different models of the list, so your file context can reach several providers in one run. Parallel calls finish sooner but save no quota and can hit a rate limit faster. See [Parallel parts](../README.md#parallel-parts).
 - Every request is independent: no conversation memory.
 
 Diagrams of what happens between your prompt and the provider: [model interactions](model-interactions.md).

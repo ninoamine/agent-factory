@@ -1,8 +1,10 @@
 package configuration
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/ninoamine/agent-factory/internal/domain"
@@ -26,6 +28,28 @@ type StrategiesFile struct {
 	Commands map[string]CommandAssignment `json:"commands"`
 	// SDD optionally maps /sdd subcommands to routing commands (CFG-11, FILE-4).
 	SDD map[string]string `json:"sdd,omitempty"`
+	// SDDMaxParallel is kept raw so that `null` is told apart from an absent
+	// field (CFG-22). Read it with MaxParallel.
+	SDDMaxParallel json.RawMessage `json:"sddMaxParallel,omitempty"`
+}
+
+const maxParallel = 3
+
+// MaxParallel is how many parts of a staged run may be in progress: 1 when
+// sddMaxParallel is absent or invalid (CFG-22, SDD-188).
+func (s *StrategiesFile) MaxParallel() int {
+	if s == nil { // no strategies.json
+		return 1
+	}
+	if n, ok := s.parallel(); ok {
+		return n
+	}
+	return 1
+}
+
+func (s *StrategiesFile) parallel() (int, bool) {
+	n, err := strconv.Atoi(string(s.SDDMaxParallel))
+	return n, err == nil && n >= 1 && n <= maxParallel
 }
 
 // SDDSubcommands are the /sdd subcommands that use a model (CFG-11).
@@ -89,6 +113,9 @@ func (s *StrategiesFile) Validate() []FieldError {
 		}
 	}
 	errs = append(errs, s.validateSDD()...)
+	if _, ok := s.parallel(); s.SDDMaxParallel != nil && !ok {
+		errs = append(errs, FieldError{"sddMaxParallel", fmt.Sprintf("must be an integer from 1 to %d", maxParallel)})
+	}
 	return errs
 }
 

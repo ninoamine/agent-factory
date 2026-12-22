@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -260,5 +261,28 @@ func TestHIST13_PlanAndStagedSDDNames(t *testing.T) {
 	}
 	if entries, warns, _ := svc.List(context.Background()); len(entries) != 2 || len(warns) != 0 {
 		t.Fatalf("HIST-13: %v %v", entries, warns)
+	}
+}
+
+func TestHIST15_ConcurrentRecords(t *testing.T) { // AC7
+	svc := &Service{Store: &memStore{}}
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := svc.Record(context.Background(), rec(execution.StatusSuccess, nil, nil)); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	entries, warnings, err := svc.List(context.Background())
+	ids := map[string]bool{}
+	for _, e := range entries {
+		ids[e.ID] = true
+	}
+	if err != nil || len(warnings) != 0 || len(entries) != 50 || len(ids) != 50 {
+		t.Fatal(err, warnings, len(entries), len(ids))
 	}
 }

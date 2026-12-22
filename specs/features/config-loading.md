@@ -1,6 +1,6 @@
 ---
 id: CFG
-status: ready
+status: implemented
 version: V1
 depends_on: []
 modules: [internal/app/configuration, internal/infra/storage]
