@@ -28,6 +28,8 @@ Rules worth knowing:
 - No command, or an unknown/disabled/unassigned one → the request is refused, nothing is sent.
 - With several models listed for a command, only the **first** is used, with no fallback and no retry (except the single retry of `/sdd spec-validate <id> auto`), unless the command sets `"failover": true`. Then a short rate limit is waited out once and failures move to the next listed model; your prompt and `/sdd` file context may go to every provider in the list. See [Rate limits and failover](../README.md#rate-limits-and-failover).
 - Every request is independent: no conversation memory.
+
+Diagrams of what happens between your prompt and the provider: [model interactions](model-interactions.md).
 - The tool never writes `models.json` or `strategies.json`. Edits only take effect after `/refresh`.
 
 ## 2. How `/suggest` decides
