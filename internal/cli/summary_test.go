@@ -126,3 +126,13 @@ func TestTUI75_NoColorSetting(t *testing.T) {
 		}
 	}
 }
+
+func TestTUI75_RejectedIsRed(t *testing.T) {
+	l := summaryLines([]string{"── review: REJECTED ──", "──"}, false)[0]
+	if got, want := l.render(false), "── review: "+errStyle.Render("REJECTED")+" ──"; got != want {
+		t.Fatalf("%q", got)
+	}
+	if l.render(true) != l.text {
+		t.Fatal(l.render(true))
+	}
+}

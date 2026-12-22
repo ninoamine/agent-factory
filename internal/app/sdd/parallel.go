@@ -268,7 +268,7 @@ func (s *Service) showPart(r *partRun, live *sharedScreen, last bool) {
 	}
 	lines := j.res.lines(nil)
 	if so, ok := out.(SummaryOutput); ok { // SDD-156
-		so.Summary(lines, j.res.pass)
+		so.Summary(lines, j.res.passed())
 	} else {
 		out.Notice(strings.Join(lines, "\n"))
 	}

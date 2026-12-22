@@ -522,6 +522,7 @@ Tests use a temp project dir, a fake provider, a fake editor and a fake git (TES
 - AC186 (SDD-188, SDD-190): with 3, `spec-review`, `implement`, `spec-staged` and `spec-validate` without `auto` never have two calls in progress. A part over the size cap refuses the run with no call.
 - AC187 (SDD-198): with 3, `/sdd last` after a discarded proposal opens the `consistency` answer although it finished first.
 - AC188 (SDD-189..197, ARCH-14): the tests of AC177..AC187 use fake adapters and pass with `go test -race ./...`.
+- AC189 (SDD-83, TUI-75): a fake `spec-validate`, `spec-review` or `review` answer that holds a `=== DECISIONS ===` block and `VERDICT: pass` is rejected and its summary header ends in `REJECTED`, not `PASS`; with color on, `REJECTED` is red.
 
 ## Open questions
 

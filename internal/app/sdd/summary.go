@@ -104,8 +104,8 @@ func newResult(j *job, text string) *result {
 	return &result{title: title, pass: pass, found: found, problems: own, deps: deps}
 }
 
-// passed is false for subcommands without a verdict.
-func (r *result) passed() bool { return r != nil && r.pass }
+// passed is false for subcommands without a verdict and for a rejected answer.
+func (r *result) passed() bool { return r != nil && r.pass && !r.rejected }
 
 // lines renders the summary block; changes are the proposed file paths.
 func (r *result) lines(changes []string) []string {

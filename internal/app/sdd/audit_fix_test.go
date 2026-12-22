@@ -266,3 +266,18 @@ func TestSDD61_BarePatch(t *testing.T) { // AC170
 		}
 	}
 }
+
+func TestSDD83_RejectedPassHeader(t *testing.T) {
+	bad := "=== DECISIONS ===\nx\n=== END DECISIONS ===\nVERDICT: pass\n"
+	for _, args := range []string{"spec-validate AUTH", "spec-review AUTH", "review"} {
+		t.Run("SDD-83 "+args+" (AC189)", func(t *testing.T) {
+			e := newEnv(t)
+			e.project("ready")
+			e.git.diff = "diff --git a/src/auth/login.go b/src/auth/login.go\n+x\n"
+			r, _ := e.run(args, bad)
+			if len(r.Summary) == 0 || !strings.Contains(r.Summary[0], ": REJECTED ") || r.Pass || r.Waiting {
+				t.Fatalf("%+v\n%s", r, e.out.String())
+			}
+		})
+	}
+}
