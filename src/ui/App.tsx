@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { providerAt } from "../shared/providers.ts";
 import type { AppState, Connection, ConnectionStatus } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { Connect } from "./Connect.tsx";
@@ -63,7 +64,7 @@ export function App() {
                 <dt>Model</dt>
                 <dd>{connection.model}</dd>
                 <dt>Server</dt>
-                <dd>{connection.baseUrl}</dd>
+                <dd>{[providerAt(connection.baseUrl)?.name, connection.baseUrl].filter(Boolean).join(", ")}</dd>
                 <dt>Context</dt>
                 <dd>{connection.contextLength ? `${connection.contextLength.toLocaleString("en")} tokens` : "Not reported by the server"}</dd>
               </dl>

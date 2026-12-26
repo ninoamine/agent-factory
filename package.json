@@ -1,7 +1,7 @@
 {
   "name": "agent-factory",
   "version": "3.0.0-alpha.1",
-  "description": "Spec-driven development in one local app: write the spec, build it task by task, verify every requirement. Works with a free model on your own computer.",
+  "description": "Spec-driven development in one local app: write the spec, build it task by task, verify every requirement. Works with any model, hosted or on your own computer.",
   "type": "module",
   "license": "Apache-2.0",
   "engines": {
@@ -25,9 +25,12 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.6",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
   }
 }

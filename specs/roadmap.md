@@ -1,12 +1,12 @@
 # Roadmap
 
-agent-factory is one local app for spec-driven development: write a spec, build it in small tasks, verify every requirement. It has to be fully usable, and testable, with a free model running on your own computer.
+agent-factory is one local app for spec-driven development: write a spec, build it in small tasks, verify every requirement. It works with any model, hosted or on your own computer. Open-source models running locally, for example with colibri, are how it is tested at no cost.
 
 Features are built one at a time, in this order. Each has a folder in `specs/` with its spec before any code is written.
 
 | # | Feature | What you can do when it is done | State |
 |---|---|---|---|
-| 1 | [connect-model](connect-model/spec.md) | Open the app in the browser, connect a local model, send it a message | built |
+| 1 | [connect-model](connect-model/spec.md) | Open the app in the browser, connect any model, send it a message | built |
 | 2 | write-spec | Describe a feature, get a spec with numbered requirements, edit and approve it | next |
 | 3 | build-tasks | Split a spec into small tasks, build them one by one, review each diff before it is written | later |
 | 4 | run-checks | Run the project's own test command, send a failure back to the model | later |
@@ -16,9 +16,9 @@ Features are built one at a time, in this order. Each has a folder in `specs/` w
 ## Principles
 
 1. Nothing is written to your project before you have seen it.
-2. One small request at a time, because small local models lose track of long ones.
-3. Local first: no account, no telemetry, no hosted part.
-4. Any server with an OpenAI-compatible API works. No feature depends on one model or provider.
+2. One small request at a time, so that small models can keep up and large ones cost less.
+3. The app itself runs on your computer: no account, no telemetry. Only the model you connect gets your messages.
+4. Any model works, through an OpenAI-compatible API or the Anthropic API. No feature depends on one model or provider.
 
 ## History
 

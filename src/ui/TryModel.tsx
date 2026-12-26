@@ -98,10 +98,12 @@ function Progress({ phase }: { phase: Answer["phase"] }) {
 }
 
 function Stats({ stats }: { stats: AnswerStats }) {
-  const { seconds, firstTokenSeconds, promptTokens, answerTokens } = stats;
+  const { seconds, firstTokenSeconds, promptTokens, answerTokens, hiddenTokens = 0 } = stats;
+  const written = (answerTokens ?? 0) - hiddenTokens;
+  // Reasoning a provider hides comes before the first word, so it is left out of the speed.
   // The first token is out when the clock for writing starts, so it is not counted in the speed.
   const writing = seconds - (firstTokenSeconds ?? 0);
-  const speed = answerTokens && answerTokens > 1 && writing > 0.05 ? (answerTokens - 1) / writing : undefined;
+  const speed = written > 1 && writing > 0.05 ? (written - 1) / writing : undefined;
   const parts = [
     `${seconds.toFixed(1)} s in total`,
     firstTokenSeconds !== undefined && `${firstTokenSeconds.toFixed(1)} s before the first word`,

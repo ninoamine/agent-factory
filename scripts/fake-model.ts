@@ -26,7 +26,7 @@ export const delta = (d: Record<string, unknown>, finish: string | null = null):
 
 const THINKING = "The user wants to know if the connection works. I will answer in one sentence.";
 const ANSWER =
-  "The connection works. This is a practice answer: it comes from a script, not from a real model, so it is free and always the same.\n\nConnect colibri to get real answers.";
+  "The connection works. This is a practice answer: it comes from a script, not from a real model, so it is free and always the same.\n\nConnect a model to get real answers.";
 
 /** A stand-in for a model server. It speaks the same protocol as colibri and costs nothing to run. */
 export async function startFakeModel(options: FakeOptions = {}): Promise<FakeModel> {

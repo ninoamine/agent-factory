@@ -1,8 +1,10 @@
 import { readFile } from "node:fs/promises";
 import http from "node:http";
 import { basename, extname, join, normalize, sep } from "node:path";
+import { type Api, providerAt } from "../shared/providers.ts";
 import type { AppState, ConnectionStatus, FoundServer, TryEvent } from "../shared/types.ts";
-import { chat, findServers, KNOWN_SERVERS, listModels, ModelError, normalizeBaseUrl } from "./model.ts";
+import { ModelError } from "./errors.ts";
+import { chat, findServers, KNOWN_SERVERS, listModels, normalizeBaseUrl } from "./model.ts";
 import { publicConnection, type Settings, type StoredConnection } from "./settings.ts";
 
 export interface AppOptions {
@@ -69,6 +71,12 @@ function text(data: Record<string, unknown>, name: string): string {
   return v.trim();
 }
 
+function protocol(data: Record<string, unknown>): Api {
+  const v = text(data, "api") || "openai";
+  if (v !== "openai" && v !== "anthropic") throw new HttpError(400, `"api" must be openai or anthropic.`);
+  return v;
+}
+
 function send(res: http.ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(data));
@@ -107,21 +115,25 @@ export function createApp(options: AppOptions): http.Server {
 
     "POST /api/look": async (req, res) => {
       const data = await readJson(req);
-      const baseUrl = normalizeBaseUrl(text(data, "address"));
-      const { models, software } = await listModels(baseUrl, await keyFor(baseUrl, text(data, "apiKey")));
-      const server: FoundServer = { name: software ?? new URL(baseUrl).host, baseUrl, models };
+      const api = protocol(data);
+      const baseUrl = normalizeBaseUrl(text(data, "address"), api);
+      const apiKey = await keyFor(baseUrl, text(data, "apiKey"));
+      const { models, software } = await listModels({ api, baseUrl, ...(apiKey && { apiKey }) });
+      const server: FoundServer = { name: providerAt(baseUrl)?.name ?? software ?? new URL(baseUrl).host, api, baseUrl, models };
       send(res, 200, server);
     },
 
     "PUT /api/connection": async (req, res) => {
       const data = await readJson(req);
-      const baseUrl = normalizeBaseUrl(text(data, "baseUrl"));
+      const api = protocol(data);
+      const baseUrl = normalizeBaseUrl(text(data, "baseUrl"), api);
       const model = text(data, "model");
       if (!model) throw new HttpError(400, "Pick a model.");
       const apiKey = await keyFor(baseUrl, text(data, "apiKey"));
-      const offered = (await listModels(baseUrl, apiKey)).models.find((m) => m.id === model);
-      if (!offered) throw new ModelError(`${new URL(baseUrl).host} no longer offers "${model}". Look for servers again.`);
+      const offered = (await listModels({ api, baseUrl, ...(apiKey && { apiKey }) })).models.find((m) => m.id === model);
+      if (!offered) throw new ModelError(`${new URL(baseUrl).host} no longer offers "${model}". Pick another model.`);
       const connection: StoredConnection = {
+        api,
         baseUrl,
         model,
         ...(offered.contextLength !== undefined && { contextLength: offered.contextLength }),
@@ -135,7 +147,7 @@ export function createApp(options: AppOptions): http.Server {
       const c = await connected();
       let status: ConnectionStatus;
       try {
-        const { models } = await listModels(c.baseUrl, c.apiKey);
+        const { models } = await listModels(c);
         status = models.some((m) => m.id === c.model)
           ? { ok: true }
           : { ok: false, message: `The server no longer offers "${c.model}". Pick another model.` };

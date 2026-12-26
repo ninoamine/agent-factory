@@ -1,4 +1,5 @@
 /** What the browser and the server exchange. */
+import type { Api } from "./providers.ts";
 
 export interface ModelInfo {
   id: string;
@@ -8,11 +9,13 @@ export interface ModelInfo {
 
 export interface FoundServer {
   name: string;
+  api: Api;
   baseUrl: string;
   models: ModelInfo[];
 }
 
 export interface Connection {
+  api: Api;
   baseUrl: string;
   model: string;
   contextLength?: number;
@@ -36,6 +39,8 @@ export interface AnswerStats {
   firstTokenSeconds?: number;
   promptTokens?: number;
   answerTokens?: number;
+  /** The part of answerTokens spent on reasoning that the provider does not show. */
+  hiddenTokens?: number;
 }
 
 /** One line of the newline-delimited JSON that POST /api/try answers with. */

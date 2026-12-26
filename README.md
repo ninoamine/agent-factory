@@ -1,8 +1,8 @@
 # agent-factory
 
-One local app for spec-driven development: write a spec, build it in small tasks, verify every requirement. It is made to be fully usable with a free model running on your own computer.
+One local app for spec-driven development: write a spec, build it in small tasks, verify every requirement. It works with any model, from hosted ones such as Claude, GPT and Gemini to open-source ones on your own computer.
 
-Version 3 is a rewrite from zero, built one feature at a time. **Today it does the first step only:** open the app on a project, connect a local model and send it a message. The [roadmap](specs/roadmap.md) lists what comes next.
+Version 3 is a rewrite from zero, built one feature at a time. **Today it does the first step only:** open the app on a project, connect a model and send it a message. The [roadmap](specs/roadmap.md) lists what comes next.
 
 ## Run it
 
@@ -18,9 +18,17 @@ npm start -- /path/to/your/project
 
 The app opens at `http://127.0.0.1:4870`. Options: `--port <number>`, `--no-open`.
 
-## Get a free model
+## Connect a model
 
-Any server with an OpenAI-compatible API works. The app finds [colibri](https://github.com/JustVugg/colibri), Ollama and LM Studio by itself when they run at their default address. With colibri:
+**Hosted.** Pick Anthropic, DeepSeek, Google Gemini, Groq, Mistral, OpenAI or OpenRouter, enter your API key, then pick a model. The provider may charge for what you use. Several have a free allowance with daily limits; check whether they train on what you send before using it on private code.
+
+**On this computer.** Ollama, LM Studio and colibri are found by themselves when they run at their default address.
+
+**Anything else.** Type the address of any server that is compatible with the OpenAI or the Anthropic API: a company gateway, vLLM, LiteLLM, another provider.
+
+### Test with open-source models at no cost
+
+[colibri](https://github.com/JustVugg/colibri) runs open-source models on a small computer:
 
 ```sh
 git clone https://github.com/JustVugg/colibri
@@ -38,7 +46,7 @@ On Windows, use `START-HERE.bat` with the same options. Leave that window open, 
 ## Your data
 
 - The connection is saved in `~/.agent-factory/settings.json`, readable only by you. Set `AGENT_FACTORY_HOME` to use another folder. An API key, if you enter one, is stored there as plain text.
-- The app answers only on your own computer and sends your messages only to the model server you connect.
+- The app answers only on your own computer and sends your messages only to the model you connect. With a hosted model, that means they leave your computer.
 
 ## Work on it
 

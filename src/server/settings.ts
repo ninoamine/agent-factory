@@ -1,9 +1,11 @@
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { Api } from "../shared/providers.ts";
 import type { Connection } from "../shared/types.ts";
 
 export interface StoredConnection {
+  api: Api;
   baseUrl: string;
   model: string;
   contextLength?: number;
@@ -45,6 +47,7 @@ export class Settings {
     const c = (data as { connection?: Partial<StoredConnection> } | null)?.connection;
     if (!c || typeof c.baseUrl !== "string" || typeof c.model !== "string") return null;
     return {
+      api: c.api === "anthropic" ? "anthropic" : "openai",
       baseUrl: c.baseUrl,
       model: c.model,
       ...(typeof c.contextLength === "number" && { contextLength: c.contextLength }),
