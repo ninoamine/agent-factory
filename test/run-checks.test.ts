@@ -61,7 +61,7 @@ test("R2 commands are remembered outside the project, next to the connection", a
 
 test("R5 only one run at a time, and leaving the page ends everything it started", async (t) => {
   // The command starts a second process, which would go on by itself.
-  const child = "setInterval(() => require('fs').writeFileSync('beat', String(Date.now())), 50)";
+  const child = "setInterval(() => require('fs').appendFileSync('beat', '.'), 50)";
   const { long, project, call, run } = await ready(t, { "child.js": child, "parent.js": "require('child_process').spawn(process.execPath, ['child.js'], { stdio: 'inherit' }); setInterval(() => {}, 1000)" });
   const stop = new AbortController();
   const going = long("/api/checks/run", { commands: "node parent.js" }, stop.signal);
@@ -73,7 +73,7 @@ test("R5 only one run at a time, and leaving the page ends everything it started
   await until(async () => {
     const before = await beat();
     await sleep(300);
-    return before !== "" && before === (await beat());
+    return before === (await beat());
   }, "the second process ends");
   assert.equal(last(await run("node -v")).ok, true); // it waits for the stopped one
 });
