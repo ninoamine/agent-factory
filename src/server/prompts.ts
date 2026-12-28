@@ -95,11 +95,11 @@ const TASKS_FORMAT = `# Tasks: <title of the spec>
 const TASKS_RULES = `Rules:
 - Each task is one small step that a developer could review in a few minutes: about one to five files.
 - Order them so that each builds only on the ones before it, and the project works after every one.
-- When the project has no code yet, the first task sets it up so that its tests can run: the files that declare dependencies, the .gitignore, the test setup with one first test that passes, and an example of every setting the person has to provide.
+- When the project has no code yet, the first task sets it up so that its tests can run: the files that declare dependencies, the .gitignore, the test setup with one first test that passes, and an example of every setting the person has to provide. It leaves the behavior the spec describes to the next tasks, so it may cover no requirement: "- Covers: none".
 - When tests need a service, such as a database, the task that sets it up, for the tests too, comes no later than the first task that uses it. Never leave it to the end.
-- After every task, the person runs the project's tests. Each task includes all that this takes.
+- The person runs the project's tests after every task, so they must be able to pass then.
 - Tests belong to the task whose behavior they check, not to a task of their own at the end.
-- Every requirement is covered by at least one task, and nothing is built that no requirement asks for.
+- Every requirement is covered by at least one task, and apart from the setup nothing is built that no requirement asks for. Do not put all the behavior in one task.
 - Use as few tasks as that allows: usually 3 to 10.
 - Name files, technologies and libraries only when the spec or the project already does.
 - Write in the language of the spec. Keep "T1", "Covers" and the R numbers exactly as shown.
