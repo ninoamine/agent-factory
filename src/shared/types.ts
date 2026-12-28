@@ -1,5 +1,6 @@
 /** What the browser and the server exchange. */
 import type { Api } from "./providers.ts";
+import type { SpecStatus } from "./spec.ts";
 
 export interface ModelInfo {
   id: string;
@@ -43,9 +44,40 @@ export interface AnswerStats {
   hiddenTokens?: number;
 }
 
-/** One line of the newline-delimited JSON that POST /api/try answers with. */
+export interface SpecSummary {
+  id: string;
+  title: string;
+  status: SpecStatus;
+  requirements: number;
+  questions: number;
+  /** Why the file cannot be read as a spec. */
+  problem?: string;
+}
+
+export interface SpecFile {
+  id: string;
+  status: SpecStatus;
+  /** The Markdown without the header. */
+  body: string;
+  /** Changes when the file does. Send it back to save. */
+  version: string;
+}
+
+/** What POST /api/specs/draft takes: a description for a new spec, or a spec to change. */
+export interface DraftRequest {
+  description?: string;
+  body?: string;
+  answers?: { question: string; answer: string }[];
+  change?: string;
+  /** The spec being changed, when it is saved. */
+  id?: string;
+}
+
+/** One line of the newline-delimited JSON that the model's answers are sent as. */
 export type TryEvent =
   | { type: "text"; text: string }
   | { type: "thinking"; text: string }
+  /** The finished spec, cleaned up. It comes just before "done". */
+  | { type: "spec"; body: string }
   | { type: "done"; stats: AnswerStats }
   | { type: "error"; message: string };

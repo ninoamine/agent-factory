@@ -7,8 +7,8 @@ Features are built one at a time, in this order. Each has a folder in `specs/` w
 | # | Feature | What you can do when it is done | State |
 |---|---|---|---|
 | 1 | [connect-model](connect-model/spec.md) | Open the app in the browser, connect any model, send it a message | built |
-| 2 | write-spec | Describe a feature, get a spec with numbered requirements, edit and approve it | next |
-| 3 | build-tasks | Split a spec into small tasks, build them one by one, review each diff before it is written | later |
+| 2 | [write-spec](write-spec/spec.md) | Describe a feature, get a spec with numbered requirements, edit and approve it | built |
+| 3 | build-tasks | Split a spec into small tasks, build them one by one, review each diff before it is written | next |
 | 4 | run-checks | Run the project's own test command, send a failure back to the model | later |
 | 5 | verify | Check the code against each requirement and see what is not met | later |
 | 6 | git-changes | Review and commit the changes from the app | later |

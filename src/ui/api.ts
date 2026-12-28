@@ -25,9 +25,9 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   return (await request(method, path, body)).json() as Promise<T>;
 }
 
-/** Sends a test message and reports each event as it arrives. */
-export async function tryModel(prompt: string, signal: AbortSignal, onEvent: (e: TryEvent) => void): Promise<void> {
-  const res = await request("POST", "/api/try", { prompt }, signal);
+/** Asks the model something and reports each event as it arrives. */
+export async function ask(path: string, body: unknown, signal: AbortSignal, onEvent: (e: TryEvent) => void): Promise<void> {
+  const res = await request("POST", path, body, signal);
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   let finished = false;

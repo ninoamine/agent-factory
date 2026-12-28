@@ -2,10 +2,13 @@ import { readFile } from "node:fs/promises";
 import http from "node:http";
 import { basename, extname, join, normalize, sep } from "node:path";
 import { type Api, providerAt } from "../shared/providers.ts";
+import { parseSpec, readAnswer, type SpecStatus } from "../shared/spec.ts";
 import type { AppState, ConnectionStatus, FoundServer, TryEvent } from "../shared/types.ts";
 import { ModelError } from "./errors.ts";
 import { chat, findServers, KNOWN_SERVERS, listModels, normalizeBaseUrl } from "./model.ts";
+import { draftPrompt, revisePrompt } from "./prompts.ts";
 import { publicConnection, type Settings, type StoredConnection } from "./settings.ts";
+import { SpecError, Specs } from "./specs.ts";
 
 export interface AppOptions {
   project: string;
@@ -17,6 +20,7 @@ export interface AppOptions {
 }
 
 const MAX_REQUEST = 1 << 20;
+const MAX_README = 6_000;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -71,6 +75,18 @@ function text(data: Record<string, unknown>, name: string): string {
   return v.trim();
 }
 
+function status(data: Record<string, unknown>): SpecStatus {
+  const v = text(data, "status");
+  if (v !== "draft" && v !== "approved") throw new HttpError(400, `"status" must be draft or approved.`);
+  return v;
+}
+
+function answers(data: Record<string, unknown>): { question: string; answer: string }[] {
+  if (data.answers === undefined) return [];
+  if (!Array.isArray(data.answers)) throw new HttpError(400, `"answers" must be a list.`);
+  return data.answers.map((a: Record<string, unknown>) => ({ question: text(a ?? {}, "question"), answer: text(a ?? {}, "answer") })).filter((a) => a.answer);
+}
+
 function protocol(data: Record<string, unknown>): Api {
   const v = text(data, "api") || "openai";
   if (v !== "openai" && v !== "anthropic") throw new HttpError(400, `"api" must be openai or anthropic.`);
@@ -84,6 +100,7 @@ function send(res: http.ServerResponse, status: number, data: unknown): void {
 
 export function createApp(options: AppOptions): http.Server {
   const { settings } = options;
+  const specs = new Specs(options.project);
 
   async function connected(): Promise<StoredConnection> {
     const c = await settings.connection();
@@ -96,6 +113,32 @@ export function createApp(options: AppOptions): http.Server {
     if (typed) return typed;
     const saved = await settings.connection();
     return saved?.baseUrl === baseUrl ? saved.apiKey : undefined;
+  }
+
+  /** Sends one message to the model and passes the answer on as it arrives. `finish` turns the whole text into a last event. */
+  async function stream(res: http.ServerResponse, prompt: string, finish?: (text: string) => TryEvent): Promise<void> {
+    const c = await connected();
+    const stop = new AbortController();
+    res.on("close", () => stop.abort()); // the browser left or pressed Stop
+    res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+    res.flushHeaders();
+    const emit = (e: TryEvent) => res.write(JSON.stringify(e) + "\n");
+    let whole = "";
+    try {
+      const stats = await chat(c, prompt, {
+        signal: stop.signal,
+        onText: (t) => {
+          whole += t;
+          emit({ type: "text", text: t });
+        },
+        onThinking: (t) => emit({ type: "thinking", text: t }),
+      });
+      if (finish) emit(finish(whole));
+      emit({ type: "done", stats });
+    } catch (err) {
+      if (!stop.signal.aborted) emit({ type: "error", message: (err as Error).message });
+    }
+    res.end();
   }
 
   const routes: Record<string, (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>> = {
@@ -160,25 +203,49 @@ export function createApp(options: AppOptions): http.Server {
     "POST /api/try": async (req, res) => {
       const prompt = text(await readJson(req), "prompt");
       if (!prompt) throw new HttpError(400, "Type a message first.");
-      const c = await connected();
-      const stop = new AbortController();
-      res.on("close", () => stop.abort()); // the browser left or pressed Stop (R8)
-      res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
-      res.flushHeaders();
-      const emit = (e: TryEvent) => res.write(JSON.stringify(e) + "\n");
-      try {
-        const stats = await chat(c, prompt, {
-          signal: stop.signal,
-          onText: (t) => emit({ type: "text", text: t }),
-          onThinking: (t) => emit({ type: "thinking", text: t }),
-        });
-        emit({ type: "done", stats });
-      } catch (err) {
-        if (!stop.signal.aborted) emit({ type: "error", message: (err as Error).message });
+      await stream(res, prompt);
+    },
+
+    "GET /api/specs": async (_req, res) => send(res, 200, { specs: await specs.list() }),
+
+    "POST /api/specs": async (req, res) => {
+      const data = await readJson(req);
+      send(res, 201, await specs.create(text(data, "body"), status(data)));
+    },
+
+    "POST /api/specs/draft": async (req, res) => {
+      const data = await readJson(req);
+      const body = text(data, "body");
+      const own = text(data, "id");
+      const context = {
+        readme: await specs.readme(MAX_README),
+        specs: (await specs.list()).filter((s) => s.id !== own && !s.problem).map((s) => s.title),
+      };
+      let prompt: string;
+      if (body) {
+        const revision = { body, answers: answers(data), change: text(data, "change") };
+        if (revision.answers.length === 0 && !revision.change) throw new HttpError(400, "Answer a question or say what to change first.");
+        prompt = revisePrompt(revision, context);
+      } else {
+        const description = text(data, "description");
+        if (!description) throw new HttpError(400, "Describe the feature first.");
+        prompt = draftPrompt(description, context);
       }
-      res.end();
+      await stream(res, prompt, (answer) => {
+        const spec = readAnswer(answer, body ? parseSpec(body) : undefined);
+        if (spec === null) throw new ModelError("The model did not answer with a spec. Try again, or use a more capable model.");
+        return { type: "spec", body: spec };
+      });
     },
   };
+
+  /** GET and PUT of one spec. */
+  async function one(id: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    if (req.method === "GET") return send(res, 200, await specs.read(id));
+    if (req.method !== "PUT") throw new HttpError(404, "Not found.");
+    const data = await readJson(req);
+    send(res, 200, await specs.update(id, text(data, "body"), status(data), text(data, "version")));
+  }
 
   async function file(path: string, res: http.ServerResponse): Promise<void> {
     const rel = normalize(path === "/" ? "/index.html" : path);
@@ -204,7 +271,9 @@ export function createApp(options: AppOptions): http.Server {
       checkCaller(req);
       const path = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
       const route = routes[`${req.method} ${path}`];
+      const id = /^\/api\/specs\/([^/]+)$/.exec(path)?.[1];
       if (route) await route(req, res);
+      else if (id) await one(id, req, res);
       else if (req.method === "GET" && !path.startsWith("/api/")) await file(path, res);
       else throw new HttpError(404, "Not found.");
     } catch (err) {
@@ -212,7 +281,7 @@ export function createApp(options: AppOptions): http.Server {
         res.end();
         return;
       }
-      const status = err instanceof HttpError ? err.status : err instanceof ModelError ? 502 : err instanceof URIError ? 400 : 500;
+      const status = err instanceof HttpError || err instanceof SpecError ? err.status : err instanceof ModelError ? 502 : err instanceof URIError ? 400 : 500;
       send(res, status, { error: (err as Error).message });
     }
   });

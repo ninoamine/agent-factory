@@ -126,3 +126,41 @@ dd { overflow-wrap: anywhere; }
   .page { padding: 1.5rem 1rem 3rem; }
   .address, .address.hosted { grid-template-columns: 1fr; }
 }
+
+nav { display: flex; gap: 0.25rem; margin-right: auto; }
+nav a { padding: 0.25rem 0.75rem; border-radius: 6px; color: var(--muted); text-decoration: none; font-size: 0.9375rem; }
+nav a:hover { color: var(--ink); }
+nav a[aria-current] { color: var(--ink); background: var(--ground); font-weight: 600; }
+a.button { flex: none; padding: 0.4375rem 0.875rem; border-radius: 6px; text-decoration: none; font-size: 0.9375rem; color: var(--on-accent); background: var(--accent); }
+button.quiet { background: none; border-color: transparent; color: var(--muted); }
+.tag { flex: none; padding: 0.0625rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; font-size: 0.8125rem; color: var(--muted); }
+.tag.approved { color: var(--good); border-color: currentColor; }
+
+.specs { margin-top: 1.5rem; list-style: none; border-top: 1px solid var(--line); }
+.specs li { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: center; padding: 0.875rem 0; border-bottom: 1px solid var(--line); }
+.specs a { font-weight: 600; }
+.specs .muted { margin-left: auto; }
+
+.describe, .source { margin-top: 1.5rem; }
+.source textarea { font: 0.875rem/1.6 var(--mono); }
+.blocking { margin-top: 0.75rem; list-style: none; color: var(--muted); font-size: 0.9375rem; }
+.notice.changes { margin: 1.5rem 0 0; background: var(--surface); border: 1px solid var(--line); }
+.changes ul { margin-top: 0.25rem; list-style: none; font-size: 0.9375rem; color: var(--muted); }
+.changes > div { flex: 1 1 18rem; }
+
+.spec { margin-top: 2rem; }
+.spec section { margin-top: 1.75rem; }
+.spec section:first-child { margin-top: 0; }
+.spec .text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.spec p { max-width: 68ch; margin-top: 0.375rem; }
+.spec ol { margin-top: 0.5rem; list-style: none; }
+.spec li { display: grid; grid-template-columns: 2.5rem 1fr auto; gap: 0.5rem; align-items: baseline; padding: 0.5rem 0; }
+.spec li + li { border-top: 1px solid var(--line); }
+.spec .number { font: 600 0.875rem var(--mono); color: var(--accent); }
+.spec .marked .tag { color: var(--accent); border-color: currentColor; }
+
+.ask { display: grid; gap: 1.25rem; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+fieldset { display: grid; gap: 1rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+legend { padding: 0 0 0.5rem; font-size: 1.0625rem; font-weight: 650; }
+fieldset label { font-weight: 400; font-size: 0.9375rem; }
+.ask .actions, .ask .answer { margin-top: 0; }

@@ -3,9 +3,26 @@ import { providerAt } from "../shared/providers.ts";
 import type { AppState, Connection, ConnectionStatus } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { Connect } from "./Connect.tsx";
+import { SpecPage } from "./SpecPage.tsx";
+import { SpecList } from "./SpecList.tsx";
 import { TryModel } from "./TryModel.tsx";
 
+/** The page is in the address, so Back and Reload work: #/, #/model, #/new, #/spec/<id>. */
+function usePath(): string {
+  const [path, setPath] = useState(location.hash.slice(1) || "/");
+  useEffect(() => {
+    const update = () => {
+      setPath(location.hash.slice(1) || "/");
+      window.scrollTo(0, 0);
+    };
+    addEventListener("hashchange", update);
+    return () => removeEventListener("hashchange", update);
+  }, []);
+  return path;
+}
+
 export function App() {
+  const path = usePath();
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
@@ -35,7 +52,10 @@ export function App() {
   const connected = (c: Connection) => {
     setState({ ...state, connection: c });
     setChanging(false);
+    location.hash = "/model"; // to see it answer before relying on it
   };
+  const specId = /^\/spec\/(.+)$/.exec(path)?.[1];
+  const page = !connection || changing ? "connect" : path === "/model" ? "model" : path === "/new" || specId ? "spec" : "specs";
 
   return (
     <>
@@ -44,19 +64,26 @@ export function App() {
           <strong>{state.project.name}</strong>
           <span title={state.project.path}>{state.project.path}</span>
         </div>
+        {connection && (
+          <nav aria-label="Pages">
+            <a href="#/" aria-current={page === "specs" || page === "spec" ? "page" : undefined} onClick={() => setChanging(false)}>Specs</a>
+            <a href="#/model" aria-current={page === "model" || page === "connect" ? "page" : undefined} onClick={() => setChanging(false)}>Model</a>
+          </nav>
+        )}
         {connection && <ModelChip connection={connection} status={status} />}
       </header>
       <main className="page">
-        {!connection || changing ? (
-          <Connect current={connection} onConnected={connected} onCancel={connection ? () => setChanging(false) : undefined} />
-        ) : (
+        {status && !status.ok && page !== "connect" && (
+          <div className="notice bad" role="alert">
+            <p>{status.message}</p>
+            <button onClick={check}>Check again</button>
+          </div>
+        )}
+        {page === "connect" && <Connect current={connection} onConnected={connected} onCancel={connection ? () => setChanging(false) : undefined} />}
+        {page === "specs" && <SpecList project={state.project.path} />}
+        {page === "spec" && <SpecPage key={path} id={specId ?? null} project={state.project.path} />}
+        {page === "model" && connection && (
           <>
-            {status && !status.ok && (
-              <div className="notice bad" role="alert">
-                <p>{status.message}</p>
-                <button onClick={check}>Check again</button>
-              </div>
-            )}
             <TryModel key={`${connection.baseUrl} ${connection.model}`} />
             <section className="details">
               <h2>Connected model</h2>
