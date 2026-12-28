@@ -3,12 +3,15 @@ import http from "node:http";
 import { basename, extname, join, normalize, sep } from "node:path";
 import { type Api, providerAt } from "../shared/providers.ts";
 import { parseSpec, readAnswer, type SpecStatus } from "../shared/spec.ts";
-import type { AppState, ConnectionStatus, FoundServer, TryEvent } from "../shared/types.ts";
-import { ModelError } from "./errors.ts";
+import { parseTasks, readTasks } from "../shared/tasks.ts";
+import type { AnswerStats, AppState, ConnectionStatus, FileChange, FoundServer, SpecFile, TryEvent } from "../shared/types.ts";
+import { build } from "./build.ts";
+import { ModelError, UserError } from "./errors.ts";
+import { ProjectFiles, safePath } from "./files.ts";
 import { chat, findServers, KNOWN_SERVERS, listModels, normalizeBaseUrl } from "./model.ts";
-import { draftPrompt, revisePrompt } from "./prompts.ts";
+import { draftPrompt, revisePrompt, tasksPrompt } from "./prompts.ts";
 import { publicConnection, type Settings, type StoredConnection } from "./settings.ts";
-import { SpecError, Specs } from "./specs.ts";
+import { Specs } from "./specs.ts";
 
 export interface AppOptions {
   project: string;
@@ -19,7 +22,12 @@ export interface AppOptions {
   knownServers?: typeof KNOWN_SERVERS;
 }
 
-const MAX_REQUEST = 1 << 20;
+const MAX_REQUEST = 10 << 20; // a proposal holds whole files
+/** Characters in a token, at the low end for code. */
+const CHARS = 3;
+/** Tokens a model is taken to have when its server does not say. */
+const USUAL_CONTEXT = 32_768;
+const MAX_FILES_TEXT = 300_000;
 const MAX_README = 6_000;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const TYPES: Record<string, string> = {
@@ -87,6 +95,16 @@ function answers(data: Record<string, unknown>): { question: string; answer: str
   return data.answers.map((a: Record<string, unknown>) => ({ question: text(a ?? {}, "question"), answer: text(a ?? {}, "answer") })).filter((a) => a.answer);
 }
 
+function changes(data: Record<string, unknown>): FileChange[] {
+  if (data.changes === undefined) return [];
+  if (!Array.isArray(data.changes)) throw new HttpError(400, `"changes" must be a list.`);
+  return data.changes.map((c: Partial<FileChange> | null) => {
+    const ok = (v: unknown): v is string | null => v === null || typeof v === "string";
+    if (typeof c?.path !== "string" || !ok(c.before) || !ok(c.after)) throw new HttpError(400, "A change needs a path, a before and an after.");
+    return { path: safePath(c.path), before: c.before, after: c.after };
+  });
+}
+
 function protocol(data: Record<string, unknown>): Api {
   const v = text(data, "api") || "openai";
   if (v !== "openai" && v !== "anthropic") throw new HttpError(400, `"api" must be openai or anthropic.`);
@@ -101,6 +119,7 @@ function send(res: http.ServerResponse, status: number, data: unknown): void {
 export function createApp(options: AppOptions): http.Server {
   const { settings } = options;
   const specs = new Specs(options.project);
+  const files = new ProjectFiles(options.project);
 
   async function connected(): Promise<StoredConnection> {
     const c = await settings.connection();
@@ -115,17 +134,22 @@ export function createApp(options: AppOptions): http.Server {
     return saved?.baseUrl === baseUrl ? saved.apiKey : undefined;
   }
 
-  /** Sends one message to the model and passes the answer on as it arrives. `finish` turns the whole text into a last event. */
-  async function stream(res: http.ServerResponse, prompt: string, finish?: (text: string) => TryEvent): Promise<void> {
+  type Emit = (e: TryEvent) => void;
+  /** Sends one message to the model, passes the answer on as it arrives, and returns all of it. */
+  type Ask = (prompt: string) => Promise<string>;
+
+  /** Answers with events. The model stops when the browser leaves or Stop is pressed. */
+  async function stream(res: http.ServerResponse, work: (ask: Ask, emit: Emit, c: StoredConnection) => Promise<void>): Promise<void> {
     const c = await connected();
     const stop = new AbortController();
-    res.on("close", () => stop.abort()); // the browser left or pressed Stop
+    res.on("close", () => stop.abort());
     res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
     res.flushHeaders();
-    const emit = (e: TryEvent) => res.write(JSON.stringify(e) + "\n");
-    let whole = "";
-    try {
-      const stats = await chat(c, prompt, {
+    const emit: Emit = (e) => void res.write(JSON.stringify(e) + "\n");
+    let stats: AnswerStats = { seconds: 0 };
+    const ask: Ask = async (prompt) => {
+      let whole = "";
+      stats = await chat(c, prompt, {
         signal: stop.signal,
         onText: (t) => {
           whole += t;
@@ -133,12 +157,20 @@ export function createApp(options: AppOptions): http.Server {
         },
         onThinking: (t) => emit({ type: "thinking", text: t }),
       });
-      if (finish) emit(finish(whole));
+      return whole.replace(/^[\s\S]*<\/think>/, ""); // some servers leave the reasoning in the text
+    };
+    try {
+      await work(ask, emit, c);
       emit({ type: "done", stats });
     } catch (err) {
       if (!stop.signal.aborted) emit({ type: "error", message: (err as Error).message });
     }
     res.end();
+  }
+
+  /** Only an approved spec is split and built (R1 of build-tasks). */
+  function approved(spec: SpecFile): void {
+    if (spec.status !== "approved") throw new HttpError(409, "Approve the spec first.");
   }
 
   const routes: Record<string, (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>> = {
@@ -203,7 +235,7 @@ export function createApp(options: AppOptions): http.Server {
     "POST /api/try": async (req, res) => {
       const prompt = text(await readJson(req), "prompt");
       if (!prompt) throw new HttpError(400, "Type a message first.");
-      await stream(res, prompt);
+      await stream(res, async (ask) => void (await ask(prompt)));
     },
 
     "GET /api/specs": async (_req, res) => send(res, 200, { specs: await specs.list() }),
@@ -231,21 +263,74 @@ export function createApp(options: AppOptions): http.Server {
         if (!description) throw new HttpError(400, "Describe the feature first.");
         prompt = draftPrompt(description, context);
       }
-      await stream(res, prompt, (answer) => {
-        const spec = readAnswer(answer, body ? parseSpec(body) : undefined);
+      await stream(res, async (ask, emit) => {
+        const spec = readAnswer(await ask(prompt), body ? parseSpec(body) : undefined);
         if (spec === null) throw new ModelError("The model did not answer with a spec. Try again, or use a more capable model.");
-        return { type: "spec", body: spec };
+        emit({ type: "document", body: spec });
       });
     },
   };
 
-  /** GET and PUT of one spec. */
-  async function one(id: string, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    if (req.method === "GET") return send(res, 200, await specs.read(id));
-    if (req.method !== "PUT") throw new HttpError(404, "Not found.");
-    const data = await readJson(req);
-    send(res, 200, await specs.update(id, text(data, "body"), status(data), text(data, "version")));
-  }
+  /** The routes of one spec: the first group is its id, the second a task number. */
+  const specRoutes: [method: string, path: RegExp, run: (req: http.IncomingMessage, res: http.ServerResponse, id: string, task: number) => Promise<void>][] = [
+    ["GET", /^\/api\/specs\/([^/]+)$/, async (_req, res, id) => send(res, 200, await specs.read(id))],
+
+    ["PUT", /^\/api\/specs\/([^/]+)$/, async (req, res, id) => {
+      const data = await readJson(req);
+      send(res, 200, await specs.update(id, text(data, "body"), status(data), text(data, "version")));
+    }],
+
+    ["GET", /^\/api\/specs\/([^/]+)\/tasks$/, async (_req, res, id) => send(res, 200, await specs.tasks(id))],
+
+    ["PUT", /^\/api\/specs\/([^/]+)\/tasks$/, async (req, res, id) => {
+      const data = await readJson(req);
+      send(res, 200, await specs.saveTasks(id, text(data, "body"), text(data, "version") || null));
+    }],
+
+    ["POST", /^\/api\/specs\/([^/]+)\/tasks\/draft$/, async (req, res, id) => {
+      const data = await readJson(req);
+      const body = text(data, "body");
+      const spec = await specs.read(id);
+      approved(spec);
+      const prompt = tasksPrompt(spec.body, (await files.list()).slice(0, 500), body ? { body, change: text(data, "change") } : undefined);
+      await stream(res, async (ask, emit) => {
+        const tasks = readTasks(await ask(prompt), parseSpec(spec.body), parseTasks(body));
+        if (tasks === null) throw new ModelError("The model did not answer with a list of tasks. Try again, or use a more capable model.");
+        emit({ type: "document", body: tasks });
+      });
+    }],
+
+    ["POST", /^\/api\/specs\/([^/]+)\/tasks\/(\d+)\/build$/, async (req, res, id, number) => {
+      const data = await readJson(req);
+      const previous = changes(data);
+      const note = text(data, "note");
+      const { spec, body } = await specs.tasks(id);
+      approved(spec);
+      const task = parseTasks(body ?? "").find((t) => t.number === number);
+      if (!task) throw new HttpError(404, `There is no saved task T${number}.`);
+      if ((task.done || previous.length > 0) && !note) throw new HttpError(400, "Say what is wrong or missing first.");
+      await stream(res, async (ask, emit, c) => {
+        const request = { spec: spec.body, tasks: body!, task: `T${number} ${task.title}`, done: task.done, note, started: previous.length > 0, previous };
+        // Half of the context is for the project's files. The rest is for the spec, the reasoning and the answer.
+        const budget = Math.min(MAX_FILES_TEXT, ((c.contextLength ?? USUAL_CONTEXT) * CHARS) / 2);
+        const result = await build(files, request, Math.floor(budget), {
+          ask,
+          onRead: (names) => emit({ type: "read", files: names }),
+          onRetry: (reason) => emit({ type: "retry", reason }),
+        });
+        emit({ type: "changes", changes: result });
+      });
+    }],
+
+    ["POST", /^\/api\/specs\/([^/]+)\/tasks\/(\d+)\/accept$/, async (req, res, id, number) => {
+      const accepted = changes(await readJson(req));
+      if (accepted.length === 0) throw new HttpError(400, "There is nothing to write.");
+      const { body } = await specs.tasks(id);
+      if (!parseTasks(body ?? "").some((t) => t.number === number)) throw new HttpError(404, `There is no saved task T${number}.`);
+      await files.apply(accepted);
+      send(res, 200, await specs.finishTask(id, number));
+    }],
+  ];
 
   async function file(path: string, res: http.ServerResponse): Promise<void> {
     const rel = normalize(path === "/" ? "/index.html" : path);
@@ -271,9 +356,12 @@ export function createApp(options: AppOptions): http.Server {
       checkCaller(req);
       const path = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
       const route = routes[`${req.method} ${path}`];
-      const id = /^\/api\/specs\/([^/]+)$/.exec(path)?.[1];
+      const found = specRoutes.find(([method, pattern]) => method === req.method && pattern.test(path));
       if (route) await route(req, res);
-      else if (id) await one(id, req, res);
+      else if (found) {
+        const [, id, task] = found[1].exec(path)!;
+        await found[2](req, res, id!, Number(task));
+      }
       else if (req.method === "GET" && !path.startsWith("/api/")) await file(path, res);
       else throw new HttpError(404, "Not found.");
     } catch (err) {
@@ -281,7 +369,7 @@ export function createApp(options: AppOptions): http.Server {
         res.end();
         return;
       }
-      const status = err instanceof HttpError || err instanceof SpecError ? err.status : err instanceof ModelError ? 502 : err instanceof URIError ? 400 : 500;
+      const status = err instanceof HttpError || err instanceof UserError ? err.status : err instanceof ModelError ? 502 : err instanceof URIError ? 400 : 500;
       send(res, status, { error: (err as Error).message });
     }
   });

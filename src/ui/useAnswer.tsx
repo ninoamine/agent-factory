@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { AnswerStats, TryEvent } from "../shared/types.ts";
+import type { AnswerStats, FileChange, TryEvent } from "../shared/types.ts";
 
 export interface Answer {
   phase: "waiting" | "thinking" | "writing" | "done" | "stopped" | "failed";
@@ -7,6 +7,10 @@ export interface Answer {
   thinking: string;
   stats?: AnswerStats;
   error?: string;
+  /** Project files the model was given. */
+  files?: string[];
+  /** Why the model was asked a second time. */
+  retry?: string;
 }
 
 type Ask = (signal: AbortSignal, onEvent: (e: TryEvent) => void) => Promise<void>;
@@ -19,7 +23,7 @@ export function useAnswer() {
 
   const running = answer !== null && ["waiting", "thinking", "writing"].includes(answer.phase);
 
-  async function start(ask: Ask, onSpec?: (body: string) => void) {
+  async function start(ask: Ask, on: { document?(body: string): void; changes?(changes: FileChange[]): void } = {}) {
     if (running) return;
     const mine = new AbortController();
     controller.current = mine;
@@ -33,7 +37,11 @@ export function useAnswer() {
         else if (event.type === "thinking") update((a) => ({ ...a, phase: "thinking", thinking: a.thinking + event.text }));
         else if (event.type === "done") update((a) => ({ ...a, phase: "done", stats: event.stats }));
         else if (event.type === "error") update((a) => ({ ...a, phase: "failed", error: event.message }));
-        else if (!mine.signal.aborted) onSpec?.(event.body);
+        else if (event.type === "read") update((a) => ({ ...a, phase: "waiting", text: "", files: event.files }));
+        else if (event.type === "retry") update((a) => ({ ...a, retry: event.reason }));
+        else if (mine.signal.aborted) return;
+        else if (event.type === "document") on.document?.(event.body);
+        else on.changes?.(event.changes);
       });
     } catch (err) {
       update((a) => ({ ...a, phase: "failed", error: (err as Error).message }));
@@ -48,6 +56,20 @@ export function useAnswer() {
   return { answer, running, start, stop };
 }
 
+/** The model's text as it comes, and as it was when it could not be used. */
+export function Writing({ answer, running, open }: { answer: Answer; running: boolean; open?: boolean }) {
+  if (answer.phase === "done") return null;
+  const text = answer.text.trim();
+  return (
+    <div className="answer" aria-busy={running}>
+      {answer.error && <p className="notice bad" role="alert">{answer.error}</p>}
+      {answer.phase === "stopped" && <p className="muted">Stopped. Nothing was changed.</p>}
+      <Reasoning text={answer.thinking} />
+      {text && (open ? <p className="text">{text}</p> : <details open={answer.phase === "failed"}><summary>What the model wrote</summary><p>{text}</p></details>)}
+    </div>
+  );
+}
+
 export function Progress({ phase }: { phase: Answer["phase"] }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -55,10 +77,11 @@ export function Progress({ phase }: { phase: Answer["phase"] }) {
     const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 500);
     return () => clearInterval(timer);
   }, []);
+  const minutes = Math.floor(seconds / 60);
   const word = phase === "waiting" ? "Reading your message" : phase === "thinking" ? "Reasoning" : "Writing";
   return (
     <span className="muted progress">
-      <span role="status">{word}</span> <span>{seconds} s</span>
+      <span role="status">{word}</span> <span>{minutes > 0 && `${minutes} min `}{seconds % 60} s</span>
     </span>
   );
 }

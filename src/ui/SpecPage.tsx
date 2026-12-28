@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { compare, isGoal, isQuestions, isRequirements, parseSpec, problems, type Changes, type Spec, type SpecStatus } from "../shared/spec.ts";
 import type { DraftRequest, SpecFile } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
-import { Progress, Reasoning, useAnswer, type Answer } from "./useAnswer.tsx";
+import { Inline } from "./Inline.tsx";
+import { Progress, useAnswer, Writing, type Answer } from "./useAnswer.tsx";
 import { emptyWork, loadWork, storeWork, type Work } from "./work.ts";
 
 /** The work with nothing left to undo. */
@@ -39,7 +40,7 @@ export function SpecPage({ id, project }: Props) {
   function draft(request: DraftRequest, done: (body: string) => void) {
     setError("");
     setEditing(false);
-    void start((signal, onEvent) => ask("/api/specs/draft", { ...request, ...(id !== null && { id }) }, signal, onEvent), done);
+    void start((signal, onEvent) => ask("/api/specs/draft", { ...request, ...(id !== null && { id }) }, signal, onEvent), { document: done });
   }
 
   if (!work.body) {
@@ -116,6 +117,7 @@ export function SpecPage({ id, project }: Props) {
       </p>
 
       <div className="actions">
+        {approved && <a className="button primary" href={`#/spec/${id}/tasks`}>Tasks</a>}
         {!approved && <button className="primary" disabled={busy || blocking.length > 0} onClick={() => void save("approved")}>Approve</button>}
         {(unsaved || !work.file) && <button disabled={busy} onClick={() => void save("draft")}>Save draft</button>}
         <button disabled={busy} onClick={() => setEditing(!editing)}>{editing ? "Done editing" : "Edit text"}</button>
@@ -188,20 +190,6 @@ function Describe(p: { description: string; onChange(s: string): void; answer: A
   );
 }
 
-/** The model's text as it comes, and as it was when it did not end in a spec (R12). */
-function Writing({ answer, running, open }: { answer: Answer; running: boolean; open?: boolean }) {
-  if (answer.phase === "done") return null;
-  const text = answer.text.trim();
-  return (
-    <div className="answer" aria-busy={running}>
-      {answer.error && <p className="notice bad" role="alert">{answer.error}</p>}
-      {answer.phase === "stopped" && <p className="muted">Stopped. Nothing was changed.</p>}
-      <Reasoning text={answer.thinking} />
-      {text && (open ? <p className="text">{text}</p> : <details open={answer.phase === "failed"}><summary>What the model wrote</summary><p>{text}</p></details>)}
-    </div>
-  );
-}
-
 function ChangeSummary({ changes, busy, onUndo }: { changes: Changes; busy: boolean; onUndo(): void }) {
   const names = (numbers: Iterable<number>) => [...numbers].map((n) => `R${n}`).join(", ");
   const { added, changed, removed, others } = changes;
@@ -229,7 +217,7 @@ function SpecView({ spec, changes }: { spec: Spec; changes: Changes | null }) {
                 const mark = r.number === undefined ? "" : changes?.added.has(r.number) ? "New" : changes?.changed.has(r.number) ? "Changed" : "";
                 return (
                   <li key={n} className={mark && "marked"}>
-                    <span className="number">{r.number === undefined ? "?" : `R${r.number}`}</span>
+                    <span className="number">{r.number === undefined ? "?" : `R${r.number}`}</span>{" "}
                     <span className="text"><Inline text={r.text} /></span>
                     {mark && <span className="tag">{mark}</span>}
                   </li>
@@ -242,12 +230,5 @@ function SpecView({ spec, changes }: { spec: Spec; changes: Changes | null }) {
         </section>
       ))}
     </div>
-  );
-}
-
-/** `code` and **bold**, the only marks models use inside a line. */
-function Inline({ text }: { text: string }) {
-  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/).map((part, i) =>
-    part.startsWith("`") && part.length > 2 ? <code key={i}>{part.slice(1, -1)}</code> : part.startsWith("**") && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : part,
   );
 }

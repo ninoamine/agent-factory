@@ -35,7 +35,7 @@ function items(text: string): string[] {
   for (const line of text.split("\n")) {
     const item = ITEM.exec(line)?.[1] ?? (/^\**R\d+\b/.test(line) ? line : undefined);
     if (item !== undefined) found.push(item.trim());
-    else if (line.trim() && found.length > 0) found[found.length - 1] += `\n${line.trimEnd()}`;
+    else if (line.trim() && !/^#{3,}\s/.test(line) && found.length > 0) found[found.length - 1] += `\n${line.trimEnd()}`;
   }
   return found;
 }
@@ -120,15 +120,20 @@ export function compare(before: Spec, after: Spec): Changes {
   return { added, changed, removed: before.requirements.filter((r) => !now.has(r.number)), others };
 }
 
+/** The Markdown document in an answer, without the talk, the code fence or the header around it. */
+export function unwrap(answer: string): string {
+  let text = answer.replaceAll("\r\n", "\n").trim();
+  const fenced = /^[^#]*?```(?:markdown|md)?\n([\s\S]*?)\n?```\s*[^#]*$/i.exec(text);
+  if (fenced) text = fenced[1]!;
+  return text.replace(/^---\n[\s\S]*?\n---\n/, "");
+}
+
 /**
  * Turns a model's answer into the body of a spec, or null when it is not one (R12).
  * It removes what models add around the text and numbers what they left unnumbered.
  */
 export function readAnswer(answer: string, before?: Spec): string | null {
-  let text = answer.replaceAll("\r\n", "\n").trim();
-  const fenced = /^[^#]*?```(?:markdown|md)?\n([\s\S]*?)\n?```\s*[^#]*$/i.exec(text);
-  if (fenced) text = fenced[1]!;
-  text = text.replace(/^---\n[\s\S]*?\n---\n/, ""); // a header of its own invention
+  const text = unwrap(answer);
   const start = text.search(/^# /m);
   if (start < 0) return null;
   const spec = parseSpec(text.slice(start));

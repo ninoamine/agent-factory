@@ -5,9 +5,11 @@ import { api } from "./api.ts";
 import { Connect } from "./Connect.tsx";
 import { SpecPage } from "./SpecPage.tsx";
 import { SpecList } from "./SpecList.tsx";
+import { TaskPage } from "./TaskPage.tsx";
+import { TasksPage } from "./TasksPage.tsx";
 import { TryModel } from "./TryModel.tsx";
 
-/** The page is in the address, so Back and Reload work: #/, #/model, #/new, #/spec/<id>. */
+/** The page is in the address, so Back and Reload work: #/, #/model, #/new, #/spec/<id>, #/spec/<id>/tasks, #/spec/<id>/tasks/<number>. */
 function usePath(): string {
   const [path, setPath] = useState(location.hash.slice(1) || "/");
   useEffect(() => {
@@ -54,8 +56,8 @@ export function App() {
     setChanging(false);
     location.hash = "/model"; // to see it answer before relying on it
   };
-  const specId = /^\/spec\/(.+)$/.exec(path)?.[1];
-  const page = !connection || changing ? "connect" : path === "/model" ? "model" : path === "/new" || specId ? "spec" : "specs";
+  const [, specId, tasks, task] = /^\/spec\/([^/]+)(\/tasks(?:\/(\d+))?)?$/.exec(path) ?? [];
+  const page = !connection || changing ? "connect" : path === "/model" ? "model" : task ? "task" : tasks ? "tasks" : path === "/new" || specId ? "spec" : "specs";
 
   return (
     <>
@@ -66,7 +68,7 @@ export function App() {
         </div>
         {connection && (
           <nav aria-label="Pages">
-            <a href="#/" aria-current={page === "specs" || page === "spec" ? "page" : undefined} onClick={() => setChanging(false)}>Specs</a>
+            <a href="#/" aria-current={page !== "model" && page !== "connect" ? "page" : undefined} onClick={() => setChanging(false)}>Specs</a>
             <a href="#/model" aria-current={page === "model" || page === "connect" ? "page" : undefined} onClick={() => setChanging(false)}>Model</a>
           </nav>
         )}
@@ -82,6 +84,8 @@ export function App() {
         {page === "connect" && <Connect current={connection} onConnected={connected} onCancel={connection ? () => setChanging(false) : undefined} />}
         {page === "specs" && <SpecList project={state.project.path} />}
         {page === "spec" && <SpecPage key={path} id={specId ?? null} project={state.project.path} />}
+        {page === "tasks" && <TasksPage key={path} id={specId!} project={state.project.path} />}
+        {page === "task" && <TaskPage key={path} id={specId!} number={Number(task)} project={state.project.path} />}
         {page === "model" && connection && (
           <>
             <TryModel key={`${connection.baseUrl} ${connection.model}`} />

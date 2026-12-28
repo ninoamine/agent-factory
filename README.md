@@ -2,7 +2,7 @@
 
 One local app for spec-driven development: write a spec, build it in small tasks, verify every requirement. It works with any model, from hosted ones such as Claude, GPT and Gemini to open-source ones on your own computer.
 
-Version 3 is a rewrite from zero, built one feature at a time. **Today it does the first two steps:** connect a model, then turn a description of a feature into a spec you can edit and approve. The [roadmap](specs/roadmap.md) lists what comes next.
+Version 3 is a rewrite from zero, built one feature at a time. **Today it does the first three steps:** connect a model, turn a description of a feature into a spec you approve, then build that spec in small tasks. The [roadmap](specs/roadmap.md) lists what comes next.
 
 ## Run it
 
@@ -49,10 +49,16 @@ Choose **New spec** and describe one feature in your own words. The model drafts
 
 Nothing is written until you choose **Save draft** or **Approve**. The spec is then a Markdown file in your project, `specs/<name>/spec.md`, to commit like the rest. It can be approved once no question is open.
 
+## Build it
+
+On an approved spec, choose **Tasks**. The model splits the spec into small tasks, saved in `specs/<name>/tasks.md`, and the app says which requirements no task covers.
+
+Then build one task at a time. The model proposes the files to create, change or delete, and you see every line before **Accept** writes them. If something is wrong, say what, before or after accepting. The app does not run your project yet, so run its tests yourself and paste any error there. Working in a git repository lets you go back.
+
 ## Your data
 
 - The connection is saved in `~/.agent-factory/settings.json`, readable only by you. Set `AGENT_FACTORY_HOME` to use another folder. An API key, if you enter one, is stored there as plain text.
-- The app answers only on your own computer and sends your messages only to the model you connect. With a hosted model, that means they leave your computer. To write a spec, the model gets your description, the project's README and the titles of its other specs.
+- The app answers only on your own computer and sends your messages only to the model you connect. With a hosted model, that means they leave your computer. To write a spec, the model gets your description, the project's README and the titles of its other specs. To split and build it, the model gets the spec, the tasks and the project's files, except the ones git ignores and the ones that usually hold secrets, such as `.env`.
 
 ## Work on it
 

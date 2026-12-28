@@ -1,6 +1,15 @@
 /** An error whose message is written for the person using the app. */
 export class ModelError extends Error {}
 
+/** Something in the request or the project that the person can put right. */
+export class UserError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 /** The server was silent for too long. */
 export class IdleError extends Error {
   readonly wait: number;

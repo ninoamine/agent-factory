@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { test, type TestContext } from "node:test";
-import { delta, startFakeModel } from "../scripts/fake-model.ts";
-import { createApp } from "../src/server/app.ts";
-import { Settings } from "../src/server/settings.ts";
+import { test } from "node:test";
 import { compare, parseSpec, problems, readAnswer, slug } from "../src/shared/spec.ts";
 import type { TryEvent } from "../src/shared/types.ts";
+import { setup } from "./setup.ts";
 
 const SPEC = `# Lend a book
 
@@ -27,57 +23,20 @@ A librarian lends a book to a member.
 `;
 const ASKING = `${SPEC}\n## Open questions\n\n- How many books at once?\n`;
 
-/** An app on an empty project, connected to a model that gives this answer. */
-async function setup(t: TestContext, answer = SPEC) {
-  const dir = await mkdtemp(join(tmpdir(), "af-spec-"));
-  const project = join(dir, "library");
-  await mkdir(project);
-  const model = { answer, prompts: [] as string[] };
-  const fake = await startFakeModel({
-    answer: (body, res) => {
-      model.prompts.push((body.messages as { content: string }[])[0]!.content);
-      res.writeHead(200).end(delta({ content: model.answer }, "stop"));
-    },
-  });
-  const settings = new Settings(join(dir, "home"));
-  await settings.saveConnection({ api: "openai", baseUrl: fake.baseUrl, model: "practice-model" });
-  const server = createApp({ project, settings, version: "1", ui: dir });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  t.after(async () => {
-    server.close();
-    server.closeAllConnections();
-    await fake.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const send = (method: string, path: string, body?: unknown) =>
-    fetch(url + path, { method, ...(body !== undefined && { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
-  const call = async (method: string, path: string, body?: unknown) => {
-    const res = await send(method, path, body);
-    return { status: res.status, data: (await res.json()) as any };
-  };
-  const draft = async (body: unknown) => (await (await send("POST", "/api/specs/draft", body)).text()).trim().split("\n").map((l) => JSON.parse(l) as TryEvent);
-  const put = async (id: string, text: string) => {
-    await mkdir(join(project, "specs", id), { recursive: true });
-    await writeFile(join(project, "specs", id, "spec.md"), text);
-  };
-  return { dir, project, model, call, draft, put, file: (id: string) => readFile(join(project, "specs", id, "spec.md"), "utf8") };
-}
-
 const specOf = (events: TryEvent[]): string => {
-  const e = events.find((x) => x.type === "spec");
-  assert.ok(e?.type === "spec", JSON.stringify(events));
+  const e = events.find((x) => x.type === "document");
+  assert.ok(e?.type === "document", JSON.stringify(events));
   return e.body;
 };
 
 test("R1 the project's specs are listed, unreadable ones with the reason", async (t) => {
-  const { call, put } = await setup(t);
+  const { call, put } = await setup(t, SPEC);
   assert.deepEqual((await call("GET", "/api/specs")).data, { specs: [] });
   await put("lend", `---\nid: lend\nstatus: approved\n---\n${ASKING}`);
   await put("notes", "just text");
-  await mkdir(join((await setup(t)).project, "specs", "empty"), { recursive: true });
+  await mkdir(join((await setup(t, SPEC)).project, "specs", "empty"), { recursive: true });
   const { specs } = (await call("GET", "/api/specs")).data;
-  assert.deepEqual(specs[0], { id: "lend", title: "Lend a book", status: "approved", requirements: 2, questions: 1 });
+  assert.deepEqual(specs[0], { id: "lend", title: "Lend a book", status: "approved", requirements: 2, questions: 1, tasks: 0, done: 0 });
   assert.match(specs[1].problem, /no title and no requirements/);
 });
 
@@ -88,7 +47,7 @@ test("R2 R4 R8 a description becomes a spec, and nothing is written", async (t) 
   await put("other", "# Return a book\n\n## Requirements\n\n- R1 a\n");
   const events = await draft({ description: "lend books" });
   assert.equal(specOf(events), ASKING);
-  assert.deepEqual(events.map((e) => e.type), ["text", "spec", "done"]);
+  assert.deepEqual(events.map((e) => e.type), ["text", "document", "done"]);
   const prompt = model.prompts[0]!;
   for (const part of ["lend books", "The library app.", "Return a book"]) assert.ok(prompt.includes(part), part);
   assert.ok(!prompt.includes("secret") && prompt.length < 10_000);
@@ -111,7 +70,7 @@ test("R2 what models add around a spec is removed, and missing numbers are given
 });
 
 test("R3 the model is told to use the language of the description", async (t) => {
-  const { model, draft } = await setup(t);
+  const { model, draft } = await setup(t, SPEC);
   await draft({ description: "prêter un livre" });
   assert.match(model.prompts[0]!, /language the person used/);
   assert.equal(slug("Prêter un livre à l'écran"), "preter-un-livre-a-l-ecran");
@@ -146,7 +105,7 @@ test("R9 what is missing for approval is said, by the page and by the server", a
   ];
   for (const [body, expected] of cases) assert.match(problems(parseSpec(body)).join(" "), expected);
   assert.deepEqual(problems(parseSpec(SPEC)), []);
-  const { call } = await setup(t);
+  const { call } = await setup(t, SPEC);
   const refused = await call("POST", "/api/specs", { body: ASKING, status: "approved" });
   assert.equal(refused.status, 400);
   assert.match(refused.data.error, /cannot be approved yet/);
@@ -154,7 +113,7 @@ test("R9 what is missing for approval is said, by the page and by the server", a
 });
 
 test("R8 R10 saving writes the file, and a changed approved spec is a draft again", async (t) => {
-  const { call, file } = await setup(t);
+  const { call, file } = await setup(t, SPEC);
   const first = await call("POST", "/api/specs", { body: SPEC, status: "approved" });
   assert.equal(first.status, 201);
   assert.equal(first.data.id, "lend-a-book");
@@ -166,7 +125,7 @@ test("R8 R10 saving writes the file, and a changed approved spec is a draft agai
 });
 
 test("R11 a file changed on disk is not overwritten, and unknown header fields stay", async (t) => {
-  const { call, put, file } = await setup(t);
+  const { call, put, file } = await setup(t, SPEC);
   await put("lend", `---\r\nid: lend\r\ndepends_on: [a]\r\n---\r\n${SPEC.replaceAll("\n", "\r\n")}`);
   const { data } = await call("GET", "/api/specs/lend");
   assert.equal(data.body, SPEC);
@@ -179,7 +138,7 @@ test("R11 a file changed on disk is not overwritten, and unknown header fields s
 });
 
 test("R11 names and links that lead out of the project are refused", async (t) => {
-  const { dir, project, call } = await setup(t);
+  const { dir, project, call } = await setup(t, SPEC);
   for (const id of ["../home", "..\\home", ".git"]) assert.notEqual((await call("GET", `/api/specs/${encodeURIComponent(id)}`)).status, 200, id);
   assert.equal((await call("GET", "/api/specs/nope")).status, 404);
   if (process.platform === "win32") return; // links need special rights there

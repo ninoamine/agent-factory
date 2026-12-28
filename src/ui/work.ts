@@ -14,6 +14,25 @@ export interface Work {
 
 export const emptyWork: Work = { description: "", body: "", answers: {}, change: "" };
 
+/** Unfinished work of any other page, under a name of its own. */
+export function loadDraft<T>(project: string, name: string): T | null {
+  try {
+    const text = localStorage.getItem(`agent-factory ${project} ${name}`);
+    return text ? (JSON.parse(text) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeDraft(project: string, name: string, value: unknown): void {
+  try {
+    if (value === null) localStorage.removeItem(`agent-factory ${project} ${name}`);
+    else localStorage.setItem(`agent-factory ${project} ${name}`, JSON.stringify(value));
+  } catch {
+    // storage is full or off: the work is still on the page
+  }
+}
+
 const key = (project: string, id: string | null): string => `agent-factory ${project} ${id ?? "/new"}`;
 
 export function loadWork(project: string, id: string | null): Work | null {

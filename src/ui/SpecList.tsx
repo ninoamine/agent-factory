@@ -30,7 +30,7 @@ export function SpecList({ project }: { project: string }) {
               <a href={`#/spec/${s.id}`}>{s.title}</a>
               <span className={`tag ${s.status}`}>{s.status === "approved" ? "Approved" : "Draft"}</span>
               <span className="muted">
-                {s.problem ?? [count(s.requirements, "requirement"), s.questions > 0 && count(s.questions, "open question"), loadWork(project, s.id) && "changes not saved"].filter(Boolean).join(", ")}
+                {s.problem ?? [count(s.requirements, "requirement"), s.questions > 0 && count(s.questions, "open question"), s.tasks > 0 && `${s.done} of ${count(s.tasks, "task")} done`, loadWork(project, s.id) && "changes not saved"].filter(Boolean).join(", ")}
               </span>
             </li>
           ))}

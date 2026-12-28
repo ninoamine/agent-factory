@@ -77,3 +77,123 @@ export function revisePrompt(r: Revision, context: Context): string {
     RULES,
   ].join("\n\n");
 }
+
+const TASKS_FORMAT = `# Tasks: <title of the spec>
+
+## T1 <short title, starting with a verb>
+
+- Covers: R1, R2
+
+<what to build, in one to five sentences: the behavior, and the tests that check it>
+
+## T2 <the next one>
+
+- Covers: R3
+
+<...>`;
+
+const TASKS_RULES = `Rules:
+- Each task is one small step that a developer could review in a few minutes: about one to five files.
+- Order them so that each builds only on the ones before it, and the project works after every one.
+- The first task creates only what the next ones need, or fits into the project as it is.
+- Tests belong to the task whose behavior they check, not to a task of their own at the end.
+- Every requirement is covered by at least one task, and nothing is built that no requirement asks for.
+- Use as few tasks as that allows: usually 3 to 10.
+- Name files, technologies and libraries only when the spec or the project already does.
+- Write in the language of the spec. Keep "T1", "Covers" and the R numbers exactly as shown.
+- Answer with the list only, in Markdown. No introduction, no comment, no code fence.`;
+
+export function tasksPrompt(spec: string, names: string[], current?: { body: string; change: string }): string {
+  return [
+    "Split the spec of a feature into the tasks a developer will build one after the other.",
+    ...(names.length > 0 ? [block("files_of_the_project", names.join("\n"))] : ["The project has no code yet."]),
+    block("spec", spec),
+    ...(current
+      ? [
+          block("current_tasks", current.body),
+          ...(current.change ? [block("change_asked_for", current.change)] : []),
+          `Update the current tasks so that they fit the spec${current.change ? " and the change asked for" : ""}. Leave each task whose state is "done" exactly as it is, with its number: it is already built. Give new tasks the next free numbers. Return the whole list.`,
+        ]
+      : []),
+    `Use this format:\n\n${TASKS_FORMAT}`,
+    TASKS_RULES,
+  ].join("\n\n");
+}
+
+export interface BuildContext {
+  spec: string;
+  tasks: string;
+  /** "T3 Delete a book" */
+  task: string;
+  done: boolean;
+  /** What the person adds, or says is wrong. */
+  note: string;
+  /** Whether the files already hold a proposal for this task. */
+  started: boolean;
+  files: { path: string; text: string }[];
+  /** Files that exist and are not shown. */
+  names: string[];
+  /** Why the last answer could not be used. */
+  problem?: string;
+}
+
+const ANSWER = `Answer with the files to change, each in one of these blocks. The tags stand alone on their line, and the text between them is taken exactly as it is, so do not add a code fence.
+
+A new file, or a small file to rewrite, with its whole text:
+
+<file path="folder/name.ext">
+the whole text of the file
+</file>
+
+A change in a larger file that exists. The lines under SEARCH are copied exactly from the file, with their indentation, and are found there only once:
+
+<edit path="folder/name.ext">
+<<<<<<< SEARCH
+the lines to replace
+=======
+the new lines
+>>>>>>> REPLACE
+</edit>
+
+A file to remove:
+
+<delete path="folder/name.ext"/>`;
+
+export function buildPrompt(c: BuildContext): string {
+  const work = c.started
+    ? `The files below already hold your proposal for ${c.task}, which is not accepted yet. Improve it as the person says.`
+    : c.done
+      ? `${c.task} is already built. Correct it as the person says.`
+      : `Build ${c.task}, and only that task. The tasks before it that are done are already in the files. Later tasks come later.`;
+  return [
+    "You are a careful developer working on a software project, one small task at a time.",
+    block("spec", c.spec),
+    block("tasks", c.tasks),
+    ...(c.files.length > 0 ? [`<files_of_the_project>\n${c.files.map((f) => `<file path="${f.path}">\n${f.text.replace(/\n?$/, "\n")}</file>`).join("\n")}\n</files_of_the_project>`] : ["The project has no files yet."]),
+    ...(c.names.length > 0 ? [block("other_files_not_shown", c.names.slice(0, 2_000).join("\n"))] : []),
+    work,
+    ...(c.note ? [block("what_the_person_says", c.note)] : []),
+    `Rules:
+- Meet the requirements the task covers, to the letter: exact limits, messages and states.
+- Write the tests the task asks for, in the way the project already tests.
+- Follow the style, structure and libraries of the project. Change nothing the task does not need.
+- Write complete, working code. No placeholder, no "rest of the file here".
+- Declare every new dependency where the project declares them.
+- Never write a real password or key. Read it from the environment.`,
+    ANSWER,
+    "Start with one or two sentences on what you did and how to check it. Then the blocks.",
+    ...(c.problem ? [`Your last answer could not be used: ${c.problem} Answer again, with all the blocks.`] : []),
+  ].join("\n\n");
+}
+
+/** Asks which files to show, when they do not all fit (R6 of build-tasks). */
+export function pickPrompt(c: Omit<BuildContext, "files" | "names" | "problem">, names: string[], budget: number): string {
+  return [
+    `You will soon do this task on a software project: ${c.task}. First choose the files you need to read.`,
+    block("spec", c.spec),
+    block("tasks", c.tasks),
+    ...(c.note ? [block("what_the_person_says", c.note)] : []),
+    block("files_of_the_project", names.join("\n")),
+    `Choose the files you will change, the ones they use, their tests, and the files that declare dependencies. Together they may have at most ${budget} characters. Answer with one path on each line, the most important first, and nothing else.`,
+  ].join("\n\n");
+}

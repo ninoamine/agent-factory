@@ -50,6 +50,9 @@ export interface SpecSummary {
   status: SpecStatus;
   requirements: number;
   questions: number;
+  tasks: number;
+  /** How many of them are done. */
+  done: number;
   /** Why the file cannot be read as a spec. */
   problem?: string;
 }
@@ -73,11 +76,35 @@ export interface DraftRequest {
   id?: string;
 }
 
+export interface TasksFile {
+  spec: SpecFile;
+  /** The Markdown without the header, or null when the spec has not been split yet. */
+  body: string | null;
+  /** Changes when the file does. null when there is no file. */
+  version: string | null;
+  /** The spec changed after these tasks were saved. */
+  stale: boolean;
+}
+
+/** One file of a proposal. Texts have plain line breaks. */
+export interface FileChange {
+  path: string;
+  /** What is on disk. null for a new file. */
+  before: string | null;
+  /** What it becomes. null to delete it. */
+  after: string | null;
+}
+
 /** One line of the newline-delimited JSON that the model's answers are sent as. */
 export type TryEvent =
   | { type: "text"; text: string }
   | { type: "thinking"; text: string }
-  /** The finished spec, cleaned up. It comes just before "done". */
-  | { type: "spec"; body: string }
+  /** The finished spec or list of tasks, cleaned up. It comes just before "done". */
+  | { type: "document"; body: string }
+  /** The project files the model was given. */
+  | { type: "read"; files: string[] }
+  /** The answer could not be used, and the model is asked again. */
+  | { type: "retry"; reason: string }
+  | { type: "changes"; changes: FileChange[] }
   | { type: "done"; stats: AnswerStats }
   | { type: "error"; message: string };
