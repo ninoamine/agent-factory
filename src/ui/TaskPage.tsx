@@ -1,0 +1,241 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { diff, hunks } from "../shared/diff.ts";
+import { parseSpec } from "../shared/spec.ts";
+import { parseTasks } from "../shared/tasks.ts";
+import type { FileChange, TasksFile } from "../shared/types.ts";
+import { api, ask } from "./api.ts";
+import { Checks, type CheckResult } from "./Checks.tsx";
+import { Inline } from "./Inline.tsx";
+import { Progress, useAnswer, Writing } from "./useAnswer.tsx";
+import { loadDraft, storeDraft } from "./work.ts";
+
+interface Proposal {
+  changes: FileChange[];
+  /** What the model says about it, without the files. */
+  said: string;
+  /** The failed checks it is meant to correct. */
+  failure?: string;
+}
+
+/** The text around the file blocks. */
+const talk = (answer: string): string =>
+  answer.replace(/^[\s\S]*<\/think>/, "").replace(/^<(file|edit) path=[\s\S]*?^<\/\1>[ \t]*$/gm, "").replace(/^<delete path=.*$/gm, "").replace(/^<\/?for_the_person>$/gm, "").trim();
+
+const files = (n: number): string => `${n} file${n === 1 ? "" : "s"}`;
+
+export function TaskPage({ id, number, project }: { id: string; number: number; project: string }) {
+  const key = `${id}/tasks/${number}`;
+  const [file, setFile] = useState<TasksFile | null>(null);
+  const [proposal, setProposalState] = useState<Proposal | null>(() => loadDraft(project, key));
+  const [written, setWritten] = useState<FileChange[] | null>(null);
+  const [note, setNoteState] = useState(() => loadDraft<string>(project, `${key}/note`) ?? "");
+  const [result, setResultState] = useState<CheckResult | null>(() => loadDraft(project, `${key}/checks`));
+  const [checking, setChecking] = useState(false);
+  const [advice, setAdvice] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const { answer, running, start, stop } = useAnswer();
+
+  const setProposal = (p: Proposal | null) => {
+    setProposalState(p);
+    storeDraft(project, key, p);
+  };
+  const setNote = (text: string) => {
+    setNoteState(text);
+    storeDraft(project, `${key}/note`, text || null);
+  };
+  const setResult = (r: CheckResult | null) => {
+    setResultState(r);
+    storeDraft(project, `${key}/checks`, r);
+  };
+  useEffect(() => {
+    api<TasksFile>("GET", `/api/specs/${id}/tasks`).then(setFile, (e: Error) => setError(e.message));
+  }, []);
+
+  const back = <p className="back"><a href={`#/spec/${id}/tasks`}>Tasks{file && ` of ${parseSpec(file.spec.body).title}`}</a></p>;
+  if (!file) return error ? <>{back}<p className="notice bad" role="alert">{error}</p></> : null;
+  const tasks = parseTasks(file.body ?? "");
+  const task = tasks.find((t) => t.number === number);
+  if (!task) return <>{back}<p className="notice bad" role="alert">There is no saved task T{number}.</p></>;
+
+  const requirements = parseSpec(file.spec.body).requirements.filter((r) => r.number !== undefined && task.covers.includes(r.number));
+  const approved = file.spec.status === "approved";
+  const next = tasks.find((t) => !t.done);
+  const onward = next ? <a className="button primary" href={`#/spec/${id}/tasks/${next.number}`}>Next: T{next.number}</a> : <a className="button primary" href={`#/spec/${id}/verify`}>Verify the spec</a>;
+  const busy = running || saving || checking;
+  const again = task.done || proposal !== null;
+  const failure = proposal ? proposal.failure : result?.failure;
+  const canAsk = !again || note.trim() !== "" || (!proposal && Boolean(failure?.trim()));
+
+  function build(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setWritten(null);
+    setAdvice("");
+    let text = "";
+    void start(
+      (signal, onEvent) =>
+        ask(`/api/specs/${id}/tasks/${number}/build`, { note, ...(failure && { failure }), ...(proposal && { changes: proposal.changes }) }, signal, (event) => {
+          if (event.type === "text") text += event.text;
+          else if (event.type === "read") text = "";
+          onEvent(event);
+        }),
+      {
+        changes: (changes) => {
+          setProposal({ changes, said: talk(text), ...(failure && { failure }) });
+          setNote("");
+        },
+        advice: setAdvice,
+      },
+    );
+  }
+
+  async function accept() {
+    setSaving(true);
+    setError("");
+    try {
+      setFile(await api<TasksFile>("POST", `/api/specs/${id}/tasks/${number}/accept`, { changes: proposal!.changes }));
+      setWritten(proposal!.changes);
+      setProposal(null);
+      setResult(null);
+      window.scrollTo(0, 0);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      {back}
+      <div className="title">
+        <h1>T{task.number} {task.title}</h1>
+        {task.done && <span className="tag approved">Done</span>}
+      </div>
+      {!approved && <p className="notice bad" role="alert">The spec is a draft again. Approve it to go on with its tasks.</p>}
+
+      {written && (
+        <div className="notice changes" role="status">
+          <div>
+            <p>Written to your project. Run your checks below before you go on.</p>
+            <ul>{written.map((c) => <li key={c.path}><code>{c.path}</code>{c.after === null && " deleted"}</li>)}</ul>
+          </div>
+          {onward}
+        </div>
+      )}
+
+      <p className="task-text"><Inline text={task.text} /></p>
+      {requirements.length > 0 && (
+        <details className="covers">
+          <summary>Covers {requirements.map((r) => `R${r.number}`).join(", ")}</summary>
+          <div className="spec">
+            <ol>{requirements.map((r) => <li key={r.number}><span className="number">R{r.number}</span>{" "}<span className="text"><Inline text={r.text} /></span></li>)}</ol>
+          </div>
+        </details>
+      )}
+
+      {proposal && !running && (
+        <section className="proposal">
+          <h2>Proposed changes in {files(proposal.changes.length)}</h2>
+          {proposal.said && <p className="text"><Inline text={proposal.said} /></p>}
+          {proposal.changes.map((c) => <FileDiff key={c.path} change={c} />)}
+          {error && <p className="notice bad" role="alert">{error}</p>}
+          <div className="actions">
+            <button className="primary" disabled={busy || !approved} onClick={() => void accept()}>Accept and write {files(proposal.changes.length)}</button>
+            <button className="quiet" disabled={busy} onClick={() => { setProposal(null); setError(""); }}>Discard</button>
+          </div>
+        </section>
+      )}
+
+      {task.done && !proposal && (
+        <Checks result={result} onResult={(r) => { setResult(r); setAdvice(""); }} onRunning={setChecking} disabled={running || saving}>
+          {!written && onward}
+        </Checks>
+      )}
+      {advice && (
+        <div className="notice changes" role="status">
+          <div>
+            <p>The model says a change in the files cannot fix this. It needs you:</p>
+            <p className="text"><Inline text={advice} /></p>
+          </div>
+        </div>
+      )}
+
+      {approved && (
+        <form className="ask" onSubmit={build}>
+          <label>
+            {proposal ? "What should be different" : task.done ? (failure ? "Anything to add about the failure (optional)" : "What is wrong or missing") : "Anything to add (optional)"}
+            <textarea rows={again ? 4 : 2} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} placeholder={task.done && !failure ? "For example, something that does not work as the spec says" : ""} />
+          </label>
+          {!proposal && result?.failure !== undefined && (
+            <details className="sent">
+              <summary>What the model gets of the failure</summary>
+              <textarea aria-label="Output for the model" rows={12} value={result.failure} disabled={busy} spellCheck={false} onChange={(e) => setResult({ ...result, failure: e.target.value })} />
+              <p className="muted note">Remove anything the model should not see.</p>
+            </details>
+          )}
+          {!again && <p className="muted note">The model gets the spec, the tasks and your project's files, without the ones git ignores or that usually hold secrets. You see every change before it is written.</p>}
+          <div className="actions">
+            {running ? (
+              <button key="stop" type="button" onClick={stop}>Stop</button>
+            ) : (
+              <button key="go" className={!again || (failure && !proposal) ? "primary" : undefined} disabled={busy || !canAsk}>{proposal ? "Change the proposal" : task.done ? "Correct the task" : "Build this task"}</button>
+            )}
+            {running && answer && <Progress phase={answer.phase} />}
+          </div>
+          {running && answer?.retry && <p className="muted">The first answer could not be used, so the model tries once more: {answer.retry}</p>}
+          {answer?.files && (
+            <details className="covers">
+              <summary>The model was given {files(answer.files.length)}</summary>
+              <ul>{answer.files.map((f) => <li key={f}><code>{f}</code></li>)}</ul>
+            </details>
+          )}
+          {running && answer && <BeingWritten text={answer.text} />}
+          {answer && <Writing answer={answer} running={running} />}
+        </form>
+      )}
+    </>
+  );
+}
+
+/** Names the files while the model writes them. */
+function BeingWritten({ text }: { text: string }) {
+  const paths = [...text.matchAll(/^<(?:file|edit|delete) path=["']([^"'\n]+)["']/gm)].map((m) => m[1]!);
+  if (paths.length === 0) return null;
+  return <ul className="writing">{[...new Set(paths)].map((p) => <li key={p}><code>{p}</code></li>)}</ul>;
+}
+
+function FileDiff({ change }: { change: FileChange }) {
+  const { path, before, after } = change;
+  const lines = useMemo(() => diff(before ?? "", after ?? ""), [before, after]);
+  const added = lines.filter((l) => l.kind === "added").length;
+  const removed = lines.filter((l) => l.kind === "removed").length;
+  return (
+    <details className="diff" open>
+      <summary>
+        <code>{path}</code>
+        <span className="muted">{before === null ? "New file" : after === null ? "Deleted" : "Changed"}{added > 0 && `, ${added} added`}{removed > 0 && `, ${removed} removed`}</span>
+      </summary>
+      {lines.length === 0 ? (
+        <p className="muted">Empty file</p>
+      ) : (
+        <div className="lines">
+          <table>
+            {hunks(lines).map((hunk, i) => (
+              <tbody key={i}>
+                {hunk.map((l, k) => (
+                  <tr key={k} className={l.kind}>
+                    <td className="at">{l.new ?? l.old}</td>
+                    <td className="sign" aria-label={l.kind === "same" ? undefined : l.kind}>{l.kind === "added" ? "+" : l.kind === "removed" ? "−" : ""}</td>
+                    <td className="code">{l.text}</td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </div>
+      )}
+    </details>
+  );
+}

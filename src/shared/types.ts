@@ -1,0 +1,151 @@
+/** What the browser and the server exchange. */
+import type { Api } from "./providers.ts";
+import type { SpecStatus } from "./spec.ts";
+
+export interface ModelInfo {
+  id: string;
+  /** Tokens of context, when the server reports it. */
+  contextLength?: number;
+}
+
+export interface FoundServer {
+  name: string;
+  api: Api;
+  baseUrl: string;
+  models: ModelInfo[];
+}
+
+export interface Connection {
+  api: Api;
+  baseUrl: string;
+  model: string;
+  contextLength?: number;
+  hasKey: boolean;
+}
+
+export interface AppState {
+  version: string;
+  project: { name: string; path: string };
+  connection: Connection | null;
+}
+
+export interface ConnectionStatus {
+  ok: boolean;
+  message?: string;
+}
+
+export interface AnswerStats {
+  seconds: number;
+  /** Seconds until the first piece of text or reasoning. */
+  firstTokenSeconds?: number;
+  promptTokens?: number;
+  answerTokens?: number;
+  /** The part of answerTokens spent on reasoning that the provider does not show. */
+  hiddenTokens?: number;
+}
+
+export interface SpecSummary {
+  id: string;
+  title: string;
+  status: SpecStatus;
+  requirements: number;
+  questions: number;
+  tasks: number;
+  /** How many of them are done. */
+  done: number;
+  /** Why the file cannot be read as a spec. */
+  problem?: string;
+}
+
+export interface SpecFile {
+  id: string;
+  status: SpecStatus;
+  /** The Markdown without the header. */
+  body: string;
+  /** Changes when the file does. Send it back to save. */
+  version: string;
+}
+
+/** What POST /api/specs/draft takes: a description for a new spec, or a spec to change. */
+export interface DraftRequest {
+  description?: string;
+  body?: string;
+  answers?: { question: string; answer: string }[];
+  change?: string;
+  /** The spec being changed, when it is saved. */
+  id?: string;
+}
+
+export interface TasksFile {
+  spec: SpecFile;
+  /** The Markdown without the header, or null when the spec has not been split yet. */
+  body: string | null;
+  /** Changes when the file does. null when there is no file. */
+  version: string | null;
+  /** The spec changed after these tasks were saved. */
+  stale: boolean;
+}
+
+/** What the page that verifies a spec starts from. */
+export interface VerifyState extends TasksFile {
+  /** Changes when the project's files do. */
+  code: string;
+}
+
+/** One file of a proposal. Texts have plain line breaks. */
+export interface FileChange {
+  path: string;
+  /** What is on disk. null for a new file. */
+  before: string | null;
+  /** What it becomes. null to delete it. */
+  after: string | null;
+}
+
+/** A line the model quoted, found in the project. */
+export interface Quote {
+  path: string;
+  line: number;
+  text: string;
+  /** It is in a test. */
+  test: boolean;
+}
+
+/** What the model found about one requirement. */
+export interface Verdict {
+  number: number;
+  /** The text that was judged. */
+  requirement: string;
+  /** Changes when the project's files do. */
+  code: string;
+  result: "met" | "not met" | "unclear";
+  why: string;
+  missing: string[];
+  quotes: Quote[];
+}
+
+/** One line of the newline-delimited JSON that the model's answers are sent as. */
+export type TryEvent =
+  | { type: "text"; text: string }
+  | { type: "thinking"; text: string }
+  /** The finished spec or list of tasks, cleaned up. It comes just before "done". */
+  | { type: "document"; body: string }
+  /** The project files the model was given. */
+  | { type: "read"; files: string[] }
+  /** The answer could not be used, and the model is asked again. */
+  | { type: "retry"; reason: string }
+  | { type: "changes"; changes: FileChange[] }
+  /** What the person has to do, because no change of the files can fix the failure. */
+  | { type: "advice"; text: string }
+  /** The model starts on this requirement. */
+  | { type: "verifying"; number: number }
+  | { type: "verdict"; verdict: Verdict }
+  | { type: "done"; stats: AnswerStats }
+  | { type: "error"; message: string };
+
+/** One line of what a run of the checks is sent as. */
+export type CheckEvent =
+  | { type: "command"; command: string }
+  | { type: "output"; text: string }
+  /** code is that of the last command, or null when something ended it. */
+  | { type: "done"; ok: boolean; code: number | null; seconds: number }
+  | { type: "error"; message: string };
