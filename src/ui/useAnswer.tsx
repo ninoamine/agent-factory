@@ -23,7 +23,7 @@ export function useAnswer() {
 
   const running = answer !== null && ["waiting", "thinking", "writing"].includes(answer.phase);
 
-  async function start(ask: Ask, on: { document?(body: string): void; changes?(changes: FileChange[]): void } = {}) {
+  async function start(ask: Ask, on: { document?(body: string): void; changes?(changes: FileChange[]): void; advice?(text: string): void } = {}) {
     if (running) return;
     const mine = new AbortController();
     controller.current = mine;
@@ -41,6 +41,7 @@ export function useAnswer() {
         else if (event.type === "retry") update((a) => ({ ...a, retry: event.reason }));
         else if (mine.signal.aborted) return;
         else if (event.type === "document") on.document?.(event.body);
+        else if (event.type === "advice") on.advice?.(event.text);
         else on.changes?.(event.changes);
       });
     } catch (err) {
@@ -71,17 +72,22 @@ export function Writing({ answer, running, open }: { answer: Answer; running: bo
 }
 
 export function Progress({ phase }: { phase: Answer["phase"] }) {
+  return <Elapsed word={phase === "waiting" ? "Reading your message" : phase === "thinking" ? "Reasoning" : "Writing"} />;
+}
+
+export const duration = (seconds: number): string => `${seconds >= 60 ? `${Math.floor(seconds / 60)} min ` : ""}${Math.floor(seconds) % 60} s`;
+
+/** What is going on, and for how long. */
+export function Elapsed({ word }: { word: string }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const started = Date.now();
     const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 500);
     return () => clearInterval(timer);
   }, []);
-  const minutes = Math.floor(seconds / 60);
-  const word = phase === "waiting" ? "Reading your message" : phase === "thinking" ? "Reasoning" : "Writing";
   return (
     <span className="muted progress">
-      <span role="status">{word}</span> <span>{minutes > 0 && `${minutes} min `}{seconds % 60} s</span>
+      <span role="status">{word}</span> <span>{duration(seconds)}</span>
     </span>
   );
 }

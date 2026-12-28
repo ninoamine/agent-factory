@@ -95,7 +95,9 @@ const TASKS_FORMAT = `# Tasks: <title of the spec>
 const TASKS_RULES = `Rules:
 - Each task is one small step that a developer could review in a few minutes: about one to five files.
 - Order them so that each builds only on the ones before it, and the project works after every one.
-- The first task creates only what the next ones need, or fits into the project as it is.
+- When the project has no code yet, the first task sets it up so that its tests can run: the files that declare dependencies, the .gitignore, the test setup with one first test that passes, and an example of every setting the person has to provide.
+- When tests need a service, such as a database, the task that sets it up, for the tests too, comes no later than the first task that uses it. Never leave it to the end.
+- After every task, the person runs the project's tests. Each task includes all that this takes.
 - Tests belong to the task whose behavior they check, not to a task of their own at the end.
 - Every requirement is covered by at least one task, and nothing is built that no requirement asks for.
 - Use as few tasks as that allows: usually 3 to 10.
@@ -128,6 +130,10 @@ export interface BuildContext {
   done: boolean;
   /** What the person adds, or says is wrong. */
   note: string;
+  /** The checks that failed after this task, with their output. */
+  failure: string;
+  /** The commands the person checks the project with, one per line. */
+  checks: string;
   /** Whether the files already hold a proposal for this task. */
   started: boolean;
   files: { path: string; text: string }[];
@@ -159,11 +165,22 @@ A file to remove:
 
 <delete path="folder/name.ext"/>`;
 
+const FIX_RULES = `
+- Correct the cause, not the symptom, and change nothing the failure does not need.
+- Never delete, skip or weaken a test to make it pass. Change a test only when it contradicts the spec or cannot run as it is written.
+- When a version does not exist, take one that the output lists, or a lower limit.`;
+
+const FOR_PERSON = `When no change of the files can fix the failure, because something is missing on the person's computer, such as an .env file, a program or a service that is not running, answer with no file block and only this:
+
+<for_the_person>
+what is missing, and the exact steps to put it right
+</for_the_person>`;
+
 export function buildPrompt(c: BuildContext): string {
   const work = c.started
     ? `The files below already hold your proposal for ${c.task}, which is not accepted yet. Improve it as the person says.`
     : c.done
-      ? `${c.task} is already built. Correct it as the person says.`
+      ? `${c.task} is already built. ${c.failure ? "The project's checks fail now. Find the cause in their output and correct it." : "Correct it as the person says."}`
       : `Build ${c.task}, and only that task. The tasks before it that are done are already in the files. Later tasks come later.`;
   return [
     "You are a careful developer working on a software project, one small task at a time.",
@@ -172,15 +189,19 @@ export function buildPrompt(c: BuildContext): string {
     ...(c.files.length > 0 ? [`<files_of_the_project>\n${c.files.map((f) => `<file path="${f.path}">\n${f.text.replace(/\n?$/, "\n")}</file>`).join("\n")}\n</files_of_the_project>`] : ["The project has no files yet."]),
     ...(c.names.length > 0 ? [block("other_files_not_shown", c.names.slice(0, 2_000).join("\n"))] : []),
     work,
+    ...(c.failure ? [block("failed_checks", c.failure)] : []),
     ...(c.note ? [block("what_the_person_says", c.note)] : []),
+    ...(c.checks ? [block("commands_the_person_checks_the_project_with", c.checks)] : []),
     `Rules:
 - Meet the requirements the task covers, to the letter: exact limits, messages and states.
 - Write the tests the task asks for, in the way the project already tests.
 - Follow the style, structure and libraries of the project. Change nothing the task does not need.
 - Write complete, working code. No placeholder, no "rest of the file here".
-- Declare every new dependency where the project declares them.
-- Never write a real password or key. Read it from the environment.`,
+- Declare every new dependency where the project declares them. Your knowledge of versions may be out of date, so give a lower limit you are sure of rather than one exact version.
+- Add all that the new files need to run: settings with an example, ignore rules, and any database or service the tests use, created before they use it.
+- Never write a real password or key. Read it from the environment.${c.failure ? FIX_RULES : ""}`,
     ANSWER,
+    ...(c.failure ? [FOR_PERSON] : []),
     "Start with one or two sentences on what you did and how to check it. Then the blocks.",
     ...(c.problem ? [`Your last answer could not be used: ${c.problem} Answer again, with all the blocks.`] : []),
   ].join("\n\n");
@@ -192,6 +213,7 @@ export function pickPrompt(c: Omit<BuildContext, "files" | "names" | "problem">,
     `You will soon do this task on a software project: ${c.task}. First choose the files you need to read.`,
     block("spec", c.spec),
     block("tasks", c.tasks),
+    ...(c.failure ? [block("failed_checks", c.failure)] : []),
     ...(c.note ? [block("what_the_person_says", c.note)] : []),
     block("files_of_the_project", names.join("\n")),
     `Choose the files you will change, the ones they use, their tests, and the files that declare dependencies. Together they may have at most ${budget} characters. Answer with one path on each line, the most important first, and nothing else.`,

@@ -2,10 +2,12 @@ import { readFile } from "node:fs/promises";
 import http from "node:http";
 import { basename, extname, join, normalize, sep } from "node:path";
 import { type Api, providerAt } from "../shared/providers.ts";
+import { excerpt } from "../shared/output.ts";
 import { parseSpec, readAnswer, type SpecStatus } from "../shared/spec.ts";
 import { parseTasks, readTasks } from "../shared/tasks.ts";
-import type { AnswerStats, AppState, ConnectionStatus, FileChange, FoundServer, SpecFile, TryEvent } from "../shared/types.ts";
+import type { AnswerStats, AppState, CheckEvent, ConnectionStatus, FileChange, FoundServer, SpecFile, TryEvent } from "../shared/types.ts";
 import { build } from "./build.ts";
+import { Checks } from "./checks.ts";
 import { ModelError, UserError } from "./errors.ts";
 import { ProjectFiles, safePath } from "./files.ts";
 import { chat, findServers, KNOWN_SERVERS, listModels, normalizeBaseUrl } from "./model.ts";
@@ -28,6 +30,8 @@ const CHARS = 3;
 /** Tokens a model is taken to have when its server does not say. */
 const USUAL_CONTEXT = 32_768;
 const MAX_FILES_TEXT = 300_000;
+/** Characters of a failed check for the model. The browser sends less, unless the person adds to it. */
+const MAX_FAILURE = 16_000;
 const MAX_README = 6_000;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const TYPES: Record<string, string> = {
@@ -116,10 +120,16 @@ function send(res: http.ServerResponse, status: number, data: unknown): void {
   res.end(JSON.stringify(data));
 }
 
-export function createApp(options: AppOptions): http.Server {
+export interface App extends http.Server {
+  /** Settles when the project's commands have ended. They are stopped when their page closes. */
+  checksEnded(): Promise<void>;
+}
+
+export function createApp(options: AppOptions): App {
   const { settings } = options;
   const specs = new Specs(options.project);
   const files = new ProjectFiles(options.project);
+  const checks = new Checks(options.project);
 
   async function connected(): Promise<StoredConnection> {
     const c = await settings.connection();
@@ -238,6 +248,26 @@ export function createApp(options: AppOptions): http.Server {
       await stream(res, async (ask) => void (await ask(prompt)));
     },
 
+    "GET /api/checks": async (_req, res) => send(res, 200, { commands: await settings.checks(options.project) }),
+
+    "POST /api/checks/run": async (req, res) => {
+      const commands = text(await readJson(req), "commands").split("\n").map((l) => l.trim()).filter(Boolean);
+      if (commands.length === 0) throw new HttpError(400, "Type a command first.");
+      checks.free();
+      await settings.saveChecks(options.project, commands.join("\n"));
+      const stop = new AbortController();
+      res.on("close", () => stop.abort());
+      if (res.destroyed) return;
+      res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+      /** Returns a promise when the browser cannot keep up, for the command to wait. */
+      const emit = (e: CheckEvent) => {
+        if (res.write(JSON.stringify(e) + "\n") || res.destroyed) return;
+        return new Promise<void>((r) => void res.once("drain", r).once("close", r));
+      };
+      await checks.run(commands, stop.signal, emit).catch((err: Error) => emit({ type: "error", message: err.message }));
+      res.end();
+    },
+
     "GET /api/specs": async (_req, res) => send(res, 200, { specs: await specs.list() }),
 
     "POST /api/specs": async (req, res) => {
@@ -304,13 +334,14 @@ export function createApp(options: AppOptions): http.Server {
       const data = await readJson(req);
       const previous = changes(data);
       const note = text(data, "note");
+      const failure = excerpt(text(data, "failure"), MAX_FAILURE);
       const { spec, body } = await specs.tasks(id);
       approved(spec);
       const task = parseTasks(body ?? "").find((t) => t.number === number);
       if (!task) throw new HttpError(404, `There is no saved task T${number}.`);
-      if ((task.done || previous.length > 0) && !note) throw new HttpError(400, "Say what is wrong or missing first.");
+      if ((task.done || previous.length > 0) && !note && !failure) throw new HttpError(400, "Say what is wrong or missing first.");
       await stream(res, async (ask, emit, c) => {
-        const request = { spec: spec.body, tasks: body!, task: `T${number} ${task.title}`, done: task.done, note, started: previous.length > 0, previous };
+        const request = { spec: spec.body, tasks: body!, task: `T${number} ${task.title}`, done: task.done, note, failure, checks: await settings.checks(options.project), started: previous.length > 0, previous };
         // Half of the context is for the project's files. The rest is for the spec, the reasoning and the answer.
         const budget = Math.min(MAX_FILES_TEXT, ((c.contextLength ?? USUAL_CONTEXT) * CHARS) / 2);
         const result = await build(files, request, Math.floor(budget), {
@@ -318,7 +349,7 @@ export function createApp(options: AppOptions): http.Server {
           onRead: (names) => emit({ type: "read", files: names }),
           onRetry: (reason) => emit({ type: "retry", reason }),
         });
-        emit({ type: "changes", changes: result });
+        emit("advice" in result ? { type: "advice", text: result.advice } : { type: "changes", changes: result });
       });
     }],
 
@@ -351,7 +382,7 @@ export function createApp(options: AppOptions): http.Server {
     res.end(body);
   }
 
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     try {
       checkCaller(req);
       const path = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
@@ -373,4 +404,5 @@ export function createApp(options: AppOptions): http.Server {
       send(res, status, { error: (err as Error).message });
     }
   });
+  return Object.assign(server, { checksEnded: () => checks.ended() });
 }

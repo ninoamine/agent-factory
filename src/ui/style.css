@@ -193,3 +193,12 @@ fieldset label { font-weight: 400; font-size: 0.9375rem; }
 .lines .code { padding-right: 0.875rem; white-space: pre; tab-size: 4; }
 .lines .added { background: light-dark(#e6f4eb, #1c3327); }
 .lines .removed { background: light-dark(#fbeae8, #3a2322); }
+
+.checks form { margin-top: 0.75rem; }
+.checks textarea, .sent textarea { font: 0.875rem/1.6 var(--mono); }
+.output { max-height: 24rem; margin: 0.75rem 0 0; padding: 0.75rem 0.875rem; overflow: auto; font: 0.8125rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.outcome { margin-top: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.outcome.good { color: var(--good); }
+.outcome.bad { color: var(--bad); }
+.outcome.muted { font-size: 1rem; }
+.notice .text { margin-top: 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }

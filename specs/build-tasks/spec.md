@@ -33,7 +33,7 @@ You split an approved spec into small tasks and have the model build them one at
 
 ## Out of scope
 
-- Running the project or its tests: that is the next feature. Until then, run them yourself and paste the error as what is wrong.
+- Running the project or its tests: that is [run-checks](../run-checks/spec.md).
 - Accepting only some of the files of a proposal.
 - Building several tasks in one go.
 - Committing to git.

@@ -9,6 +9,8 @@ const MAX_FILE = 100_000;
 const MAX_FILES = 5_000;
 /** Folders that hold installed or generated files, for projects without git. */
 const SKIPPED = new Set(["node_modules", "bower_components", "venv", "env", "__pycache__", "dist", "build", "target", "out", "vendor", "coverage"]);
+/** Installed or cached files, which git lists too while a project has no .gitignore for them. */
+const INSTALLED = /(^|\/)(node_modules|bower_components|\.?venv|__pycache__|\.(tox|nox|mypy_cache|pytest_cache|ruff_cache|gradle|terraform))\//;
 /** Long, generated, and of no use to a model. */
 const LOCKS = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|poetry\.lock|uv\.lock|Pipfile\.lock|Cargo\.lock|composer\.lock|Gemfile\.lock|go\.sum)$/;
 
@@ -52,7 +54,7 @@ export class ProjectFiles {
     return names
       .filter((p) => {
         try {
-          return safePath(p) === p && !LOCKS.test(p);
+          return safePath(p) === p && !LOCKS.test(p) && !INSTALLED.test(p);
         } catch {
           return false;
         }

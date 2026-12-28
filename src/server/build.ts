@@ -25,8 +25,11 @@ export type BuildRequest = Omit<BuildContext, "files" | "names" | "problem"> & {
   previous: FileChange[];
 };
 
+/** What the model answers when the person has to act, not the code (R10 of run-checks). */
+const FOR_PERSON = /^<for_the_person>\s*([\s\S]*?)\s*<\/for_the_person>[ \t]*$/m;
+
 /** Builds one task: collects the files, asks, reads the answer, and asks once more when it cannot be applied. */
-export async function build(project: ProjectFiles, request: BuildRequest, budget: number, h: BuildHandlers): Promise<FileChange[]> {
+export async function build(project: ProjectFiles, request: BuildRequest, budget: number, h: BuildHandlers): Promise<FileChange[] | { advice: string }> {
   const { previous, ...about } = request;
   const names = await project.list();
   const pending = new Map(previous.map((c) => [c.path, c.after]));
@@ -56,6 +59,8 @@ export async function build(project: ProjectFiles, request: BuildRequest, budget
     h.onRead([...shown].sort());
     const files = [...shown].sort().map((path) => ({ path, text: texts.get(path)! }));
     const answer = await h.ask(buildPrompt({ ...about, files, names: all.filter((p) => !shown.has(p)), ...(problem && { problem }) }));
+    const advice = request.failure ? FOR_PERSON.exec(answer)?.[1] : undefined;
+    if (advice && !/^<(file|edit|delete) path=/m.test(answer)) return { advice };
     try {
       const result = readChanges(answer, texts, shown);
       return await compared(project, new Map([...pending, ...result]), (p) => texts.has(p) || pending.has(p));

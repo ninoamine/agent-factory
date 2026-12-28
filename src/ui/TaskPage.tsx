@@ -4,6 +4,7 @@ import { parseSpec } from "../shared/spec.ts";
 import { parseTasks } from "../shared/tasks.ts";
 import type { FileChange, TasksFile } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
+import { Checks, type CheckResult } from "./Checks.tsx";
 import { Inline } from "./Inline.tsx";
 import { Progress, useAnswer, Writing } from "./useAnswer.tsx";
 import { loadDraft, storeDraft } from "./work.ts";
@@ -12,11 +13,13 @@ interface Proposal {
   changes: FileChange[];
   /** What the model says about it, without the files. */
   said: string;
+  /** The failed checks it is meant to correct. */
+  failure?: string;
 }
 
 /** The text around the file blocks. */
 const talk = (answer: string): string =>
-  answer.replace(/^[\s\S]*<\/think>/, "").replace(/^<(file|edit) path=[\s\S]*?^<\/\1>[ \t]*$/gm, "").replace(/^<delete path=.*$/gm, "").trim();
+  answer.replace(/^[\s\S]*<\/think>/, "").replace(/^<(file|edit) path=[\s\S]*?^<\/\1>[ \t]*$/gm, "").replace(/^<delete path=.*$/gm, "").replace(/^<\/?for_the_person>$/gm, "").trim();
 
 const files = (n: number): string => `${n} file${n === 1 ? "" : "s"}`;
 
@@ -26,6 +29,9 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   const [proposal, setProposalState] = useState<Proposal | null>(() => loadDraft(project, key));
   const [written, setWritten] = useState<FileChange[] | null>(null);
   const [note, setNote] = useState("");
+  const [result, setResultState] = useState<CheckResult | null>(() => loadDraft(project, `${key}/checks`));
+  const [checking, setChecking] = useState(false);
+  const [advice, setAdvice] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const { answer, running, start, stop } = useAnswer();
@@ -33,6 +39,10 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   const setProposal = (p: Proposal | null) => {
     setProposalState(p);
     storeDraft(project, key, p);
+  };
+  const setResult = (r: CheckResult | null) => {
+    setResultState(r);
+    storeDraft(project, `${key}/checks`, r);
   };
   useEffect(() => {
     api<TasksFile>("GET", `/api/specs/${id}/tasks`).then(setFile, (e: Error) => setError(e.message));
@@ -47,26 +57,30 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   const requirements = parseSpec(file.spec.body).requirements.filter((r) => r.number !== undefined && task.covers.includes(r.number));
   const approved = file.spec.status === "approved";
   const next = tasks.find((t) => !t.done);
-  const busy = running || saving;
+  const busy = running || saving || checking;
   const again = task.done || proposal !== null;
+  const failure = proposal ? proposal.failure : result?.failure;
+  const canAsk = !again || note.trim() !== "" || (!proposal && Boolean(failure?.trim()));
 
   function build(e: FormEvent) {
     e.preventDefault();
     setError("");
     setWritten(null);
+    setAdvice("");
     let text = "";
     void start(
       (signal, onEvent) =>
-        ask(`/api/specs/${id}/tasks/${number}/build`, { note, ...(proposal && { changes: proposal.changes }) }, signal, (event) => {
+        ask(`/api/specs/${id}/tasks/${number}/build`, { note, ...(failure && { failure }), ...(proposal && { changes: proposal.changes }) }, signal, (event) => {
           if (event.type === "text") text += event.text;
           else if (event.type === "read") text = "";
           onEvent(event);
         }),
       {
         changes: (changes) => {
-          setProposal({ changes, said: talk(text) });
+          setProposal({ changes, said: talk(text), ...(failure && { failure }) });
           setNote("");
         },
+        advice: setAdvice,
       },
     );
   }
@@ -78,6 +92,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
       setFile(await api<TasksFile>("POST", `/api/specs/${id}/tasks/${number}/accept`, { changes: proposal!.changes }));
       setWritten(proposal!.changes);
       setProposal(null);
+      setResult(null);
       window.scrollTo(0, 0);
     } catch (e) {
       setError((e as Error).message);
@@ -98,7 +113,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
       {written && (
         <div className="notice changes" role="status">
           <div>
-            <p>Written to your project. Run it and its tests before you go on.</p>
+            <p>Written to your project. Run your checks below before you go on.</p>
             <ul>{written.map((c) => <li key={c.path}><code>{c.path}</code>{c.after === null && " deleted"}</li>)}</ul>
           </div>
           {next && <a className="button primary" href={`#/spec/${id}/tasks/${next.number}`}>Next: T{next.number}</a>}
@@ -128,18 +143,39 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
         </section>
       )}
 
+      {task.done && !proposal && (
+        <Checks result={result} onResult={(r) => { setResult(r); setAdvice(""); }} onRunning={setChecking} disabled={running || saving}>
+          {next && !written && <a className="button primary" href={`#/spec/${id}/tasks/${next.number}`}>Next: T{next.number}</a>}
+        </Checks>
+      )}
+      {advice && (
+        <div className="notice changes" role="status">
+          <div>
+            <p>The model says a change in the files cannot fix this. It needs you:</p>
+            <p className="text"><Inline text={advice} /></p>
+          </div>
+        </div>
+      )}
+
       {approved && (
         <form className="ask" onSubmit={build}>
           <label>
-            {proposal ? "What should be different" : task.done ? "What is wrong or missing" : "Anything to add (optional)"}
-            <textarea rows={again ? 4 : 2} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} placeholder={task.done ? "For example, the error you get when you run it" : ""} />
+            {proposal ? "What should be different" : task.done ? (failure ? "Anything to add about the failure (optional)" : "What is wrong or missing") : "Anything to add (optional)"}
+            <textarea rows={again ? 4 : 2} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} placeholder={task.done && !failure ? "For example, something that does not work as the spec says" : ""} />
           </label>
+          {!proposal && result?.failure !== undefined && (
+            <details className="sent">
+              <summary>What the model gets of the failure</summary>
+              <textarea aria-label="Output for the model" rows={12} value={result.failure} disabled={busy} spellCheck={false} onChange={(e) => setResult({ ...result, failure: e.target.value })} />
+              <p className="muted note">Remove anything the model should not see.</p>
+            </details>
+          )}
           {!again && <p className="muted note">The model gets the spec, the tasks and your project's files, without the ones git ignores or that usually hold secrets. You see every change before it is written.</p>}
           <div className="actions">
             {running ? (
               <button key="stop" type="button" onClick={stop}>Stop</button>
             ) : (
-              <button key="go" className={again ? undefined : "primary"} disabled={busy || (again && !note.trim())}>{proposal ? "Change the proposal" : task.done ? "Correct the task" : "Build this task"}</button>
+              <button key="go" className={!again || (failure && !proposal) ? "primary" : undefined} disabled={busy || !canAsk}>{proposal ? "Change the proposal" : task.done ? "Correct the task" : "Build this task"}</button>
             )}
             {running && answer && <Progress phase={answer.phase} />}
           </div>

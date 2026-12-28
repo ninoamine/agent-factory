@@ -27,6 +27,7 @@ export async function setup(t: TestContext, ...answers: string[]) {
   t.after(async () => {
     server.close();
     server.closeAllConnections();
+    await server.checksEnded();
     await fake.close();
     await rm(dir, { recursive: true, force: true });
   });
@@ -38,10 +39,22 @@ export async function setup(t: TestContext, ...answers: string[]) {
     return { status: res.status, data: (await res.json()) as any };
   };
   const events = async (path: string, body: unknown) => (await (await send("POST", path, body)).text()).trim().split("\n").map((l) => JSON.parse(l) as TryEvent);
+  /** Reads an answer to its end, or until it is stopped. Returns the HTTP status. */
+  const long = async (path: string, body: unknown, signal?: AbortSignal): Promise<number> => {
+    let status = 0;
+    try {
+      const res = await fetch(url + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), ...(signal && { signal }) });
+      status = res.status;
+      await res.text();
+    } catch (err) {
+      if (!signal?.aborted) throw err;
+    }
+    return status;
+  };
   const draft = (body: unknown) => events("/api/specs/draft", body);
   const put = async (id: string, text: string) => {
     await mkdir(join(project, "specs", id), { recursive: true });
     await writeFile(join(project, "specs", id, "spec.md"), text);
   };
-  return { dir, project, model, call, events, draft, put, file: (id: string) => readFile(join(project, "specs", id, "spec.md"), "utf8") };
+  return { dir, project, model, call, events, long, draft, put, file: (id: string) => readFile(join(project, "specs", id, "spec.md"), "utf8") };
 }

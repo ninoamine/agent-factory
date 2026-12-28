@@ -25,8 +25,8 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   return (await request(method, path, body)).json() as Promise<T>;
 }
 
-/** Asks the model something and reports each event as it arrives. */
-export async function ask(path: string, body: unknown, signal: AbortSignal, onEvent: (e: TryEvent) => void): Promise<void> {
+/** Starts something that takes time, such as an answer of the model, and reports each event as it arrives. */
+export async function ask<E extends { type: string } = TryEvent>(path: string, body: unknown, signal: AbortSignal, onEvent: (e: E | { type: "error"; message: string }) => void): Promise<void> {
   const res = await request("POST", path, body, signal);
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
@@ -38,10 +38,10 @@ export async function ask(path: string, body: unknown, signal: AbortSignal, onEv
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
     for (const line of lines) {
-      const event = JSON.parse(line) as TryEvent;
+      const event = JSON.parse(line) as E;
       if (event.type === "done" || event.type === "error") finished = true;
       onEvent(event);
     }
   }
-  if (!finished) onEvent({ type: "error", message: "agent-factory stopped before the answer was finished." });
+  if (!finished) onEvent({ type: "error", message: "agent-factory stopped before this was finished." });
 }

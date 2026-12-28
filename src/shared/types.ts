@@ -106,5 +106,15 @@ export type TryEvent =
   /** The answer could not be used, and the model is asked again. */
   | { type: "retry"; reason: string }
   | { type: "changes"; changes: FileChange[] }
+  /** What the person has to do, because no change of the files can fix the failure. */
+  | { type: "advice"; text: string }
   | { type: "done"; stats: AnswerStats }
+  | { type: "error"; message: string };
+
+/** One line of what a run of the checks is sent as. */
+export type CheckEvent =
+  | { type: "command"; command: string }
+  | { type: "output"; text: string }
+  /** code is that of the last command, or null when something ended it. */
+  | { type: "done"; ok: boolean; code: number | null; seconds: number }
   | { type: "error"; message: string };
