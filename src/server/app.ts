@@ -5,7 +5,7 @@ import { type Api, providerAt } from "../shared/providers.ts";
 import { excerpt } from "../shared/output.ts";
 import { parseSpec, readAnswer, type SpecStatus } from "../shared/spec.ts";
 import { parseTasks, readTasks } from "../shared/tasks.ts";
-import type { AnswerStats, AppState, CheckEvent, ConnectionStatus, FileChange, FoundServer, SpecFile, TryEvent } from "../shared/types.ts";
+import type { AnswerStats, AppState, CheckEvent, ConnectionStatus, FileChange, FoundServer, SpecFile, TryEvent, VerifyState } from "../shared/types.ts";
 import { build } from "./build.ts";
 import { Checks } from "./checks.ts";
 import { ModelError, UserError } from "./errors.ts";
@@ -14,6 +14,7 @@ import { chat, findServers, KNOWN_SERVERS, listModels, normalizeBaseUrl } from "
 import { draftPrompt, revisePrompt, tasksPrompt } from "./prompts.ts";
 import { publicConnection, type Settings, type StoredConnection } from "./settings.ts";
 import { Specs } from "./specs.ts";
+import { fingerprintOf, verify } from "./verify.ts";
 
 export interface AppOptions {
   project: string;
@@ -145,8 +146,8 @@ export function createApp(options: AppOptions): App {
   }
 
   type Emit = (e: TryEvent) => void;
-  /** Sends one message to the model, passes the answer on as it arrives, and returns all of it. */
-  type Ask = (prompt: string) => Promise<string>;
+  /** Sends one message to the model, passes the answer on as it arrives, and returns it: all of it, or about the first `limit` characters. */
+  type Ask = (prompt: string, limit?: number) => Promise<string>;
 
   /** Answers with events. The model stops when the browser leaves or Stop is pressed. */
   async function stream(res: http.ServerResponse, work: (ask: Ask, emit: Emit, c: StoredConnection) => Promise<void>): Promise<void> {
@@ -157,17 +158,24 @@ export function createApp(options: AppOptions): App {
     res.flushHeaders();
     const emit: Emit = (e) => void res.write(JSON.stringify(e) + "\n");
     let stats: AnswerStats = { seconds: 0 };
-    const ask: Ask = async (prompt) => {
+    const ask: Ask = async (prompt, limit = Infinity) => {
       let whole = "";
-      stats = await chat(c, prompt, {
-        signal: stop.signal,
-        onText: (t) => {
-          whole += t;
-          emit({ type: "text", text: t });
-        },
-        onThinking: (t) => emit({ type: "thinking", text: t }),
-      });
-      return whole.replace(/^[\s\S]*<\/think>/, ""); // some servers leave the reasoning in the text
+      const enough = new AbortController();
+      const said = () => whole.replace(/^[\s\S]*<\/think>/, ""); // some servers leave the reasoning in the text
+      try {
+        stats = await chat(c, prompt, {
+          signal: AbortSignal.any([stop.signal, enough.signal]),
+          onText: (t) => {
+            whole += t;
+            emit({ type: "text", text: t });
+            if (whole.length > limit && !/^\s*<think>/.test(said()) && said().length > limit) enough.abort();
+          },
+          onThinking: (t) => emit({ type: "thinking", text: t }),
+        });
+      } catch (err) {
+        if (!enough.signal.aborted || stop.signal.aborted) throw err;
+      }
+      return said();
     };
     try {
       await work(ask, emit, c);
@@ -177,6 +185,9 @@ export function createApp(options: AppOptions): App {
     }
     res.end();
   }
+
+  /** Characters of the project's files in one message: half of the context. The rest is for the spec, the reasoning and the answer. */
+  const budgetFor = (c: StoredConnection): number => Math.floor(Math.min(MAX_FILES_TEXT, ((c.contextLength ?? USUAL_CONTEXT) * CHARS) / 2));
 
   /** Only an approved spec is split and built (R1 of build-tasks). */
   function approved(spec: SpecFile): void {
@@ -342,9 +353,7 @@ export function createApp(options: AppOptions): App {
       if ((task.done || previous.length > 0) && !note && !failure) throw new HttpError(400, "Say what is wrong or missing first.");
       await stream(res, async (ask, emit, c) => {
         const request = { spec: spec.body, tasks: body!, task: `T${number} ${task.title}`, done: task.done, note, failure, checks: await settings.checks(options.project), started: previous.length > 0, previous };
-        // Half of the context is for the project's files. The rest is for the spec, the reasoning and the answer.
-        const budget = Math.min(MAX_FILES_TEXT, ((c.contextLength ?? USUAL_CONTEXT) * CHARS) / 2);
-        const result = await build(files, request, Math.floor(budget), {
+        const result = await build(files, request, budgetFor(c), {
           ask,
           onRead: (names) => emit({ type: "read", files: names }),
           onRetry: (reason) => emit({ type: "retry", reason }),
@@ -360,6 +369,25 @@ export function createApp(options: AppOptions): App {
       if (!parseTasks(body ?? "").some((t) => t.number === number)) throw new HttpError(404, `There is no saved task T${number}.`);
       await files.apply(accepted);
       send(res, 200, await specs.finishTask(id, number));
+    }],
+
+    ["GET", /^\/api\/specs\/([^/]+)\/verify$/, async (_req, res, id) => {
+      send(res, 200, { ...(await specs.tasks(id)), code: fingerprintOf(await files.texts()) } satisfies VerifyState);
+    }],
+
+    ["POST", /^\/api\/specs\/([^/]+)\/verify$/, async (req, res, id) => {
+      const { numbers } = await readJson(req);
+      const spec = await specs.read(id);
+      approved(spec);
+      const wanted = parseSpec(spec.body).requirements.filter((r) => r.number !== undefined && Array.isArray(numbers) && numbers.includes(r.number));
+      if (wanted.length === 0) throw new HttpError(400, "Choose a requirement of this spec first.");
+      await stream(res, async (ask, emit, c) => {
+        const texts = await files.texts();
+        for (const r of wanted) {
+          emit({ type: "verifying", number: r.number! });
+          emit({ type: "verdict", verdict: await verify(texts, spec.body, r, budgetFor(c), { ask, onRead: (names) => emit({ type: "read", files: names }) }) });
+        }
+      });
     }],
   ];
 

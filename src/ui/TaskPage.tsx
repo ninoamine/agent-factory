@@ -28,7 +28,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   const [file, setFile] = useState<TasksFile | null>(null);
   const [proposal, setProposalState] = useState<Proposal | null>(() => loadDraft(project, key));
   const [written, setWritten] = useState<FileChange[] | null>(null);
-  const [note, setNote] = useState("");
+  const [note, setNoteState] = useState(() => loadDraft<string>(project, `${key}/note`) ?? "");
   const [result, setResultState] = useState<CheckResult | null>(() => loadDraft(project, `${key}/checks`));
   const [checking, setChecking] = useState(false);
   const [advice, setAdvice] = useState("");
@@ -39,6 +39,10 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   const setProposal = (p: Proposal | null) => {
     setProposalState(p);
     storeDraft(project, key, p);
+  };
+  const setNote = (text: string) => {
+    setNoteState(text);
+    storeDraft(project, `${key}/note`, text || null);
   };
   const setResult = (r: CheckResult | null) => {
     setResultState(r);
@@ -57,6 +61,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   const requirements = parseSpec(file.spec.body).requirements.filter((r) => r.number !== undefined && task.covers.includes(r.number));
   const approved = file.spec.status === "approved";
   const next = tasks.find((t) => !t.done);
+  const onward = next ? <a className="button primary" href={`#/spec/${id}/tasks/${next.number}`}>Next: T{next.number}</a> : <a className="button primary" href={`#/spec/${id}/verify`}>Verify the spec</a>;
   const busy = running || saving || checking;
   const again = task.done || proposal !== null;
   const failure = proposal ? proposal.failure : result?.failure;
@@ -116,7 +121,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
             <p>Written to your project. Run your checks below before you go on.</p>
             <ul>{written.map((c) => <li key={c.path}><code>{c.path}</code>{c.after === null && " deleted"}</li>)}</ul>
           </div>
-          {next && <a className="button primary" href={`#/spec/${id}/tasks/${next.number}`}>Next: T{next.number}</a>}
+          {onward}
         </div>
       )}
 
@@ -145,7 +150,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
 
       {task.done && !proposal && (
         <Checks result={result} onResult={(r) => { setResult(r); setAdvice(""); }} onRunning={setChecking} disabled={running || saving}>
-          {next && !written && <a className="button primary" href={`#/spec/${id}/tasks/${next.number}`}>Next: T{next.number}</a>}
+          {!written && onward}
         </Checks>
       )}
       {advice && (

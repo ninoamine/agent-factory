@@ -20,7 +20,7 @@ const names = (letter: string, numbers: number[]): string => numbers.map((n) => 
 export function TasksPage({ id, project }: { id: string; project: string }) {
   const [file, setFile] = useState<TasksFile | null>(null);
   const [draft, setDraftState] = useState<Draft | null>(() => loadDraft(project, `${id}/tasks`));
-  const [change, setChange] = useState("");
+  const [change, setChangeState] = useState(() => loadDraft<string>(project, `${id}/tasks/change`) ?? "");
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -29,6 +29,10 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
   const setDraft = (d: Draft | null) => {
     setDraftState(d);
     storeDraft(project, `${id}/tasks`, d);
+  };
+  const setChange = (text: string) => {
+    setChangeState(text);
+    storeDraft(project, `${id}/tasks/change`, text || null);
   };
   const load = () => api<TasksFile>("GET", `/api/specs/${id}/tasks`).then(setFile, (e: Error) => setError(e.message));
   useEffect(() => void load(), []);
@@ -109,6 +113,7 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
           <div className="actions">
             {draft && <button className="primary" disabled={busy || wrong.length > 0} onClick={() => void save()}>Save tasks</button>}
             {!draft && next && approved && <a className="button primary" href={`#/spec/${id}/tasks/${next.number}`}>{done === 0 ? "Start" : "Continue"} with T{next.number}</a>}
+            {!draft && done > 0 && <a className={next ? "button plain" : "button primary"} href={`#/spec/${id}/verify`}>Verify</a>}
             <button disabled={busy} onClick={() => setEditing(!editing)}>{editing ? "Done editing" : "Edit text"}</button>
             {draft?.previous !== undefined && <button disabled={busy} onClick={() => setDraft(draft.previous === file.body ? null : { body: draft.previous!, version })}>Undo this change</button>}
             {draft && <button className="quiet" disabled={busy} onClick={discard}>{file.body === null ? "Start over" : "Discard changes"}</button>}

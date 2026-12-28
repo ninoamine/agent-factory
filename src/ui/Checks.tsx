@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { capped, clean, excerpt } from "../shared/output.ts";
+import { capped, clean, excerpt, notInstalled } from "../shared/output.ts";
 import type { CheckEvent } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { duration, Elapsed } from "./useAnswer.tsx";
@@ -9,6 +9,8 @@ export interface CheckResult {
   /** One line on how it ended. */
   summary: string;
   output: string;
+  /** The program that is not on this computer. No change of the code brings it. */
+  notFound?: string;
   /** What the model gets of a failure (R7 of run-checks). */
   failure?: string;
 }
@@ -73,7 +75,9 @@ export function Checks({ result, onResult, onRunning, disabled, children }: {
     else if (end?.ok) onResult({ ok: true, summary: `Checks passed in ${duration(end.seconds)}.`, output });
     else if (end) {
       const how = end.code === null ? "was ended by the system" : `failed with exit code ${end.code}`;
-      onResult({ ok: false, summary: `"${command}" ${how} after ${duration(end.seconds)}.`, output, failure: `$ ${command}\n${excerpt(clean(printed).trim(), MAX_FAILURE)}\n[exit code: ${end.code ?? "none"}]` });
+      const notFound = notInstalled(command, clean(printed));
+      if (notFound) onResult({ ok: false, summary: `"${notFound}" was not found on this computer.`, output, notFound });
+      else onResult({ ok: false, summary: `"${command}" ${how} after ${duration(end.seconds)}.`, output, failure: `$ ${command}\n${excerpt(clean(printed).trim(), MAX_FAILURE)}\n[exit code: ${end.code ?? "none"}]` });
     }
     setLive(null);
     onRunning(false);
@@ -101,7 +105,8 @@ export function Checks({ result, onResult, onRunning, disabled, children }: {
         </div>
       </form>
       {error && <p className="notice bad" role="alert">{error}</p>}
-      {result && <p className={result.ok ? "outcome good" : result.failure === undefined ? "outcome muted" : "outcome bad"} role="status">{result.summary}</p>}
+      {result && <p className={result.ok ? "outcome good" : result.failure === undefined && !result.notFound ? "outcome muted" : "outcome bad"} role="status">{result.summary}</p>}
+      {result?.notFound && <p className="note">Commands are looked for in the folders of <code>PATH</code>, as it was in the terminal that started agent-factory. If <code>{result.notFound}</code> works in another terminal, stop agent-factory and start it from there, or type the full path of the program above. Otherwise, install it first.</p>}
       {(running || result) && <Output text={live ?? result!.output} />}
     </section>
   );

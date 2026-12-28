@@ -63,3 +63,12 @@ export function excerpt(text: string, max: number): string {
   }
   return result.join("\n");
 }
+
+/** The program a command names that is not on this computer, or null. One missing inside a container or a script is not meant. */
+export function notInstalled(command: string, output: string): string | null {
+  const said =
+    /^(?:\S*\/)?(?:sh|bash|dash|zsh): (?:line )?(?:\d+: )?([^\s:]+): (?:command )?not found\s*$/m.exec(output) ??
+    /^'?"?([^\s'"]+)'?"? is not recognized as an internal or external command/m.exec(output);
+  const programs = command.split(/&&|\|\||[;|&()]/).map((part) => part.trim().split(/\s+/).find((word) => !/^\w+=/.test(word)));
+  return said && programs.includes(said[1]) ? said[1]! : null;
+}

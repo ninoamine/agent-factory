@@ -86,6 +86,12 @@ export interface TasksFile {
   stale: boolean;
 }
 
+/** What the page that verifies a spec starts from. */
+export interface VerifyState extends TasksFile {
+  /** Changes when the project's files do. */
+  code: string;
+}
+
 /** One file of a proposal. Texts have plain line breaks. */
 export interface FileChange {
   path: string;
@@ -93,6 +99,28 @@ export interface FileChange {
   before: string | null;
   /** What it becomes. null to delete it. */
   after: string | null;
+}
+
+/** A line the model quoted, found in the project. */
+export interface Quote {
+  path: string;
+  line: number;
+  text: string;
+  /** It is in a test. */
+  test: boolean;
+}
+
+/** What the model found about one requirement. */
+export interface Verdict {
+  number: number;
+  /** The text that was judged. */
+  requirement: string;
+  /** Changes when the project's files do. */
+  code: string;
+  result: "met" | "not met" | "unclear";
+  why: string;
+  missing: string[];
+  quotes: Quote[];
 }
 
 /** One line of the newline-delimited JSON that the model's answers are sent as. */
@@ -108,6 +136,9 @@ export type TryEvent =
   | { type: "changes"; changes: FileChange[] }
   /** What the person has to do, because no change of the files can fix the failure. */
   | { type: "advice"; text: string }
+  /** The model starts on this requirement. */
+  | { type: "verifying"; number: number }
+  | { type: "verdict"; verdict: Verdict }
   | { type: "done"; stats: AnswerStats }
   | { type: "error"; message: string };
 

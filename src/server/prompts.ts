@@ -31,6 +31,9 @@ const RULES = `Rules:
 
 const block = (name: string, text: string): string => `<${name}>\n${text.trim()}\n</${name}>`;
 
+const project = (files: { path: string; text: string }[]): string =>
+  `<files_of_the_project>\n${files.map((f) => `<file path="${f.path}">\n${f.text.replace(/\n?$/, "\n")}</file>`).join("\n")}\n</files_of_the_project>`;
+
 export interface Context {
   readme: string;
   /** Titles of the project's other specs. */
@@ -186,7 +189,7 @@ export function buildPrompt(c: BuildContext): string {
     "You are a careful developer working on a software project, one small task at a time.",
     block("spec", c.spec),
     block("tasks", c.tasks),
-    ...(c.files.length > 0 ? [`<files_of_the_project>\n${c.files.map((f) => `<file path="${f.path}">\n${f.text.replace(/\n?$/, "\n")}</file>`).join("\n")}\n</files_of_the_project>`] : ["The project has no files yet."]),
+    ...(c.files.length > 0 ? [project(c.files)] : ["The project has no files yet."]),
     ...(c.names.length > 0 ? [block("other_files_not_shown", c.names.slice(0, 2_000).join("\n"))] : []),
     work,
     ...(c.failure ? [block("failed_checks", c.failure)] : []),
@@ -217,5 +220,49 @@ export function pickPrompt(c: Omit<BuildContext, "files" | "names" | "problem">,
     ...(c.note ? [block("what_the_person_says", c.note)] : []),
     block("files_of_the_project", names.join("\n")),
     `Choose the files you will change, the ones they use, their tests, and the files that declare dependencies. Together they may have at most ${budget} characters. Answer with one path on each line, the most important first, and nothing else.`,
+  ].join("\n\n");
+}
+
+/** Asks for a verdict on one requirement. What differs between two requirements comes last, so that servers can reuse the rest. */
+export function verifyPrompt(spec: string, requirement: string, files: { path: string; text: string }[], names: string[]): string {
+  return [
+    "You are a strict reviewer. You check whether the code of a software project does what one requirement of its spec says. You read the code, you do not run it.",
+    block("spec", spec),
+    ...(files.length > 0 ? [project(files)] : ["The project has no files yet."]),
+    ...(names.length > 0 ? [block("other_files_not_shown", names.slice(0, 2_000).join("\n"))] : []),
+    `Work like this:
+1. Split the requirement into each separate thing it asks for: every condition, limit, message and state.
+2. For each one, find the code that does it, and follow what it really does. A comment, a name or a test alone does not prove that the code does it.
+3. Then give the verdict.
+
+Answer in this format and add nothing else:
+
+- yes: <one thing the requirement asks for, that the code does>
+- no: <one thing it asks for that the code does not do, or does differently, and how>
+
+Verdict: <met, not met or cannot tell>
+Why: <one or two sentences for the person>
+Quotes:
+- folder/name.ext: \`one line copied exactly from that file, that proves it\`
+- tests/name.ext: \`one line of a test that checks it, if there is one\`
+
+Rules:
+- "met" only when everything the requirement asks for is there. One "no" makes it "not met".
+- "cannot tell" only when reading the code cannot show it, such as what people think of it, how it looks or how fast it is, or when the file that would show it is not among the files above.
+- Judge this requirement only, by its words. Do not ask for more than it says. When it leaves open how something is done, any way counts: an error that is raised, for example, does refuse.
+- Quote one to five lines, each exactly as it is in the file, after the real path of that file.
+- Decide before you write. Give one verdict and stop after the quotes.
+- Write in the language of the spec. Keep "yes", "no", "Verdict", "Why", "Quotes" and the three verdicts in English.`,
+    block("requirement_to_check", requirement),
+  ].join("\n\n");
+}
+
+export function pickForRequirement(spec: string, requirement: string, names: string[], budget: number): string {
+  return [
+    "You will soon check whether the code of a software project does what one requirement of its spec says. First choose the files you need to read.",
+    block("spec", spec),
+    block("files_of_the_project", names.join("\n")),
+    block("requirement_to_check", requirement),
+    `Choose the files that would hold this behavior, the ones they use, and their tests. Together they may have at most ${budget} characters. Answer with one path on each line, the most important first, and nothing else.`,
   ].join("\n\n");
 }

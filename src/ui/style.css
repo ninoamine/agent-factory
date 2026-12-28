@@ -202,3 +202,21 @@ fieldset label { font-weight: 400; font-size: 0.9375rem; }
 .outcome.bad { color: var(--bad); }
 .outcome.muted { font-size: 1rem; }
 .notice .text { margin-top: 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+a.button.plain { color: var(--ink); background: var(--surface); border: 1px solid var(--line); padding: 0.375rem 0.875rem; }
+.notice.older { background: var(--surface); border: 1px solid var(--line); }
+.verdicts { margin-top: 1.5rem; list-style: none; border-top: 1px solid var(--line); }
+.verdicts > li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; gap: 0.5rem; align-items: baseline; padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.verdicts .number { font: 600 0.875rem var(--mono); color: var(--accent); }
+.verdicts .text { overflow-wrap: anywhere; }
+.verdicts .why { margin-top: 0.5rem; color: var(--muted); }
+.verdicts .missing { margin-top: 0.375rem; padding-left: 1.25rem; }
+.verdicts .actions { gap: 0.5rem; }
+.verdicts button.quiet { padding-left: 0; }
+.verdicts .actions button:first-child:not(.quiet) + .quiet { padding-left: 0.5rem; }
+.verdicts .result { display: grid; gap: 0.25rem; justify-items: end; }
+.quotes { list-style: none; padding: 0; }
+.covers ul.quotes { padding: 0; }
+.quotes li + li { margin-top: 0.5rem; }
+.quotes code { display: block; color: var(--ink); }
+.tag.unmet { color: var(--bad); border-color: currentColor; }

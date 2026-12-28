@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { AnswerStats, FileChange, TryEvent } from "../shared/types.ts";
+import type { AnswerStats, FileChange, TryEvent, Verdict } from "../shared/types.ts";
 
 export interface Answer {
   phase: "waiting" | "thinking" | "writing" | "done" | "stopped" | "failed";
@@ -13,6 +13,14 @@ export interface Answer {
   retry?: string;
 }
 
+interface Results {
+  document?(body: string): void;
+  changes?(changes: FileChange[]): void;
+  advice?(text: string): void;
+  verifying?(number: number): void;
+  verdict?(verdict: Verdict): void;
+}
+
 type Ask = (signal: AbortSignal, onEvent: (e: TryEvent) => void) => Promise<void>;
 
 /** Follows one answer of the model. Leaving the page stops it. */
@@ -23,7 +31,7 @@ export function useAnswer() {
 
   const running = answer !== null && ["waiting", "thinking", "writing"].includes(answer.phase);
 
-  async function start(ask: Ask, on: { document?(body: string): void; changes?(changes: FileChange[]): void; advice?(text: string): void } = {}) {
+  async function start(ask: Ask, on: Results = {}) {
     if (running) return;
     const mine = new AbortController();
     controller.current = mine;
@@ -42,6 +50,8 @@ export function useAnswer() {
         else if (mine.signal.aborted) return;
         else if (event.type === "document") on.document?.(event.body);
         else if (event.type === "advice") on.advice?.(event.text);
+        else if (event.type === "verifying") on.verifying?.(event.number);
+        else if (event.type === "verdict") on.verdict?.(event.verdict);
         else on.changes?.(event.changes);
       });
     } catch (err) {

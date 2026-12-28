@@ -27,6 +27,7 @@ After you accept a task, you run your project's own install, build and test comm
 - R8 A long output MUST be cut to the lines that explain the failure, wherever they are, not only the last ones.
 - R9 The correction is a proposal like any other: nothing is written before Accept. Changing that proposal still gives the model the failure.
 - R10 When the failure cannot be fixed in the project's files, such as a missing `.env` or a service that is not running, the model MUST be able to say so. The app shows what you have to do, and proposes no change.
+- R13 When the shell does not find the program a command names, the app MUST say so and how to put it right, and not offer it to the model as a failure of the code.
 
 ### Tasks that can be checked
 

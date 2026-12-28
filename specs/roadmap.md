@@ -10,8 +10,8 @@ Features are built one at a time, in this order. Each has a folder in `specs/` w
 | 2 | [write-spec](write-spec/spec.md) | Describe a feature, get a spec with numbered requirements, edit and approve it | built |
 | 3 | [build-tasks](build-tasks/spec.md) | Split a spec into small tasks, build them one by one, review each diff before it is written | built |
 | 4 | [run-checks](run-checks/spec.md) | Run the project's own install, build and test commands, send a failure back to the model | built |
-| 5 | verify | Check the code against each requirement and see what is not met | next |
-| 6 | git-changes | Review and commit the changes from the app | later |
+| 5 | [verify](verify/spec.md) | Check the code against each requirement and see what is not met | built |
+| 6 | git-changes | Review and commit the changes from the app | next |
 
 ## Principles
 

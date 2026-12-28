@@ -8,8 +8,9 @@ import { SpecList } from "./SpecList.tsx";
 import { TaskPage } from "./TaskPage.tsx";
 import { TasksPage } from "./TasksPage.tsx";
 import { TryModel } from "./TryModel.tsx";
+import { VerifyPage } from "./VerifyPage.tsx";
 
-/** The page is in the address, so Back and Reload work: #/, #/model, #/new, #/spec/<id>, #/spec/<id>/tasks, #/spec/<id>/tasks/<number>. */
+/** The page is in the address, so Back and Reload work: #/, #/model, #/new, #/spec/<id>, #/spec/<id>/tasks, #/spec/<id>/tasks/<number>, #/spec/<id>/verify. */
 function usePath(): string {
   const [path, setPath] = useState(location.hash.slice(1) || "/");
   useEffect(() => {
@@ -56,8 +57,8 @@ export function App() {
     setChanging(false);
     location.hash = "/model"; // to see it answer before relying on it
   };
-  const [, specId, tasks, task] = /^\/spec\/([^/]+)(\/tasks(?:\/(\d+))?)?$/.exec(path) ?? [];
-  const page = !connection || changing ? "connect" : path === "/model" ? "model" : task ? "task" : tasks ? "tasks" : path === "/new" || specId ? "spec" : "specs";
+  const [, specId, tasks, task, verify] = /^\/spec\/([^/]+)(?:(\/tasks(?:\/(\d+))?)|(\/verify))?$/.exec(path) ?? [];
+  const page = !connection || changing ? "connect" : path === "/model" ? "model" : verify ? "verify" : task ? "task" : tasks ? "tasks" : path === "/new" || specId ? "spec" : "specs";
 
   return (
     <>
@@ -86,6 +87,7 @@ export function App() {
         {page === "spec" && <SpecPage key={path} id={specId ?? null} project={state.project.path} />}
         {page === "tasks" && <TasksPage key={path} id={specId!} project={state.project.path} />}
         {page === "task" && <TaskPage key={path} id={specId!} number={Number(task)} project={state.project.path} />}
+        {page === "verify" && <VerifyPage key={path} id={specId!} project={state.project.path} />}
         {page === "model" && connection && (
           <>
             <TryModel key={`${connection.baseUrl} ${connection.model}`} />

@@ -113,6 +113,16 @@ export class ProjectFiles {
     return Buffer.from(text, "utf8").equals(data) ? unix(text) : undefined;
   }
 
+  /** The text of every file the model may see. */
+  async texts(): Promise<Map<string, string>> {
+    const texts = new Map<string, string>();
+    for (const path of await this.list()) {
+      const text = await this.read(path).catch(() => undefined); // a link or a deleted file
+      if (typeof text === "string") texts.set(path, text);
+    }
+    return texts;
+  }
+
   /** Writes every change, or none when one of the files is not what the proposal was made from (R10). */
   async apply(changes: FileChange[]): Promise<void> {
     const todo: { full: string; after: string | null; original: string | null }[] = [];

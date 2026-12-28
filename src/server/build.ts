@@ -25,34 +25,34 @@ export type BuildRequest = Omit<BuildContext, "files" | "names" | "problem"> & {
   previous: FileChange[];
 };
 
+/** The files to show: all when they fit, otherwise these and the ones the model picks from the names. */
+export async function choose(texts: ReadonlyMap<string, string>, always: string[], budget: number, pick: (names: string[]) => Promise<string>): Promise<Set<string>> {
+  const all = [...texts.keys()].sort();
+  const size = (paths: Iterable<string>) => [...paths].reduce((n, p) => n + texts.get(p)!.length + p.length + 30, 0);
+  if (size(all) <= budget) return new Set(all);
+  const answer = await pick(all.map((p) => `${p} (${texts.get(p)!.length} characters)`).slice(0, 2_000));
+  const shown = new Set(always.filter((p) => texts.has(p)));
+  for (const line of answer.split("\n")) {
+    const path = line.replace(/^[\s\-*\d.)]*`?/, "").replace(/`?(\s*\(.*)?\s*$/, "");
+    if (texts.has(path) && size([...shown, path]) <= budget) shown.add(path);
+  }
+  return shown;
+}
+
 /** What the model answers when the person has to act, not the code (R10 of run-checks). */
 const FOR_PERSON = /^<for_the_person>\s*([\s\S]*?)\s*<\/for_the_person>[ \t]*$/m;
 
 /** Builds one task: collects the files, asks, reads the answer, and asks once more when it cannot be applied. */
 export async function build(project: ProjectFiles, request: BuildRequest, budget: number, h: BuildHandlers): Promise<FileChange[] | { advice: string }> {
   const { previous, ...about } = request;
-  const names = await project.list();
   const pending = new Map(previous.map((c) => [c.path, c.after]));
-  const texts = new Map<string, string>();
-  for (const path of names) {
-    const text = await project.read(path).catch(() => undefined); // a link or a deleted file
-    if (typeof text === "string") texts.set(path, text);
-  }
+  const texts = await project.texts();
   for (const [path, after] of pending) {
     if (after === null) texts.delete(path);
     else texts.set(path, after);
   }
   const all = [...texts.keys()].sort();
-  let shown = new Set(all);
-  const size = (paths: Iterable<string>) => [...paths].reduce((n, p) => n + texts.get(p)!.length + p.length + 30, 0);
-  if (size(all) > budget) {
-    const answer = await h.ask(pickPrompt(about, all.map((p) => `${p} (${texts.get(p)!.length} characters)`).slice(0, 2_000), budget));
-    shown = new Set([...pending.keys()].filter((p) => texts.has(p)));
-    for (const line of answer.split("\n")) {
-      const path = line.replace(/^[\s\-*\d.)]*`?/, "").replace(/`?(\s*\(.*)?\s*$/, "");
-      if (texts.has(path) && size([...shown, path]) <= budget) shown.add(path);
-    }
-  }
+  const shown = await choose(texts, [...pending.keys()], budget, (names) => h.ask(pickPrompt(about, names, budget)));
 
   let problem: string | undefined;
   for (let attempt = 1; ; attempt++) {
