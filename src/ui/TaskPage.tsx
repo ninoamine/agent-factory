@@ -7,7 +7,7 @@ import { Checks, type CheckResult } from "./Checks.tsx";
 import { FileDiff } from "./FileDiff.tsx";
 import { Inline } from "./Inline.tsx";
 import { Progress, useAnswer, Writing } from "./useAnswer.tsx";
-import { loadDraft, storeDraft } from "./work.ts";
+import { loadDraft, outdate, storeDraft } from "./work.ts";
 
 interface Proposal {
   changes: FileChange[];
@@ -97,6 +97,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   const accept = () =>
     save(async () => {
       setFile(await api<TasksFile>("POST", `/api/specs/${id}/tasks/${number}/accept`, { changes: proposal!.changes }));
+      outdate(project, id, task!.covers);
       setWritten(proposal!.changes);
       setProposal(null);
       setResult(null);
@@ -120,6 +121,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   const undo = () =>
     save(async () => {
       setFile(await api<TasksFile>("POST", `/api/specs/${id}/tasks/${number}/undo`, { changes: undoing }));
+      outdate(project, id, task!.covers);
       setUndoing(null);
       setUndone(true);
       setWritten(null);

@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { readVerdict } from "../src/server/verify.ts";
 import { notInstalled } from "../src/shared/output.ts";
-import type { TryEvent, Verdict } from "../src/shared/types.ts";
+import { progress } from "../src/shared/progress.ts";
+import type { SpecSummary, TryEvent, Verdict } from "../src/shared/types.ts";
 import { setup } from "./setup.ts";
 
 const SPEC = "---\nid: lend\nstatus: approved\n---\n# Lend\n\n## Goal\n\nLend.\n\n## Requirements\n\n- R1 A loan lasts 21 days.\n- R2 A book that is out cannot be lent.\n";
@@ -97,4 +98,31 @@ test("run-checks R13 a program that is not on this computer is told apart from a
   assert.equal(notInstalled("tool up", "'tool' is not recognized as an internal or external command,\r\noperable program"), "tool");
   assert.equal(notInstalled("npm test", "sh: 1: vitest: not found"), null); // a dependency the project should declare
   assert.equal(notInstalled("tool up", "error: page not found"), null);
+});
+
+test("R12 R14 a spec is implemented when its tasks are done, and done when every requirement is met", async (t) => {
+  const { call, put } = await ready(t, "");
+  const tasks = (first: string, second: string) => `# Tasks: Lend\n\n## T1 Days\n\n- Covers: R1\n- State: ${first}\n\nx\n\n## T2 Refuse\n\n- Covers: R2\n- State: ${second}\n\ny\n`;
+  const verdict = (number: number, requirement: string, more: Partial<Verdict> = {}): Verdict => ({ number, requirement, code: "", result: "met", why: "", missing: [], quotes: [], ...more });
+  const met = { 1: verdict(1, "A loan lasts 21 days."), 2: verdict(2, "A book that is out cannot be lent.") };
+  const list = async () => (await call("GET", "/api/specs")).data.specs[0] as SpecSummary;
+  const save = async (body: string) => {
+    const { version } = (await call("GET", "/api/specs/lend/tasks")).data;
+    assert.equal((await call("PUT", "/api/specs/lend/tasks", { body, version })).status, 200);
+  };
+  assert.equal(progress(await list(), met).state, "approved"); // no tasks yet
+  await save(tasks("done", "to do"));
+  assert.equal(progress(await list(), met).state, "approved");
+  await save(tasks("done", "done"));
+  const built = await list();
+  assert.deepEqual(progress(built, {}), { state: "implemented", met: 0 });
+  assert.deepEqual(progress(built, met), { state: "done", met: 2 });
+  assert.deepEqual(progress(built, { ...met, 2: verdict(2, met[2].requirement, { result: "unclear" }) }), { state: "implemented", met: 1 });
+  assert.equal(progress(built, { ...met, 2: verdict(2, met[2].requirement, { byPerson: true }) }).state, "done");
+  assert.equal(progress(built, { ...met, 2: verdict(2, met[2].requirement, { outdated: true }) }).state, "implemented");
+  assert.equal(progress(built, { ...met, 2: verdict(2, "Another text.") }).state, "implemented");
+  await put("lend", SPEC.replace("21 days", "14 days")); // the tasks were made for another text
+  assert.deepEqual([(await list()).stale, progress(await list(), met).state], [true, "approved"]);
+  await put("lend", SPEC.replace("approved", "draft"));
+  assert.equal(progress(await list(), met).state, "draft");
 });

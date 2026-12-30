@@ -135,6 +135,9 @@ a.button { flex: none; padding: 0.4375rem 0.875rem; border-radius: 6px; text-dec
 button.quiet { background: none; border-color: transparent; color: var(--muted); }
 .tag { flex: none; padding: 0.0625rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; font-size: 0.8125rem; color: var(--muted); }
 .tag.approved { color: var(--good); border-color: currentColor; }
+.tag.implemented { color: var(--accent); border-color: currentColor; }
+.tag.done { color: var(--surface); background: var(--good); border-color: var(--good); }
+.tag.implemented, .tag.done { font-weight: 600; }
 
 .specs { margin-top: 1.5rem; list-style: none; border-top: 1px solid var(--line); }
 .specs li { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: center; padding: 0.875rem 0; border-bottom: 1px solid var(--line); }
@@ -211,7 +214,7 @@ a.button.plain { color: var(--ink); background: var(--surface); border: 1px soli
 .verdicts .text { overflow-wrap: anywhere; }
 .verdicts .why { margin-top: 0.5rem; color: var(--muted); }
 .verdicts .missing { margin-top: 0.375rem; padding-left: 1.25rem; }
-.verdicts .actions { gap: 0.5rem; }
+.verdicts .actions { flex-wrap: wrap; gap: 0.5rem; }
 .verdicts button.quiet { padding-left: 0; }
 .verdicts .actions button:first-child:not(.quiet) + .quiet { padding-left: 0.5rem; }
 .verdicts .result { display: grid; gap: 0.25rem; justify-items: end; }

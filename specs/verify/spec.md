@@ -32,6 +32,12 @@ Tests that pass say that the code does what the tests expect. You also want to k
 - R10 Verifying MUST NOT change any file of the project.
 - R11 The app MUST say that the model reads the code and does not run it. The files it gets follow the rules of build-tasks.
 
+### Status of a spec
+
+- R12 An approved spec MUST show as Implemented once all its tasks are done, and as Done once every requirement is met too. This is worked out each time, not written in the spec, so it falls back by itself: a task that is undone, a new task, a changed spec, or a changed requirement.
+- R13 On a verdict that is not "met", you MUST be able to mark the requirement as met yourself. The page shows that you did, and verifying again replaces it.
+- R14 When a correction of a task is accepted, or a task is undone, the verdicts of the requirements it covers MUST no longer count until they are verified again. Changes elsewhere in the project mark a verdict as older, but do not take Done away: the next feature would undo every earlier one.
+
 ## Out of scope
 
 - Proof. A model can be wrong, so the quotes are there for you to judge.

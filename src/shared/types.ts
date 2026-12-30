@@ -53,6 +53,10 @@ export interface SpecSummary {
   tasks: number;
   /** How many of them are done. */
   done: number;
+  /** The spec changed after its tasks were saved. */
+  stale: boolean;
+  /** The requirements that have a number, to match with their verdicts. */
+  numbered: { number: number; text: string }[];
   /** Why the file cannot be read as a spec. */
   problem?: string;
 }
@@ -121,6 +125,10 @@ export interface Verdict {
   why: string;
   missing: string[];
   quotes: Quote[];
+  /** The person said so, not the model. */
+  byPerson?: boolean;
+  /** A task that covers the requirement changed the code since. */
+  outdated?: boolean;
 }
 
 export interface Commit {
