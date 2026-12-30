@@ -1,3 +1,4 @@
+import type { Verdicts } from "../shared/progress.ts";
 import type { SpecFile } from "../shared/types.ts";
 
 /** A spec as it is being worked on. It is kept in the browser until it is saved (R8). */
@@ -31,6 +32,16 @@ export function storeDraft(project: string, name: string, value: unknown): void 
   } catch {
     // storage is full or off: the work is still on the page
   }
+}
+
+export const loadVerdicts = (project: string, id: string): Verdicts => loadDraft<Verdicts>(project, `${id}/verify`) ?? {};
+export const storeVerdicts = (project: string, id: string, verdicts: Verdicts): void => storeDraft(project, `${id}/verify`, verdicts);
+
+/** The code of a task changed, so what was said about its requirements no longer counts. */
+export function outdate(project: string, id: string, requirements: number[]): void {
+  const verdicts = loadVerdicts(project, id);
+  for (const n of requirements) if (verdicts[n]) verdicts[n] = { ...verdicts[n], outdated: true };
+  storeVerdicts(project, id, verdicts);
 }
 
 const key = (project: string, id: string | null): string => `agent-factory ${project} ${id ?? "/new"}`;

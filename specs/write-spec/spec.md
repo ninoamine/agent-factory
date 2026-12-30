@@ -12,7 +12,7 @@ You describe a feature in your own words and get a spec you can trust: numbered 
 
 ## Requirements
 
-- R1 The app MUST list the specs of the project, which are the files `specs/<id>/spec.md`, each with its title, its state (draft or approved) and its number of requirements. A file that cannot be read as a spec is listed with the reason.
+- R1 The app MUST list the specs of the project, which are the files `specs/<id>/spec.md`, each with its title, its state (draft or approved, then [implemented and done](../verify/spec.md)) and its number of requirements. A file that cannot be read as a spec is listed with the reason.
 - R2 From a description in plain words, the connected model MUST draft a spec with a title, a goal, numbered requirements (R1, R2, …), what is out of scope, and open questions. The text appears as it is written, and Stop ends it.
 - R3 The spec MUST be written in the language of the description.
 - R4 The model MUST be given the description, the project's README and the titles of its other specs, and nothing else. The app says so before anything is sent.

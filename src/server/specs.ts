@@ -37,6 +37,12 @@ function setFields(header: string[], fields: Record<string, string>): string[] {
   return lines;
 }
 
+/** Whether tasks with this header were made for another text of the spec. */
+function isStale(header: string[], spec: string): boolean {
+  const from = header.map((l) => /^spec:\s*(\S+)/.exec(l)?.[1]).find(Boolean);
+  return from !== undefined && from !== fingerprint(spec);
+}
+
 /** Quotes a title only when YAML would misread it. */
 const yaml = (s: string): string => (/^[\p{L}\p{N}][^:#]*$/u.test(s) && !/^(true|false|null|yes|no|on|off|[\d.]+)$/i.test(s) ? s : JSON.stringify(s));
 
@@ -90,7 +96,8 @@ export class Specs {
           if (text === null) return null;
           const { header, body } = split(text);
           const spec = parseSpec(body);
-          const tasks = parseTasks(split((await this.raw(id, "tasks.md")) ?? "").body);
+          const built = split((await this.raw(id, "tasks.md")) ?? "");
+          const tasks = parseTasks(built.body);
           return {
             id,
             title: spec.title || id,
@@ -99,10 +106,12 @@ export class Specs {
             questions: spec.questions.length,
             tasks: tasks.length,
             done: tasks.filter((t) => t.done).length,
+            stale: isStale(built.header, body.replace(/^\n+/, "")),
+            numbered: spec.requirements.flatMap(({ number, text }) => (number === undefined ? [] : [{ number, text }])),
             ...(!spec.title && spec.requirements.length === 0 && { problem: "This file has no title and no requirements." }),
           };
         } catch (err) {
-          return { id, title: id, status: "draft", requirements: 0, questions: 0, tasks: 0, done: 0, problem: (err as Error).message };
+          return { id, title: id, status: "draft", requirements: 0, questions: 0, tasks: 0, done: 0, stale: false, numbered: [], problem: (err as Error).message };
         }
       }),
     );
@@ -161,8 +170,7 @@ export class Specs {
     const text = await this.raw(id, "tasks.md");
     if (text === null) return { spec, body: null, version: null, stale: false };
     const { header, body } = split(text);
-    const from = header.map((l) => /^spec:\s*(\S+)/.exec(l)?.[1]).find(Boolean);
-    return { spec, body: body.replace(/^\n+/, ""), version: fingerprint(text), stale: from !== undefined && from !== fingerprint(spec.body) };
+    return { spec, body: body.replace(/^\n+/, ""), version: fingerprint(text), stale: isStale(header, spec.body) };
   }
 
   /** Saves the tasks over the version that was opened, and over no other (R4 of build-tasks). */

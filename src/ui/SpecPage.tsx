@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { compare, isGoal, isQuestions, isRequirements, parseSpec, problems, type Changes, type Spec, type SpecStatus } from "../shared/spec.ts";
-import type { DraftRequest, SpecFile } from "../shared/types.ts";
+import { progress, STATES } from "../shared/progress.ts";
+import type { DraftRequest, SpecFile, SpecSummary } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
 import { Progress, useAnswer, Writing, type Answer } from "./useAnswer.tsx";
-import { emptyWork, loadWork, storeWork, type Work } from "./work.ts";
+import { emptyWork, loadVerdicts, loadWork, storeWork, type Work } from "./work.ts";
 
 /** The work with nothing left to undo. */
 const without = ({ previous: _, ...work }: Work): Work => work;
@@ -20,6 +21,7 @@ export function SpecPage({ id, project }: Props) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [summary, setSummary] = useState<SpecSummary | null>(null);
   const { answer, running, start, stop } = useAnswer();
 
   const open = (file: SpecFile) => setWork({ ...emptyWork, body: file.body, file });
@@ -33,6 +35,12 @@ export function SpecPage({ id, project }: Props) {
   useEffect(() => {
     if (work) storeWork(project, id, work);
   }, [work, project, id]);
+
+  // How far its tasks are. Without it, the page still says whether the spec is approved.
+  const saved = work?.file?.version;
+  useEffect(() => {
+    if (saved) api<{ specs: SpecSummary[] }>("GET", "/api/specs").then((r) => setSummary(r.specs.find((s) => s.id === id) ?? null), () => {});
+  }, [saved, id]);
 
   if (!work) return error ? <p className="notice bad" role="alert">{error}</p> : null;
   const set = (change: Partial<Work>) => setWork((w) => w && { ...w, ...change });
@@ -104,20 +112,23 @@ export function SpecPage({ id, project }: Props) {
   }
 
   const approved = work.file?.status === "approved" && !unsaved;
+  const state = !approved ? "draft" : summary?.status === "approved" && id !== null ? progress(summary, loadVerdicts(project, id)).state : "approved";
+  const started = (summary?.done ?? 0) > 0;
   const busy = running || saving;
 
   return (
     <>
       <div className="title">
         <h1>{spec.title || "Spec without a title"}</h1>
-        <span className={`tag ${approved ? "approved" : "draft"}`}>{approved ? "Approved" : unsaved ? "Not saved" : "Draft"}</span>
+        <span className={`tag ${state}`}>{unsaved ? "Not saved" : STATES[state]}</span>
       </div>
       <p className="muted note">
         {work.file ? <code>specs/{work.file.id}/spec.md</code> : "Not in your project yet. Save it to create its file under specs."}
       </p>
 
       <div className="actions">
-        {approved && <a className="button primary" href={`#/spec/${id}/tasks`}>Tasks</a>}
+        {approved && <a className={state === "approved" ? "button primary" : "button plain"} href={`#/spec/${id}/tasks`}>Tasks</a>}
+        {approved && started && <a className={state === "implemented" ? "button primary" : "button plain"} href={`#/spec/${id}/verify`}>Verify</a>}
         {!approved && <button className="primary" disabled={busy || blocking.length > 0} onClick={() => void save("approved")}>Approve</button>}
         {(unsaved || !work.file) && <button disabled={busy} onClick={() => void save("draft")}>Save draft</button>}
         <button disabled={busy} onClick={() => setEditing(!editing)}>{editing ? "Done editing" : "Edit text"}</button>
@@ -128,6 +139,7 @@ export function SpecPage({ id, project }: Props) {
           {blocking.map((p) => <li key={p}>{p}</li>)}
         </ul>
       )}
+      {state === "implemented" && <p className="muted note">All tasks are done. Verify reads the code of the project against every requirement of this spec.</p>}
       {error && <p className="notice bad" role="alert">{error}</p>}
 
       {changes && !editing && <ChangeSummary changes={changes} busy={busy} onUndo={() => setWork((w) => w && { ...without(w), body: w.previous ?? w.body })} />}

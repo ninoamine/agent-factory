@@ -113,7 +113,7 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
           <div className="actions">
             {draft && <button className="primary" disabled={busy || wrong.length > 0} onClick={() => void save()}>Save tasks</button>}
             {!draft && next && approved && <a className="button primary" href={`#/spec/${id}/tasks/${next.number}`}>{done === 0 ? "Start" : "Continue"} with T{next.number}</a>}
-            {!draft && done > 0 && <a className={next ? "button plain" : "button primary"} href={`#/spec/${id}/verify`}>Verify</a>}
+            {!draft && !next && tasks.length > 0 && <a className="button primary" href={`#/spec/${id}`}>All tasks done: back to the spec</a>}
             <button disabled={busy} onClick={() => setEditing(!editing)}>{editing ? "Done editing" : "Edit text"}</button>
             {draft?.previous !== undefined && <button disabled={busy} onClick={() => setDraft(draft.previous === file.body ? null : { body: draft.previous!, version })}>Undo this change</button>}
             {draft && <button className="quiet" disabled={busy} onClick={discard}>{file.body === null ? "Start over" : "Discard changes"}</button>}

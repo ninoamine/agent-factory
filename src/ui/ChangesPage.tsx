@@ -116,6 +116,7 @@ export function ChangesPage({ task }: { task?: { id: string; number: number } })
         <div className="notice changes" role="status">
           <p>{made}</p>
           {about?.next && task && <a className="button primary" href={`#/spec/${task.id}/tasks/${about.next.number}`}>Next: T{about.next.number}</a>}
+          {about?.task.done && !about.next && task && <a className="button primary" href={`#/spec/${task.id}`}>All tasks done: back to the spec</a>}
         </div>
       )}
       <p className="lead">{last ? <>Since <code>{short(last)}</code> {subject(last)}</> : "There is no commit yet."}</p>
