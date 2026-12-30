@@ -55,18 +55,19 @@ export function formatTasks(title: string, tasks: Task[]): string {
   return [`# Tasks: ${title}`, ...parts].join("\n\n") + "\n";
 }
 
-/** Marks one task done and leaves every other line as it is. */
-export function markDone(body: string, number: number): string {
+/** Marks one task done, or to do, and leaves every other line as it is. */
+export function mark(body: string, number: number, done: boolean): string {
+  const state = `- State: ${done ? "done" : "to do"}`;
   const lines = body.split("\n");
   const start = lines.findIndex((l) => Number(HEADING.exec(l)?.[1]) === number);
   if (start < 0) return body;
   for (let i = start + 1; i < lines.length && !HEADING.test(lines[i]!); i++) {
     if (/^s/i.test(FIELD.exec(lines[i]!)?.[1] ?? "")) {
-      lines[i] = "- State: done";
+      lines[i] = state;
       return lines.join("\n");
     }
   }
-  lines.splice(start + 1, 0, "", "- State: done");
+  lines.splice(start + 1, 0, "", state);
   return lines.join("\n");
 }
 

@@ -11,7 +11,7 @@ Features are built one at a time, in this order. Each has a folder in `specs/` w
 | 3 | [build-tasks](build-tasks/spec.md) | Split a spec into small tasks, build them one by one, review each diff before it is written | built |
 | 4 | [run-checks](run-checks/spec.md) | Run the project's own install, build and test commands, send a failure back to the model | built |
 | 5 | [verify](verify/spec.md) | Check the code against each requirement and see what is not met | built |
-| 6 | git-changes | Review and commit the changes from the app | next |
+| 6 | [git-changes](git-changes/spec.md) | Review what changed, undo a task, keep each task as one commit | built |
 
 ## Principles
 

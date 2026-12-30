@@ -123,6 +123,39 @@ export interface Verdict {
   quotes: Quote[];
 }
 
+export interface Commit {
+  hash: string;
+  message: string;
+}
+
+export interface ChangedFile {
+  path: string;
+  kind: "added" | "changed" | "deleted";
+  /** Whether before and after are given. Not for files that are not text, are very large, or hold secrets. */
+  shown: boolean;
+  before: string | null;
+  after: string | null;
+  /** A new file that usually holds secrets. It is never committed here. */
+  secret: boolean;
+}
+
+/** What changed in a project since its last commit that is not temporary. */
+export type ProjectChanges =
+  | { repository: false }
+  | {
+      repository: true;
+      /** null when no branch is checked out. */
+      branch: string | null;
+      /** What git is in the middle of, such as "a merge". */
+      busy?: string;
+      last: Commit | null;
+      /** The commits that the checks made since, the newest first. */
+      tries: Commit[];
+      files: ChangedFile[];
+      /** Changes when any of this does. Send it back to commit. */
+      version: string;
+    };
+
 /** One line of the newline-delimited JSON that the model's answers are sent as. */
 export type TryEvent =
   | { type: "text"; text: string }

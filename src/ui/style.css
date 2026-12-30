@@ -220,3 +220,15 @@ a.button.plain { color: var(--ink); background: var(--surface); border: 1px soli
 .quotes li + li { margin-top: 0.5rem; }
 .quotes code { display: block; color: var(--ink); }
 .tag.unmet { color: var(--bad); border-color: currentColor; }
+
+p.notice.changes { padding: 0.75rem 1rem; }
+.commit { margin-top: 1.5rem; }
+.refused { white-space: pre-wrap; overflow-wrap: anywhere; }
+.nothing { margin-top: 1.5rem; }
+.group { margin-top: 2rem; }
+.changed { margin-top: 0.75rem; list-style: none; }
+.changed > li { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); gap: 0.75rem; }
+.changed > li + li { margin-top: 0.75rem; }
+.changed input { width: 1.125rem; height: 1.125rem; margin: 0.75rem 0 0; }
+.changed .diff { margin-top: 0; }
+.diff.plain { display: flex; flex-wrap: wrap; gap: 0 0.75rem; padding: 0.5rem 0.875rem; }

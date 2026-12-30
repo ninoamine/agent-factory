@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import http from "node:http";
-import { basename, extname, join, normalize, sep } from "node:path";
+import { basename, dirname, extname, join, normalize, sep } from "node:path";
 import { type Api, providerAt } from "../shared/providers.ts";
 import { excerpt } from "../shared/output.ts";
 import { parseSpec, readAnswer, type SpecStatus } from "../shared/spec.ts";
@@ -10,10 +10,12 @@ import { build } from "./build.ts";
 import { Checks } from "./checks.ts";
 import { ModelError, UserError } from "./errors.ts";
 import { ProjectFiles, safePath } from "./files.ts";
+import { Git, messagesIn } from "./git.ts";
 import { chat, findServers, KNOWN_SERVERS, listModels, normalizeBaseUrl } from "./model.ts";
 import { draftPrompt, revisePrompt, tasksPrompt } from "./prompts.ts";
 import { publicConnection, type Settings, type StoredConnection } from "./settings.ts";
 import { Specs } from "./specs.ts";
+import { Undo } from "./undo.ts";
 import { fingerprintOf, verify } from "./verify.ts";
 
 export interface AppOptions {
@@ -131,6 +133,8 @@ export function createApp(options: AppOptions): App {
   const specs = new Specs(options.project);
   const files = new ProjectFiles(options.project);
   const checks = new Checks(options.project);
+  const git = new Git(options.project);
+  const undo = new Undo(dirname(settings.path), files);
 
   async function connected(): Promise<StoredConnection> {
     const c = await settings.connection();
@@ -275,8 +279,19 @@ export function createApp(options: AppOptions): App {
         if (res.write(JSON.stringify(e) + "\n") || res.destroyed) return;
         return new Promise<void>((r) => void res.once("drain", r).once("close", r));
       };
+      const place = await git.place();
       await checks.run(commands, stop.signal, emit).catch((err: Error) => emit({ type: "error", message: err.message }));
+      await git.madeSince(place, messagesIn(commands.join("\n"))).then((made) => settings.addTemporary(options.project, made)).catch(() => {}); // then they are ordinary commits
       res.end();
+    },
+
+    "GET /api/changes": async (_req, res) => send(res, 200, await git.changes(await settings.temporary(options.project))),
+
+    "POST /api/commit": async (req, res) => {
+      const data = await readJson(req);
+      const { paths } = data;
+      if (!Array.isArray(paths) || !paths.every((p) => typeof p === "string")) throw new HttpError(400, `"paths" must be a list of files.`);
+      send(res, 200, { commit: await git.commit(text(data, "message"), paths, text(data, "version"), await settings.temporary(options.project)) });
     },
 
     "GET /api/specs": async (_req, res) => send(res, 200, { specs: await specs.list() }),
@@ -366,9 +381,30 @@ export function createApp(options: AppOptions): App {
       const accepted = changes(await readJson(req));
       if (accepted.length === 0) throw new HttpError(400, "There is nothing to write.");
       const { body } = await specs.tasks(id);
-      if (!parseTasks(body ?? "").some((t) => t.number === number)) throw new HttpError(404, `There is no saved task T${number}.`);
-      await files.apply(accepted);
-      send(res, 200, await specs.finishTask(id, number));
+      const task = parseTasks(body ?? "").find((t) => t.number === number);
+      if (!task) throw new HttpError(404, `There is no saved task T${number}.`);
+      await undo.keep(id, number, accepted, !task.done, () => files.apply(accepted));
+      send(res, 200, await specs.markTask(id, number, true));
+    }],
+
+    ["GET", /^\/api\/specs\/([^/]+)\/tasks\/(\d+)\/files$/, async (_req, res, id, number) => {
+      await specs.read(id); // refuses a name that is not a spec
+      send(res, 200, { paths: await undo.paths(id, number) });
+    }],
+
+    ["GET", /^\/api\/specs\/([^/]+)\/tasks\/(\d+)\/undo$/, async (_req, res, id, number) => {
+      await specs.read(id);
+      send(res, 200, { changes: await undo.changes(id, number) });
+    }],
+
+    ["POST", /^\/api\/specs\/([^/]+)\/tasks\/(\d+)\/undo$/, async (req, res, id, number) => {
+      const shown = changes(await readJson(req));
+      await specs.read(id);
+      if (JSON.stringify(await undo.changes(id, number)) !== JSON.stringify(shown)) throw new HttpError(409, "A file changed since you were shown this. Nothing was written. Undo the task again to see it.");
+      await files.apply(shown);
+      const state = await specs.markTask(id, number, false);
+      await undo.forget(id, number);
+      send(res, 200, state);
     }],
 
     ["GET", /^\/api\/specs\/([^/]+)\/verify$/, async (_req, res, id) => {
