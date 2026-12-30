@@ -64,7 +64,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   const approved = file.spec.status === "approved";
   const next = tasks.find((t) => !t.done);
   const later = tasks.filter((t) => t.done && t.number > number);
-  const onward = next ? <a className="button plain" href={`#/spec/${id}/tasks/${next.number}`}>Next: T{next.number}</a> : <a className="button plain" href={`#/spec/${id}/verify`}>Verify the spec</a>;
+  const onward = next ? <a className="button plain" href={`#/spec/${id}/tasks/${next.number}`}>Next: T{next.number}</a> : <a className="button plain" href={`#/spec/${id}`}>All tasks done: back to the spec</a>;
   const busy = running || saving || checking;
   const again = task.done || proposal !== null;
   const failure = proposal ? proposal.failure : result?.failure;

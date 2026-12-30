@@ -113,6 +113,7 @@ export function SpecPage({ id, project }: Props) {
 
   const approved = work.file?.status === "approved" && !unsaved;
   const state = !approved ? "draft" : summary?.status === "approved" && id !== null ? progress(summary, loadVerdicts(project, id)).state : "approved";
+  const started = (summary?.done ?? 0) > 0;
   const busy = running || saving;
 
   return (
@@ -126,7 +127,8 @@ export function SpecPage({ id, project }: Props) {
       </p>
 
       <div className="actions">
-        {approved && <a className="button primary" href={`#/spec/${id}/tasks`}>Tasks</a>}
+        {approved && <a className={state === "approved" ? "button primary" : "button plain"} href={`#/spec/${id}/tasks`}>Tasks</a>}
+        {approved && started && <a className={state === "implemented" ? "button primary" : "button plain"} href={`#/spec/${id}/verify`}>Verify</a>}
         {!approved && <button className="primary" disabled={busy || blocking.length > 0} onClick={() => void save("approved")}>Approve</button>}
         {(unsaved || !work.file) && <button disabled={busy} onClick={() => void save("draft")}>Save draft</button>}
         <button disabled={busy} onClick={() => setEditing(!editing)}>{editing ? "Done editing" : "Edit text"}</button>
@@ -137,6 +139,7 @@ export function SpecPage({ id, project }: Props) {
           {blocking.map((p) => <li key={p}>{p}</li>)}
         </ul>
       )}
+      {state === "implemented" && <p className="muted note">All tasks are done. Verify reads the code of the project against every requirement of this spec.</p>}
       {error && <p className="notice bad" role="alert">{error}</p>}
 
       {changes && !editing && <ChangeSummary changes={changes} busy={busy} onUndo={() => setWork((w) => w && { ...without(w), body: w.previous ?? w.body })} />}

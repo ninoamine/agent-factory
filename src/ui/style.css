@@ -143,6 +143,7 @@ button.quiet { background: none; border-color: transparent; color: var(--muted);
 .specs li { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: center; padding: 0.875rem 0; border-bottom: 1px solid var(--line); }
 .specs a { font-weight: 600; }
 .specs .muted { margin-left: auto; }
+.specs .next { padding: 0.25rem 0; }
 
 .describe, .source { margin-top: 1.5rem; }
 .source textarea { font: 0.875rem/1.6 var(--mono); }

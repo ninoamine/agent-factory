@@ -74,12 +74,12 @@ export function VerifyPage({ id, project }: { id: string; project: string }) {
 
   return (
     <>
-      <p className="back"><a href={`#/spec/${id}/tasks`}>Tasks of {spec.title}</a></p>
+      <p className="back"><a href={`#/spec/${id}`}>{spec.title}</a></p>
       <div className="title">
         <h1>Verify</h1>
         {given.length > 0 && <span className="tag">{met} of {requirements.length} met</span>}
       </div>
-      <p className="lead">The model reads your code against each requirement and quotes the lines that prove its answer. It does not run the code, so run your checks first. It can be wrong: read the quotes.</p>
+      <p className="lead">The model reads the code of the project, not of one task, against each requirement of this spec, and quotes the lines that prove its answer. It does not run the code, so run your checks first. It can be wrong: read the quotes.</p>
       {!approved && <p className="notice bad" role="alert">The spec is a draft again. Approve it to verify the code.</p>}
       {error && <p className="notice bad" role="alert">{error}</p>}
       {reached === "done" && !running && <p className="notice older" role="status">This spec is <strong>{STATES.done}</strong>: its tasks are built and every requirement is met.</p>}

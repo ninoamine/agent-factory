@@ -80,7 +80,7 @@ Commits that your checks made with the message in your commands are temporary. T
 
 ## Verify it
 
-Tests that pass do not say that the spec is met. On the tasks page, choose **Verify**: the model reads the code against each requirement, one at a time, and answers met, not met or cannot tell. It quotes the lines that prove it, and the app shows only quotes that really are in your files. **Correct it** takes what is missing to the task that built the requirement, or to the list of tasks when none did.
+Tests that pass do not say that the spec is met. On the spec, choose **Verify**: the model reads the code of the project, not of one task, against each requirement, one at a time, and answers met, not met or cannot tell. It quotes the lines that prove it, and the app shows only quotes that really are in your files. **Correct it** takes what is missing to the task that built the requirement, or to the list of tasks when none did.
 
 The list of specs shows how far each one is: **Draft**, **Approved**, **Implemented** once all its tasks are done, and **Done** once every requirement is met too. When the model cannot tell, or is wrong, **Mark as met** lets you decide. Verdicts are kept in your browser, so another browser shows Implemented until you verify there.
 
