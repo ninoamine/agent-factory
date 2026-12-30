@@ -26,10 +26,13 @@ You open agent-factory on a project folder, connect the model you want, hosted o
 - R13 Hosted providers MUST be offered by name: Anthropic, DeepSeek, Google Gemini, Groq, Mistral, OpenAI and OpenRouter. Picking one takes only an API key, and the app says that messages go to that provider, which may charge for them.
 - R14 The Anthropic API MUST be spoken directly, not through an OpenAI-compatible layer, with the same streaming, reasoning, Stop, figures and errors as the others.
 - R15 A long list of models MUST be searchable, and models that the provider marks as unable to chat MUST be left out.
+- R16 A second model MAY be chosen for coding, from any server. It builds and corrects the tasks. The first one, the thinking model, writes and revises specs, splits them into tasks and verifies the code. Without a coding model, the thinking model MUST do everything, and a connection saved before there were two MUST keep working.
+- R17 Each of the two MUST be changeable without touching the other, and the coding model removable. A saved key MAY serve both models, but only at the address it was entered for.
+- R18 Each page MUST show the model it uses and whether it can be reached. The Model page shows both, and can send a test message to either.
 
 ## Out of scope
 
 - Installing or starting a model server.
 - Azure, Amazon Bedrock and Google Vertex sign-in. A gateway in front of them can be typed as an address.
-- Several connections, or a model per step.
+- More than these two models, or a different one for each spec or task.
 - Anything that writes to the project folder.

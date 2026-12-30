@@ -23,10 +23,15 @@ export interface Connection {
   hasKey: boolean;
 }
 
+/** What a model is used for: thinking is the specs, their split into tasks and Verify; coding is building the tasks. */
+export type Role = "thinking" | "coding";
+
 export interface AppState {
   version: string;
   project: { name: string; path: string };
+  /** The thinking model. It does everything when there is no other. */
   connection: Connection | null;
+  coding: Connection | null;
 }
 
 export interface ConnectionStatus {

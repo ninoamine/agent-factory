@@ -74,6 +74,7 @@ textarea { resize: vertical; }
 .project { display: flex; gap: 0.75rem; align-items: baseline; min-width: 0; }
 .project span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font: 0.8125rem var(--mono); }
 .chip { display: flex; gap: 0.5rem; align-items: center; font-size: 0.875rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
 .dot { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--muted); }
 .good .dot { background: var(--good); }
 .bad .dot { background: var(--bad); }
@@ -107,7 +108,8 @@ div.notice { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: cen
 .address button { min-height: 2.625rem; }
 
 .try form { margin-top: 1.5rem; }
-.actions { display: flex; gap: 1rem; align-items: center; margin-top: 0.75rem; }
+.which { margin-bottom: 0.75rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; margin-top: 0.75rem; }
 .progress, .stats { font-variant-numeric: tabular-nums; }
 .answer { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 .answer .text { max-width: 68ch; white-space: pre-wrap; overflow-wrap: anywhere; }

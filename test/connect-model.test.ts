@@ -190,6 +190,71 @@ test("R6 the key stays on this side and with its own server", async (t) => {
   assert.equal((await settings.connection())?.apiKey, undefined);
 });
 
+test("R16 a coding model builds the tasks and the thinking model does the rest", async (t) => {
+  const said = (content: string): FakeOptions => ({ answer: (_b, res) => void res.writeHead(200).end(delta({ content }, "stop")) });
+  const thinking = await fakeModel(t, said("Verdict: cannot tell\nWhy: No."));
+  const coding = await fakeModel(t, said('<file path="n.py">\nx = 1\n</file>'));
+  const { dir, call, url, settings } = await app(t);
+  await mkdir(join(dir, "specs", "lend"), { recursive: true });
+  await writeFile(join(dir, "specs", "lend", "spec.md"), "---\nid: lend\nstatus: approved\n---\n# Lend\n\n## Requirements\n\n- R1 Lend.\n");
+  await writeFile(join(dir, "specs", "lend", "tasks.md"), "# Tasks\n\n## T1 Lend\n\n- Covers: R1\n- State: to do\n\nx\n");
+  const post = async (path: string, body: unknown) => (await fetch(url + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).text();
+  const steps = async () => {
+    const before = [thinking.requests.length, coding.requests.length];
+    const used = async (path: string, body: unknown) => {
+      await post(path, body);
+      const now = [thinking.requests.length, coding.requests.length];
+      const by = now[0]! > before[0]! ? (now[1]! > before[1]! ? "both" : "thinking") : now[1]! > before[1]! ? "coding" : "none";
+      before.splice(0, 2, ...now);
+      return by;
+    };
+    return [
+      await used("/api/specs/draft", { description: "Lend" }),
+      await used("/api/specs/lend/tasks/draft", {}),
+      await used("/api/specs/lend/tasks/1/build", {}),
+      await used("/api/specs/lend/verify", { numbers: [1] }),
+      await used("/api/try", { prompt: "hi" }),
+      await used("/api/try", { prompt: "hi", role: "coding" }),
+    ];
+  };
+  const of = (fake: { baseUrl: string }) => ({ baseUrl: fake.baseUrl, model: "practice-model" });
+
+  assert.equal((await call("PUT", "/api/coding", of(coding))).status, 409, "the thinking model comes first");
+  await call("PUT", "/api/connection", of(thinking));
+  assert.equal((await call("GET", "/api/state")).data.coding, null);
+  assert.deepEqual(await steps(), ["thinking", "thinking", "thinking", "thinking", "thinking", "thinking"]);
+
+  assert.equal((await call("PUT", "/api/coding", of(coding))).status, 200);
+  const state = (await call("GET", "/api/state")).data as AppState;
+  assert.deepEqual([state.connection?.baseUrl, state.coding?.baseUrl], [thinking.baseUrl, coding.baseUrl]);
+  assert.deepEqual(await steps(), ["thinking", "thinking", "coding", "thinking", "thinking", "coding"]);
+
+  // R17: changing or losing one leaves the other
+  await call("PUT", "/api/connection", of(thinking));
+  assert.equal((await settings.connection("coding"))?.baseUrl, coding.baseUrl);
+  await coding.close();
+  assert.equal((await call("GET", "/api/connection/status")).data.ok, true);
+  assert.equal((await call("GET", "/api/coding/status")).data.ok, false);
+  assert.equal((await call("DELETE", "/api/coding")).status, 200);
+  assert.equal(await settings.connection("coding"), null);
+  assert.equal((await settings.connection())?.baseUrl, thinking.baseUrl);
+  assert.equal((await steps())[2], "thinking");
+});
+
+test("R6 R17 both models can use a key, only at its own server", async (t) => {
+  const first = await fakeModel(t, { requireKey: "k1" });
+  const second = await fakeModel(t);
+  const { call, settings } = await app(t);
+  await call("PUT", "/api/connection", { baseUrl: first.baseUrl, model: "practice-model", apiKey: "k1" });
+  assert.equal((await call("POST", "/api/look", { address: first.baseUrl, role: "coding" })).status, 200);
+  assert.equal((await call("PUT", "/api/coding", { baseUrl: first.baseUrl, model: "practice-model" })).status, 200);
+  assert.equal((await settings.connection("coding"))?.apiKey, "k1");
+  assert.doesNotMatch(JSON.stringify((await call("GET", "/api/state")).data), /k1/);
+  await call("PUT", "/api/coding", { baseUrl: second.baseUrl, model: "practice-model" });
+  assert.ok(second.keys.length > 0 && second.keys.every((k) => k === undefined));
+  assert.equal((await settings.connection("coding"))?.apiKey, undefined);
+});
+
 test("R7 R9 the answer streams, with reasoning apart and figures at the end", async (t) => {
   const fake = await fakeModel(t);
   const { url, call } = await app(t);

@@ -26,6 +26,10 @@ The app opens at `http://127.0.0.1:4870`. Options: `--port <number>`, `--no-open
 
 **Anything else.** Type the address of any server that is compatible with the OpenAI or the Anthropic API: a company gateway, vLLM, LiteLLM, another provider.
 
+### One model for thinking, one for coding
+
+One model does everything until you choose **Choose a coding model** on the Model page. From then on, the coding model builds and corrects the tasks, and the first one, the thinking model, writes specs, splits them into tasks and runs Verify. They can come from different providers. The code is then checked by another model than the one that wrote it.
+
 ### Test with open-source models at no cost
 
 [colibri](https://github.com/JustVugg/colibri) runs open-source models on a small computer:
@@ -88,8 +92,8 @@ A model can still be wrong, small ones more often, so read the quotes. Each requ
 
 ## Your data
 
-- The connection is saved in `~/.agent-factory/settings.json`, readable only by you. Set `AGENT_FACTORY_HOME` to use another folder. An API key, if you enter one, is stored there as plain text. The commands that check each project are kept there too, never in the project. So are the earlier versions of the files each task changed, to undo it.
-- The app answers only on your own computer and sends your messages only to the model you connect. With a hosted model, that means they leave your computer. To write a spec, the model gets your description, the project's README and the titles of its other specs. To split, build and verify it, the model gets the spec, the tasks and the project's files, except the ones git ignores and the ones that usually hold secrets, such as `.env`. After a failed check it also gets part of the output, which you can read and edit first.
+- The connections are saved in `~/.agent-factory/settings.json`, readable only by you. Set `AGENT_FACTORY_HOME` to use another folder. An API key, if you enter one, is stored there as plain text. The commands that check each project are kept there too, never in the project. So are the earlier versions of the files each task changed, to undo it.
+- The app answers only on your own computer and sends your messages only to the models you connect. With a hosted model, that means they leave your computer. To write a spec, the model gets your description, the project's README and the titles of its other specs. To split, build and verify it, the model gets the spec, the tasks and the project's files, except the ones git ignores and the ones that usually hold secrets, such as `.env`. With a separate coding model, each one gets only what its own steps need, and both get the project's files. After a failed check the model that builds also gets part of the output, which you can read and edit first.
 
 ## Work on it
 

@@ -1,17 +1,24 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import type { AnswerStats } from "../shared/types.ts";
+import type { AnswerStats, Role } from "../shared/types.ts";
 import { ask } from "./api.ts";
 import { Progress, Reasoning, useAnswer } from "./useAnswer.tsx";
 
 const EXAMPLE = "Write three testable requirements for a to-do list app. One line each.";
 
-export function TryModel() {
+interface Props {
+  /** The names of both models, when there are two to choose from. */
+  models: Record<Role, string> | null;
+  first: Role;
+}
+
+export function TryModel({ models, first }: Props) {
+  const [role, setRole] = useState(first);
   const [prompt, setPrompt] = useState(EXAMPLE);
   const { answer, running, start, stop } = useAnswer();
 
   function send(e?: FormEvent) {
     e?.preventDefault();
-    if (prompt.trim()) void start((signal, onEvent) => ask("/api/try", { prompt }, signal, onEvent));
+    if (prompt.trim()) void start((signal, onEvent) => ask("/api/try", { prompt, role }, signal, onEvent));
   }
 
   function keys(e: KeyboardEvent) {
@@ -23,6 +30,15 @@ export function TryModel() {
       <h1>Try the model</h1>
       <p className="lead">Send a message to see how well it answers, and how fast. Nothing in your project is read or changed.</p>
       <form onSubmit={send}>
+        {models && (
+          <label className="which">
+            Model
+            <select value={role} disabled={running} onChange={(e) => setRole(e.target.value as Role)}>
+              <option value="thinking">Thinking: {models.thinking}</option>
+              <option value="coding">Coding: {models.coding}</option>
+            </select>
+          </label>
+        )}
         <label htmlFor="prompt">Message</label>
         <textarea id="prompt" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} onKeyDown={keys} />
         <div className="actions">
