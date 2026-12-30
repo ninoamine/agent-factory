@@ -15,7 +15,7 @@ const INSTALLED = /(^|\/)(node_modules|bower_components|\.?venv|__pycache__|\.(t
 const LOCKS = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|poetry\.lock|uv\.lock|Pipfile\.lock|Cargo\.lock|composer\.lock|Gemfile\.lock|go\.sum)$/;
 
 /** Names that usually hold secrets. An example file is fine: it exists to be shared. */
-function secret(path: string): boolean {
+export function secret(path: string): boolean {
   const name = path.split("/").at(-1)!.toLowerCase();
   if (/^\.env(\..+)?$/.test(name)) return !/\.(example|sample|template|dist)$/.test(name);
   return /\.(pem|key|p12|pfx|jks|keystore|kdbx)$/.test(name) || /^(id_(rsa|dsa|ecdsa|ed25519)|\.netrc|_netrc|\.npmrc|\.pypirc|\.htpasswd|\.git-credentials|credentials|credentials\.json|secrets?\.(json|ya?ml|toml))$/.test(name);

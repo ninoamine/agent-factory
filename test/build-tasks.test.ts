@@ -7,7 +7,7 @@ import { readChanges } from "../src/server/build.ts";
 import { ProjectFiles, safePath } from "../src/server/files.ts";
 import { diff, hunks } from "../src/shared/diff.ts";
 import { parseSpec } from "../src/shared/spec.ts";
-import { markDone, parseTasks, readTasks, uncovered } from "../src/shared/tasks.ts";
+import { mark, parseTasks, readTasks, uncovered } from "../src/shared/tasks.ts";
 import type { FileChange, TryEvent } from "../src/shared/types.ts";
 import { setup } from "./setup.ts";
 
@@ -80,7 +80,7 @@ test("R2 requirements without a task are found", () => {
 });
 
 test("R3 a change by the model leaves done tasks as they were", () => {
-  const before = parseTasks(markDone(TASKS, 1));
+  const before = parseTasks(mark(TASKS, 1, true));
   const after = parseTasks(readTasks("## T1 Something else\n\n- Covers: R3\n\nx\n\n## T3 New\n\n- Covers: R2\n\ny\n\n## T3 Twice\n\n- Covers: R3\n\nz", parseSpec(BODY), before)!);
   assert.deepEqual(after.map((x) => [x.number, x.title, x.done]), [[1, "Store loans", true], [3, "New", false], [4, "Twice", false]]);
 });

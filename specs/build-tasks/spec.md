@@ -36,4 +36,4 @@ You split an approved spec into small tasks and have the model build them one at
 - Running the project or its tests: that is [run-checks](../run-checks/spec.md).
 - Accepting only some of the files of a proposal.
 - Building several tasks in one go.
-- Committing to git.
+- Committing to git: that is [git-changes](../git-changes/spec.md).

@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { diff, hunks } from "../shared/diff.ts";
+import { useEffect, useState, type FormEvent } from "react";
 import { parseSpec } from "../shared/spec.ts";
 import { parseTasks } from "../shared/tasks.ts";
 import type { FileChange, TasksFile } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Checks, type CheckResult } from "./Checks.tsx";
+import { FileDiff } from "./FileDiff.tsx";
 import { Inline } from "./Inline.tsx";
 import { Progress, useAnswer, Writing } from "./useAnswer.tsx";
 import { loadDraft, storeDraft } from "./work.ts";
@@ -32,6 +32,8 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   const [result, setResultState] = useState<CheckResult | null>(() => loadDraft(project, `${key}/checks`));
   const [checking, setChecking] = useState(false);
   const [advice, setAdvice] = useState("");
+  const [undoing, setUndoing] = useState<FileChange[] | null>(null);
+  const [undone, setUndone] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const { answer, running, start, stop } = useAnswer();
@@ -61,7 +63,8 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   const requirements = parseSpec(file.spec.body).requirements.filter((r) => r.number !== undefined && task.covers.includes(r.number));
   const approved = file.spec.status === "approved";
   const next = tasks.find((t) => !t.done);
-  const onward = next ? <a className="button primary" href={`#/spec/${id}/tasks/${next.number}`}>Next: T{next.number}</a> : <a className="button primary" href={`#/spec/${id}/verify`}>Verify the spec</a>;
+  const later = tasks.filter((t) => t.done && t.number > number);
+  const onward = next ? <a className="button plain" href={`#/spec/${id}/tasks/${next.number}`}>Next: T{next.number}</a> : <a className="button plain" href={`#/spec/${id}/verify`}>Verify the spec</a>;
   const busy = running || saving || checking;
   const again = task.done || proposal !== null;
   const failure = proposal ? proposal.failure : result?.failure;
@@ -72,6 +75,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
     setError("");
     setWritten(null);
     setAdvice("");
+    setUndone(false);
     let text = "";
     void start(
       (signal, onEvent) =>
@@ -90,21 +94,39 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
     );
   }
 
-  async function accept() {
-    setSaving(true);
-    setError("");
-    try {
+  const accept = () =>
+    save(async () => {
       setFile(await api<TasksFile>("POST", `/api/specs/${id}/tasks/${number}/accept`, { changes: proposal!.changes }));
       setWritten(proposal!.changes);
       setProposal(null);
       setResult(null);
       window.scrollTo(0, 0);
+    });
+
+  async function save(work: () => Promise<void>) {
+    setSaving(true);
+    setError("");
+    try {
+      await work();
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setSaving(false);
     }
   }
+
+  const showUndo = () => save(async () => setUndoing((await api<{ changes: FileChange[] }>("GET", `/api/specs/${id}/tasks/${number}/undo`)).changes));
+
+  const undo = () =>
+    save(async () => {
+      setFile(await api<TasksFile>("POST", `/api/specs/${id}/tasks/${number}/undo`, { changes: undoing }));
+      setUndoing(null);
+      setUndone(true);
+      setWritten(null);
+      setResult(null);
+      setAdvice("");
+      window.scrollTo(0, 0);
+    });
 
   return (
     <>
@@ -148,8 +170,27 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
         </section>
       )}
 
-      {task.done && !proposal && (
+      {undone && (
+        <p className="notice changes" role="status">T{task.number} is undone, and to do again. Commits are left as they are: see <a href="#/changes">Changes</a>.</p>
+      )}
+      {undoing && (
+        <section className="proposal">
+          <h2>Undo T{task.number}</h2>
+          <p className="text">
+            {undoing.length > 0 ? "This puts the files back as they were before the task. What you or later tasks changed in them stays." : "The files are already as they were before the task."}
+            {later.length > 0 && ` ${later.map((t) => `T${t.number}`).join(", ")} may need what this task built.`}
+          </p>
+          {undoing.map((c) => <FileDiff key={c.path} change={c} />)}
+          {error && <p className="notice bad" role="alert">{error}</p>}
+          <div className="actions">
+            <button className="primary" disabled={busy} onClick={() => void undo()}>{undoing.length > 0 ? `Undo and write ${files(undoing.length)}` : "Mark as to do"}</button>
+            <button className="quiet" disabled={busy} onClick={() => { setUndoing(null); setError(""); }}>Cancel</button>
+          </div>
+        </section>
+      )}
+      {task.done && !proposal && !undoing && (
         <Checks result={result} onResult={(r) => { setResult(r); setAdvice(""); }} onRunning={setChecking} disabled={running || saving}>
+          <a className="button primary" href={`#/changes/${id}/${task.number}`}>Commit T{task.number}</a>
           {!written && onward}
         </Checks>
       )}
@@ -162,7 +203,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
         </div>
       )}
 
-      {approved && (
+      {approved && !undoing && (
         <form className="ask" onSubmit={build}>
           <label>
             {proposal ? "What should be different" : task.done ? (failure ? "Anything to add about the failure (optional)" : "What is wrong or missing") : "Anything to add (optional)"}
@@ -182,8 +223,10 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
             ) : (
               <button key="go" className={!again || (failure && !proposal) ? "primary" : undefined} disabled={busy || !canAsk}>{proposal ? "Change the proposal" : task.done ? "Correct the task" : "Build this task"}</button>
             )}
+            {task.done && !proposal && !running && <button type="button" className="quiet" disabled={busy} onClick={() => void showUndo()}>Undo this task</button>}
             {running && answer && <Progress phase={answer.phase} />}
           </div>
+          {error && !proposal && <p className="notice bad" role="alert">{error}</p>}
           {running && answer?.retry && <p className="muted">The first answer could not be used, so the model tries once more: {answer.retry}</p>}
           {answer?.files && (
             <details className="covers">
@@ -204,38 +247,4 @@ function BeingWritten({ text }: { text: string }) {
   const paths = [...text.matchAll(/^<(?:file|edit|delete) path=["']([^"'\n]+)["']/gm)].map((m) => m[1]!);
   if (paths.length === 0) return null;
   return <ul className="writing">{[...new Set(paths)].map((p) => <li key={p}><code>{p}</code></li>)}</ul>;
-}
-
-function FileDiff({ change }: { change: FileChange }) {
-  const { path, before, after } = change;
-  const lines = useMemo(() => diff(before ?? "", after ?? ""), [before, after]);
-  const added = lines.filter((l) => l.kind === "added").length;
-  const removed = lines.filter((l) => l.kind === "removed").length;
-  return (
-    <details className="diff" open>
-      <summary>
-        <code>{path}</code>
-        <span className="muted">{before === null ? "New file" : after === null ? "Deleted" : "Changed"}{added > 0 && `, ${added} added`}{removed > 0 && `, ${removed} removed`}</span>
-      </summary>
-      {lines.length === 0 ? (
-        <p className="muted">Empty file</p>
-      ) : (
-        <div className="lines">
-          <table>
-            {hunks(lines).map((hunk, i) => (
-              <tbody key={i}>
-                {hunk.map((l, k) => (
-                  <tr key={k} className={l.kind}>
-                    <td className="at">{l.new ?? l.old}</td>
-                    <td className="sign" aria-label={l.kind === "same" ? undefined : l.kind}>{l.kind === "added" ? "+" : l.kind === "removed" ? "−" : ""}</td>
-                    <td className="code">{l.text}</td>
-                  </tr>
-                ))}
-              </tbody>
-            ))}
-          </table>
-        </div>
-      )}
-    </details>
-  );
 }

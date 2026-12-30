@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { join, relative, isAbsolute } from "node:path";
 import { parseSpec, problems, slug, type SpecStatus } from "../shared/spec.ts";
-import { markDone, parseTasks, taskProblems } from "../shared/tasks.ts";
+import { mark, parseTasks, taskProblems } from "../shared/tasks.ts";
 import type { SpecFile, SpecSummary, TasksFile } from "../shared/types.ts";
 import { UserError } from "./errors.ts";
 
@@ -175,12 +175,12 @@ export class Specs {
     return this.tasks(id);
   }
 
-  /** Marks a task done. The header stays, so tasks made for an older spec still say so. */
-  async finishTask(id: string, number: number): Promise<TasksFile> {
+  /** Marks a task done, or to do again. The header stays, so tasks made for an older spec still say so. */
+  async markTask(id: string, number: number, done: boolean): Promise<TasksFile> {
     const text = await this.raw(id, "tasks.md");
     if (text === null) throw new UserError(409, `specs/${id}/tasks.md no longer exists.`);
     const { header, body } = split(text);
-    await this.put(id, "tasks.md", header, markDone(body, number));
+    await this.put(id, "tasks.md", header, mark(body, number, done));
     return this.tasks(id);
   }
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { providerAt } from "../shared/providers.ts";
 import type { AppState, Connection, ConnectionStatus } from "../shared/types.ts";
 import { api } from "./api.ts";
+import { ChangesPage } from "./ChangesPage.tsx";
 import { Connect } from "./Connect.tsx";
 import { SpecPage } from "./SpecPage.tsx";
 import { SpecList } from "./SpecList.tsx";
@@ -10,7 +11,7 @@ import { TasksPage } from "./TasksPage.tsx";
 import { TryModel } from "./TryModel.tsx";
 import { VerifyPage } from "./VerifyPage.tsx";
 
-/** The page is in the address, so Back and Reload work: #/, #/model, #/new, #/spec/<id>, #/spec/<id>/tasks, #/spec/<id>/tasks/<number>, #/spec/<id>/verify. */
+/** The page is in the address, so Back and Reload work: #/, #/model, #/new, #/spec/<id>, #/spec/<id>/tasks, #/spec/<id>/tasks/<number>, #/spec/<id>/verify, #/changes, #/changes/<id>/<number of a task>. */
 function usePath(): string {
   const [path, setPath] = useState(location.hash.slice(1) || "/");
   useEffect(() => {
@@ -58,7 +59,8 @@ export function App() {
     location.hash = "/model"; // to see it answer before relying on it
   };
   const [, specId, tasks, task, verify] = /^\/spec\/([^/]+)(?:(\/tasks(?:\/(\d+))?)|(\/verify))?$/.exec(path) ?? [];
-  const page = !connection || changing ? "connect" : path === "/model" ? "model" : verify ? "verify" : task ? "task" : tasks ? "tasks" : path === "/new" || specId ? "spec" : "specs";
+  const [changes, changesOf, changesTask] = /^\/changes(?:\/([^/]+)\/(\d+))?$/.exec(path) ?? [];
+  const page = !connection || changing ? "connect" : path === "/model" ? "model" : changes ? "changes" : verify ? "verify" : task ? "task" : tasks ? "tasks" : path === "/new" || specId ? "spec" : "specs";
 
   return (
     <>
@@ -69,7 +71,8 @@ export function App() {
         </div>
         {connection && (
           <nav aria-label="Pages">
-            <a href="#/" aria-current={page !== "model" && page !== "connect" ? "page" : undefined} onClick={() => setChanging(false)}>Specs</a>
+            <a href="#/" aria-current={page !== "model" && page !== "connect" && page !== "changes" ? "page" : undefined} onClick={() => setChanging(false)}>Specs</a>
+            <a href="#/changes" aria-current={page === "changes" ? "page" : undefined} onClick={() => setChanging(false)}>Changes</a>
             <a href="#/model" aria-current={page === "model" || page === "connect" ? "page" : undefined} onClick={() => setChanging(false)}>Model</a>
           </nav>
         )}
@@ -88,6 +91,7 @@ export function App() {
         {page === "tasks" && <TasksPage key={path} id={specId!} project={state.project.path} />}
         {page === "task" && <TaskPage key={path} id={specId!} number={Number(task)} project={state.project.path} />}
         {page === "verify" && <VerifyPage key={path} id={specId!} project={state.project.path} />}
+        {page === "changes" && <ChangesPage key={path} {...(changesOf && { task: { id: changesOf, number: Number(changesTask) } })} />}
         {page === "model" && connection && (
           <>
             <TryModel key={`${connection.baseUrl} ${connection.model}`} />

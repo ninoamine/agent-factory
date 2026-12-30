@@ -30,7 +30,7 @@ export class Settings {
     this.path = join(dir, "settings.json");
   }
 
-  private async read(): Promise<{ connection?: Partial<StoredConnection>; checks?: Record<string, unknown> }> {
+  private async read(): Promise<{ connection?: Partial<StoredConnection>; checks?: Record<string, unknown>; temporary?: Record<string, unknown> }> {
     let text: string;
     try {
       text = await readFile(this.path, "utf8");
@@ -73,6 +73,20 @@ export class Settings {
   async saveChecks(project: string, commands: string): Promise<void> {
     const data = await this.read();
     await this.save({ ...data, checks: { ...data.checks, [project]: commands } });
+  }
+
+  /** Commits that the checks of a project made, to be combined later (R2 of git-changes). */
+  async temporary(project: string): Promise<Set<string>> {
+    const saved = (await this.read()).temporary;
+    const list = saved && Object.hasOwn(saved, project) ? saved[project] : [];
+    return new Set(Array.isArray(list) ? list.filter((h) => typeof h === "string") : []);
+  }
+
+  async addTemporary(project: string, hashes: string[]): Promise<void> {
+    if (hashes.length === 0) return;
+    const all = [...(await this.temporary(project)), ...hashes].slice(-200);
+    const data = await this.read();
+    await this.save({ ...data, temporary: { ...data.temporary, [project]: all } });
   }
 
   private async save(data: object): Promise<void> {
