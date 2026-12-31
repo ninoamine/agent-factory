@@ -4,7 +4,8 @@ import { STATES } from "../shared/progress.ts";
 import type { DraftRequest, SpecFile, SpecSummary } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
-import { Progress, TookOver, useAnswer, Writing, type Answer } from "./useAnswer.tsx";
+import { NewSpec } from "./NewSpec.tsx";
+import { Progress, TookOver, useAnswer, Writing } from "./useAnswer.tsx";
 import { emptyWork, loadSpecs, loadWork, settleSaved, storeWork, type Work } from "./work.ts";
 
 /** The work with nothing left to undo. */
@@ -53,9 +54,9 @@ export function SpecPage({ id, project }: Props) {
 
   if (!work.body) {
     return (
-      <Describe
-        description={work.description}
-        onChange={(description) => set({ description })}
+      <NewSpec
+        work={work}
+        onChange={set}
         answer={answer}
         running={running}
         onStop={stop}
@@ -96,7 +97,8 @@ export function SpecPage({ id, project }: Props) {
   function discard() {
     storeWork(project, id, null);
     if (id === null) {
-      setWork({ ...emptyWork, description: work!.description });
+      const { way, guide, description } = work!;
+      setWork({ ...emptyWork, description, ...(way && { way }), ...(guide && { guide }) });
       setEditing(false);
     } else load();
   }
@@ -178,27 +180,6 @@ export function SpecPage({ id, project }: Props) {
           {answer && <Writing answer={answer} running={running} />}
         </form>
       )}
-    </>
-  );
-}
-
-function Describe(p: { description: string; onChange(s: string): void; answer: Answer | null; running: boolean; onStop(): void; onSend(): void }) {
-  return (
-    <>
-      <h1>New spec</h1>
-      <p className="lead">Describe one feature in your own words: who needs it, what they do, what they get. The model asks about what is unclear.</p>
-      <form className="card" onSubmit={(e) => { e.preventDefault(); p.onSend(); }}>
-        <label>
-          Your feature
-          <textarea rows={7} value={p.description} disabled={p.running} onChange={(e) => p.onChange(e.target.value)} />
-        </label>
-        <p className="muted note">The model gets this text, your project's README and the titles of its other specs. Nothing is written to your project yet.</p>
-        <div className="actions">
-          {p.running ? <button key="stop" type="button" onClick={p.onStop}>Stop</button> : <button key="send" className="primary" disabled={!p.description.trim()}>Write the spec</button>}
-          {p.running && p.answer && <Progress phase={p.answer.phase} />}
-        </div>
-      </form>
-      {p.answer && <Writing answer={p.answer} running={p.running} open />}
     </>
   );
 }

@@ -55,7 +55,12 @@ On Windows, use `START-HERE.bat` with the same options. Leave that window open, 
 
 ## Write a spec
 
-Choose **New spec** and describe one feature in your own words. The model drafts numbered requirements and lists what it is unsure about as questions. Answer them, ask for changes, or edit the text yourself; the app shows what each change did and can undo it.
+Choose **New spec**, then one of two ways to describe your feature:
+
+- **Write it myself:** describe it in your own words.
+- **Guide me:** type your idea in a sentence, and the model asks a few questions about it, one at a time, with answers to choose from. Skip what you do not know. Your answers become a description you can edit. The standard questions work without the model, or when it is slow.
+
+The model then drafts numbered requirements and lists what it is unsure about as questions. Answer them, ask for changes, or edit the text yourself; the app shows what each change did and can undo it.
 
 Nothing is written until you choose **Save draft** or **Approve**. The spec is then a Markdown file in your project, `specs/<name>/spec.md`, to commit like the rest. It can be approved once no question is open.
 
@@ -99,7 +104,7 @@ A model can still be wrong, small ones more often, so read the quotes. Each requ
 ## Your data
 
 - The connections are saved in `~/.agent-factory/settings.json`, readable only by you. Set `AGENT_FACTORY_HOME` to use another folder. An API key, if you enter one, is stored there as plain text. The commands that check each project are kept there too, never in the project. So are the earlier versions of the files each task changed, to undo it.
-- The app answers only on your own computer and sends your messages only to the models you connect. With a hosted model, that means they leave your computer. To write a spec, the model gets your description, the project's README and the titles of its other specs. To split, build and verify it, the model gets the spec, the tasks and the project's files, except the ones git ignores and the ones that usually hold secrets, such as `.env`. With a separate coding model, each one gets only what its own steps need, and both get the project's files. After a failed check the model that builds also gets part of the output, which you can read and edit first.
+- The app answers only on your own computer and sends your messages only to the models you connect. With a hosted model, that means they leave your computer. To write a spec, or to ask you questions about it, the model gets your idea or description, the project's README and the titles of its other specs. To split, build and verify it, the model gets the spec, the tasks and the project's files, except the ones git ignores and the ones that usually hold secrets, such as `.env`. With a separate coding model, each one gets only what its own steps need, and both get the project's files. After a failed check the model that builds also gets part of the output, which you can read and edit first.
 
 ## Work on it
 

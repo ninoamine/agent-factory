@@ -1,10 +1,24 @@
+import type { GuideAnswer } from "../shared/guide.ts";
 import { allMet, type Verdicts } from "../shared/progress.ts";
 import { parseSpec, type Requirement } from "../shared/spec.ts";
 import type { SpecFile, SpecSummary } from "../shared/types.ts";
 import { api } from "./api.ts";
 
+/** The questions that help to describe a new spec, and how far the person is. */
+export interface Guide {
+  idea: string;
+  answers: GuideAnswer[];
+  /** The question on the page. -1 is the idea, and the number of questions is the description. */
+  at: number;
+  /** The description these answers made, to tell whether the person edited it. */
+  made?: string;
+}
+
 /** A spec as it is being worked on. It is kept in the browser until it is saved (R8). */
 export interface Work {
+  /** How the description of a new spec is made. Missing until the person chooses. */
+  way?: "write" | "guide";
+  guide?: Guide;
   description: string;
   body: string;
   /** The body before the model's last change, to compare and to undo. */
@@ -79,7 +93,7 @@ export function loadWork(project: string, id: string | null): Work | null {
 }
 
 export function isUnsaved(work: Work): boolean {
-  return Boolean(work.description.trim() || work.change.trim() || Object.values(work.answers).some((a) => a.trim()) || work.body.trim() !== (work.file?.body.trim() ?? ""));
+  return Boolean(work.description.trim() || work.guide?.idea.trim() || work.change.trim() || Object.values(work.answers).some((a) => a.trim()) || work.body.trim() !== (work.file?.body.trim() ?? ""));
 }
 
 export function storeWork(project: string, id: string | null, work: Work | null): void {

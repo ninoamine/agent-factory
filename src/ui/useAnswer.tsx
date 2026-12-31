@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { GuideQuestion } from "../shared/guide.ts";
 import type { AnswerStats, FileChange, TryEvent, Verdict } from "../shared/types.ts";
 
 export interface Answer {
@@ -17,6 +18,7 @@ export interface Answer {
 
 interface Results {
   document?(body: string): void;
+  questions?(questions: GuideQuestion[]): void;
   changes?(changes: FileChange[]): void;
   advice?(text: string): void;
   verifying?(number: number): void;
@@ -55,6 +57,7 @@ export function useAnswer() {
         }
         else if (mine.signal.aborted) return;
         else if (event.type === "document") on.document?.(event.body);
+        else if (event.type === "questions") on.questions?.(event.questions);
         else if (event.type === "advice") on.advice?.(event.text);
         else if (event.type === "verifying") on.verifying?.(event.number);
         else if (event.type === "verdict") on.verdict?.(event.verdict);

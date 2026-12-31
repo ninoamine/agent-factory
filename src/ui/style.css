@@ -279,3 +279,18 @@ p.notice.changes { padding: 0.75rem 1rem; }
 .changed input { width: 1.125rem; height: 1.125rem; margin: 0.75rem 0 0; }
 .changed .diff { margin-top: 0; }
 .diff.plain { display: flex; flex-wrap: wrap; gap: 0 0.75rem; padding: 0.5rem 0.875rem; }
+
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.25rem; }
+.ways button { display: grid; gap: 0.375rem; align-content: start; padding: 1.2rem; text-align: left; white-space: normal; border-color: var(--line); border-radius: 10px; box-shadow: 0 1px 2px rgb(15 27 45 / 4%); }
+.ways button:hover:enabled { background: var(--accent-ground); border-color: var(--accent); }
+.ways strong { font-size: 1.0625rem; font-weight: 650; }
+.ways span { color: var(--muted); }
+.question { display: grid; gap: 0.75rem; }
+.question h2:focus { outline: none; }
+.question fieldset { gap: 0.5rem; }
+.question .actions, .question .notice { margin-top: 0; }
+.suggestion { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; align-items: center; padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.suggestion:hover { background: var(--quiet); }
+.suggestion:has(:checked) { background: var(--accent-ground); border-color: var(--accent); }
+.suggestion input { width: 1rem; height: 1rem; margin: 0; }
+@media (max-width: 40rem) { .ways { grid-template-columns: 1fr; } }
