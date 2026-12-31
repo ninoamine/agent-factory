@@ -31,6 +31,7 @@ You open agent-factory on a project folder, connect the model you want, hosted o
 - R18 Each page MUST show the model it uses and whether it can be reached. The Model page shows them all, and can send a test message to each.
 - R19 The thinking and the coding model MAY each have a backup. When a model gives an error, does not answer, or gives an answer the app cannot use, its backup MUST start that piece of work again and finish the request. The next request tries the first model again.
 - R20 The app MUST say when a backup took over and why, and when both failed. Stop, a "not met" or "cannot tell" verdict and a test message never bring in the backup. Nothing is sent to a backup that was not chosen.
+- R21 Opening another page of the app MUST NOT stop an answer or a run of the checks. The sidebar MUST show what is still going on and what has finished since, with a link to its page, where the result waits. Closing or reloading the browser page still ends them.
 
 ## Out of scope
 

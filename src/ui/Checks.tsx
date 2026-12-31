@@ -2,6 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, use
 import { capped, clean, excerpt, notInstalled } from "../shared/output.ts";
 import type { CheckEvent } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
+import { useRunning } from "./pages.tsx";
 import { duration, Elapsed } from "./useAnswer.tsx";
 
 export interface CheckResult {
@@ -19,7 +20,7 @@ const MAX_OUTPUT = 200_000;
 /** Small enough for a model with little context, next to the project's files. */
 const MAX_FAILURE = 8_000;
 
-/** Runs the project's own commands and shows what they print. Leaving the page stops them. */
+/** Runs the project's own commands and shows what they print. They go on while you are on another page of the app. */
 export function Checks({ result, onResult, onRunning, disabled, children }: {
   result: CheckResult | null;
   onResult: (r: CheckResult | null) => void;
@@ -33,6 +34,7 @@ export function Checks({ result, onResult, onRunning, disabled, children }: {
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const running = live !== null;
+  useRunning(running);
 
   useEffect(() => {
     api<{ commands: string }>("GET", "/api/checks").then((s) => setCommands(s.commands), (e: Error) => setError(e.message));

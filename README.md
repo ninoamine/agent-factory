@@ -36,6 +36,10 @@ Under each model, **Choose a backup** picks another one that takes over when the
 
 The backup gets the same specs and project files as the model it replaces, so choose one you may send them to.
 
+### Doing something else while it works
+
+You can open any other page while a model answers or your checks run. The sidebar lists what is still going on and what has finished, and takes you back to it. Closing or reloading the browser page still stops the work.
+
 ### Test with open-source models at no cost
 
 [colibri](https://github.com/JustVugg/colibri) runs open-source models on a small computer:

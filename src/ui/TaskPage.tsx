@@ -6,8 +6,9 @@ import { api, ask } from "./api.ts";
 import { Checks, type CheckResult } from "./Checks.tsx";
 import { FileDiff } from "./FileDiff.tsx";
 import { Inline } from "./Inline.tsx";
+import { useReturn } from "./pages.tsx";
 import { Progress, TookOver, useAnswer, Writing } from "./useAnswer.tsx";
-import { loadDraft, outdate, settleSaved, storeDraft } from "./work.ts";
+import { loadDraft, outdate, settleSaved, storeDraft, wasSent } from "./work.ts";
 
 interface Proposal {
   changes: FileChange[];
@@ -50,9 +51,12 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
     setResultState(r);
     storeDraft(project, `${key}/checks`, r);
   };
-  useEffect(() => {
-    api<TasksFile>("GET", `/api/specs/${id}/tasks`).then(setFile, (e: Error) => setError(e.message));
-  }, []);
+  const load = () => api<TasksFile>("GET", `/api/specs/${id}/tasks`).then(setFile, (e: Error) => setError(e.message));
+  useEffect(() => void load(), []);
+  useReturn(() => {
+    void load();
+    setNoteState(loadDraft<string>(project, `${key}/note`) ?? ""); // Verify fills it in
+  });
 
   const back = <p className="back"><a href={`#/spec/${id}/tasks`}>Tasks{file && ` of ${parseSpec(file.spec.body).title}`}</a></p>;
   if (!file) return error ? <>{back}<p className="notice bad" role="alert">{error}</p></> : null;
@@ -87,7 +91,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
       {
         changes: (changes) => {
           setProposal({ changes, said: talk(text), ...(failure && { failure }) });
-          setNote("");
+          if (wasSent(project, `${key}/note`, note)) setNote("");
         },
         advice: setAdvice,
       },

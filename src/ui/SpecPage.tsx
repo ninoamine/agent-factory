@@ -4,6 +4,7 @@ import { STATES } from "../shared/progress.ts";
 import type { DraftRequest, SpecFile, SpecSummary } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
+import { useReturn } from "./pages.tsx";
 import { Progress, TookOver, useAnswer, Writing, type Answer } from "./useAnswer.tsx";
 import { emptyWork, loadSpecs, loadWork, settleSaved, storeWork, type Work } from "./work.ts";
 
@@ -38,9 +39,11 @@ export function SpecPage({ id, project }: Props) {
 
   // How far its tasks are. Without it, the page still says whether the spec is approved.
   const saved = work?.file?.version;
-  useEffect(() => {
+  const sum = () => {
     if (saved) loadSpecs(project).then((specs) => setSummary(specs.find((s) => s.id === id) ?? null), () => {});
-  }, [saved, id, project]);
+  };
+  useEffect(sum, [saved, id, project]);
+  useReturn(sum);
 
   if (!work) return error ? <p className="notice bad" role="alert">{error}</p> : null;
   const set = (change: Partial<Work>) => setWork((w) => w && { ...w, ...change });

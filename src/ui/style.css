@@ -99,6 +99,11 @@ main { flex: 1; min-width: 0; }
 nav a { display: block; margin-bottom: 2px; padding: 0.5rem 0.7rem; border-left: 3px solid transparent; border-radius: 7px; color: var(--on-navy); text-decoration: none; }
 nav a:hover { color: #fff; background: var(--navy-light); }
 nav a[aria-current] { color: #fff; background: var(--navy-light); border-left-color: var(--cyan); }
+.doing { display: grid; gap: 2px; }
+.doing a { padding: 0.35rem 0.6rem; border-radius: 7px; color: #fff; font-size: 0.87rem; text-decoration: none; overflow-wrap: anywhere; }
+.doing a:hover { background: var(--navy-light); }
+.doing a span { color: var(--on-navy); }
+.doing a.finished span { color: var(--cyan); }
 .chips { display: grid; gap: 0.6rem; margin-top: auto; padding-top: 0.8rem; border-top: 1px solid #262f4a; }
 .chips .side-label { padding-bottom: 0; }
 .chip { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.5rem; align-items: center; padding: 0 0.5rem; font-size: 0.87rem; }
@@ -172,6 +177,8 @@ dd { overflow-wrap: anywhere; }
   nav { display: flex; gap: 0.25rem; width: 100%; }
   nav a { margin: 0; padding: 0.3rem 0.7rem; border-left: 0; border-bottom: 2px solid transparent; }
   nav a[aria-current] { border-bottom-color: var(--cyan); }
+  .doing { display: flex; flex-wrap: wrap; width: 100%; }
+  .doing a { padding: 0.2rem 0.7rem; }
   .chips { width: 100%; gap: 0.2rem; margin: 0; padding: 0; border: 0; }
   .chip { display: flex; flex-wrap: wrap; padding: 0; }
   main { width: 100%; }

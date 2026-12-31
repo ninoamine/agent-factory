@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AnswerStats, FileChange, TryEvent, Verdict } from "../shared/types.ts";
+import { useRunning } from "./pages.tsx";
 
 export interface Answer {
   phase: "waiting" | "thinking" | "writing" | "done" | "stopped" | "failed";
@@ -25,13 +26,14 @@ interface Results {
 
 type Ask = (signal: AbortSignal, onEvent: (e: TryEvent) => void) => Promise<void>;
 
-/** Follows one answer of the model. Leaving the page stops it. */
+/** Follows one answer of the model. It goes on while you are on another page of the app. */
 export function useAnswer() {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
   const running = answer !== null && ["waiting", "thinking", "writing"].includes(answer.phase);
+  useRunning(running);
 
   async function start(ask: Ask, on: Results = {}) {
     if (running) return;

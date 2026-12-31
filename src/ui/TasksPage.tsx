@@ -4,8 +4,9 @@ import { parseTasks, taskProblems, uncovered } from "../shared/tasks.ts";
 import type { TasksFile } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
+import { useReturn } from "./pages.tsx";
 import { Progress, TookOver, useAnswer, Writing } from "./useAnswer.tsx";
-import { loadDraft, storeDraft, settleSaved } from "./work.ts";
+import { loadDraft, settleSaved, storeDraft, wasSent } from "./work.ts";
 
 interface Draft {
   body: string;
@@ -36,6 +37,10 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
   };
   const load = () => api<TasksFile>("GET", `/api/specs/${id}/tasks`).then(setFile, (e: Error) => setError(e.message));
   useEffect(() => void load(), []);
+  useReturn(() => {
+    void load();
+    setChangeState(loadDraft<string>(project, `${id}/tasks/change`) ?? ""); // Verify fills it in
+  });
 
   if (!file) return error ? <p className="notice bad" role="alert">{error}</p> : null;
 
@@ -56,7 +61,7 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
     void start((signal, onEvent) => ask(`/api/specs/${id}/tasks/draft`, { ...(body !== null && { body, change }) }, signal, onEvent), {
       document: (text) => {
         setDraft({ body: text, version, ...(body !== null && { previous: body }) });
-        setChange("");
+        if (wasSent(project, `${id}/tasks/change`, change)) setChange("");
       },
     });
   }
