@@ -187,8 +187,8 @@ function Describe(p: { description: string; onChange(s: string): void; answer: A
     <>
       <h1>New spec</h1>
       <p className="lead">Describe one feature in your own words: who needs it, what they do, what they get. The model asks about what is unclear.</p>
-      <form onSubmit={(e) => { e.preventDefault(); p.onSend(); }}>
-        <label className="describe">
+      <form className="card" onSubmit={(e) => { e.preventDefault(); p.onSend(); }}>
+        <label>
           Your feature
           <textarea rows={7} value={p.description} disabled={p.running} onChange={(e) => p.onChange(e.target.value)} />
         </label>

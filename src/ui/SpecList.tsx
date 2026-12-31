@@ -20,9 +20,10 @@ export function SpecList({ project }: { project: string }) {
         <h1>Specs</h1>
         <a className="button primary" href="#/new">{started ? "Continue the new spec" : "New spec"}</a>
       </div>
+      <p className="muted"><code>{project}</code></p>
       {error && <p className="notice bad" role="alert">{error}</p>}
       {specs?.length === 0 && (
-        <p className="lead">This project has no spec yet. Start with one feature: describe it in your own words, and the model turns it into requirements you can check.</p>
+        <p className="empty">This project has no spec yet. Start with one feature: describe it in your own words, and the model turns it into requirements you can check.</p>
       )}
       {specs && specs.length > 0 && (
         <ul className="specs">

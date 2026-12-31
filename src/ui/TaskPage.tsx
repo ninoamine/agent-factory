@@ -135,7 +135,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
       {back}
       <div className="title">
         <h1>T{task.number} {task.title}</h1>
-        {task.done && <span className="tag approved">Done</span>}
+        {task.done && <span className="tag done">Done</span>}
       </div>
       {!approved && <p className="notice bad" role="alert">The spec is a draft again. Approve it to go on with its tasks.</p>}
 

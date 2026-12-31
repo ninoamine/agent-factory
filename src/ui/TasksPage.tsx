@@ -140,7 +140,7 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
                     <p className="text"><Inline text={t.text} /></p>
                     <p className="muted">{t.covers.length > 0 ? `Covers ${names("R", t.covers)}` : "Covers no requirement"}</p>
                   </div>
-                  {t.done && <span className="tag approved">Done</span>}
+                  {t.done && <span className="tag done">Done</span>}
                 </li>
               ))}
             </ol>

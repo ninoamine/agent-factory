@@ -4,6 +4,7 @@ import { type AppState, backupOf, type Connection, type ConnectionStatus, type R
 import { api } from "./api.ts";
 import { ChangesPage } from "./ChangesPage.tsx";
 import { Connect } from "./Connect.tsx";
+import logo from "./logo.svg";
 import { NAMES } from "./names.ts";
 import { SpecPage } from "./SpecPage.tsx";
 import { SpecList } from "./SpecList.tsx";
@@ -102,10 +103,8 @@ export function App() {
   return (
     <>
       <header className="bar">
-        <div className="project">
-          <strong>{state.project.name}</strong>
-          <span title={state.project.path}>{state.project.path}</span>
-        </div>
+        <a className="brand" href="#/" onClick={() => setChanging(null)}><img src={logo} alt="" />agent-factory</a>
+        <span className="project" title={state.project.path}>{state.project.name}</span>
         {models.thinking && (
           <nav aria-label="Pages">
             <a href="#/" aria-current={page !== "model" && page !== "connect" && page !== "changes" ? "page" : undefined} onClick={() => setChanging(null)}>Specs</a>
@@ -135,15 +134,16 @@ export function App() {
         {page === "changes" && <ChangesPage key={path} {...(changesOf && { task: { id: changesOf, number: Number(changesTask) } })} />}
         {page === "model" && models.thinking && (
           <>
+            <h1>Model</h1>
             <TryModel key={Object.values(models).map((m) => `${m?.baseUrl} ${m?.model}`).join()} models={models} first={latest} />
-            <section className="details">
+            <section className="card">
               <h2>Thinking model</h2>
               <p className="muted">Writes specs, splits them into tasks and verifies the code.</p>
               <Details connection={models.thinking} />
               <button onClick={() => setChanging("thinking")} aria-label="Change the thinking model">Change model</button>
               <Backup of="thinking" state={state} onChoose={setChanging} onRemove={remove} />
             </section>
-            <section className="details">
+            <section className="card">
               <h2>Coding model</h2>
               <p className="muted">Builds and corrects the tasks.{!models.coding && " The thinking model does this too, unless you choose another one."}</p>
               {models.coding && <Details connection={models.coding} />}

@@ -82,7 +82,7 @@ export function VerifyPage({ id, project }: { id: string; project: string }) {
       <p className="lead">The model reads the code of the project, not of one task, against each requirement of this spec, and quotes the lines that prove its answer. It does not run the code, so run your checks first. It can be wrong: read the quotes.</p>
       {!approved && <p className="notice bad" role="alert">The spec is a draft again. Approve it to verify the code.</p>}
       {error && <p className="notice bad" role="alert">{error}</p>}
-      {reached === "done" && !running && <p className="notice older" role="status">This spec is <strong>{STATES.done}</strong>: its tasks are built and every requirement is met.</p>}
+      {reached === "done" && !running && <p className="notice reached" role="status">This spec is <strong>{STATES.done}</strong>: its tasks are built and every requirement is met.</p>}
       {reached === "implemented" && given.length === requirements.length && !running && <p className="notice older" role="status">This spec is <strong>{STATES.implemented}</strong>. It is {STATES.done} once every requirement is met.</p>}
       {old && !running && <p className="notice older" role="status">The code changed after some of these verdicts. They are marked as older.</p>}
 
@@ -132,7 +132,7 @@ export function VerifyPage({ id, project }: { id: string; project: string }) {
                 </div>
               </div>
               <span className="result">
-                {now ? <span className="tag">Checking</span> : v && <span className={`tag ${v.result === "met" ? "approved" : v.result === "not met" ? "unmet" : ""}`}>{WORDS[v.result]}</span>}
+                {now ? <span className="tag">Checking</span> : v && <span className={`tag ${v.result === "met" ? "done" : v.result === "not met" ? "unmet" : ""}`}>{WORDS[v.result]}</span>}
                 {v && !now && (v.outdated || v.code !== state.code) && <span className="muted">Older</span>}
               </span>
             </li>

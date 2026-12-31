@@ -27,8 +27,8 @@ export function TryModel({ models, first }: Props) {
   }
 
   return (
-    <section className="try">
-      <h1>Try the model</h1>
+    <section className="try card">
+      <h2>Try it</h2>
       <p className="lead">Send a message to see how well it answers, and how fast. Nothing in your project is read or changed.</p>
       <form onSubmit={send}>
         {connected.length > 1 && (
