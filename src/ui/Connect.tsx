@@ -1,15 +1,31 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { type Api, PROVIDERS, providerAt } from "../shared/providers.ts";
-import type { Connection, FoundServer } from "../shared/types.ts";
+import { type Connection, type FoundServer, type Models, sameModel, type Slot } from "../shared/types.ts";
 import { api } from "./api.ts";
 
 interface Props {
-  current: Connection | null;
+  /** What the model is for. */
+  slot: Slot;
+  models: Models;
   onConnected(c: Connection): void;
   onCancel: (() => void) | undefined;
 }
 
-export function Connect({ current, onConnected, onCancel }: Props) {
+export function Connect({ onCancel, ...shared }: Props) {
+  const { slot, models } = shared;
+  const change = models[slot] !== null;
+  const titles: Record<Slot, string> = {
+    thinking: change ? "Change the thinking model" : "Connect a model",
+    coding: change ? "Change the coding model" : "Choose a coding model",
+    thinkingBackup: `${change ? "Change the" : "Choose a"} backup for ${models.thinking?.model}`,
+    codingBackup: `${change ? "Change the" : "Choose a"} backup for ${models.coding?.model}`,
+  };
+  const about: Record<Slot, string> = {
+    thinking: "",
+    coding: "It builds and corrects the tasks, so it gets the spec, the tasks and your project's files.",
+    thinkingBackup: "It takes over when that model fails, so it gets the same specs and project files.",
+    codingBackup: "It takes over when that model fails, so it gets the same specs and project files.",
+  };
   const [servers, setServers] = useState<FoundServer[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
@@ -30,12 +46,15 @@ export function Connect({ current, onConnected, onCancel }: Props) {
   return (
     <>
       <div className="title">
-        <h1>{current ? "Change model" : "Connect a model"}</h1>
+        <h1>{titles[slot]}</h1>
         {onCancel && <button onClick={onCancel}>Cancel</button>}
       </div>
-      <p className="lead">Use any model: a hosted one with your API key, or one running on this computer.</p>
+      <p className="lead">
+        {about[slot]} Use any model: a hosted one with your API key, or one running on this computer.
+      </p>
 
-      <Hosted current={current} onConnected={onConnected} />
+      <Known {...shared} />
+      <Hosted {...shared} />
 
       <section>
         <div className="title">
@@ -43,16 +62,18 @@ export function Connect({ current, onConnected, onCancel }: Props) {
           <button onClick={() => void search()} disabled={searching}>{searching ? "Looking…" : "Look again"}</button>
         </div>
         {error && <p className="notice bad" role="alert">{error}</p>}
-        {servers?.map((s) => <Server key={s.baseUrl} server={s} current={current} onConnected={onConnected} />)}
+        {servers?.map((s) => <Server key={s.baseUrl} server={s} {...shared} />)}
         {servers?.length === 0 && <NoServer />}
       </section>
 
-      <OtherAddress current={current} onConnected={onConnected} />
+      <OtherAddress {...shared} />
     </>
   );
 }
 
-function Server({ server, apiKey, current, onConnected }: { server: FoundServer; apiKey?: string; current: Connection | null; onConnected(c: Connection): void }) {
+type Shared = Omit<Props, "onCancel">;
+
+function Server({ server, apiKey, slot, models, onConnected }: Shared & { server: FoundServer; apiKey?: string }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
@@ -62,7 +83,7 @@ function Server({ server, apiKey, current, onConnected }: { server: FoundServer;
     setBusy(model);
     setError("");
     try {
-      onConnected(await api<Connection>("PUT", "/api/connection", { api: server.api, baseUrl: server.baseUrl, model, apiKey }));
+      onConnected(await api<Connection>("PUT", `/api/models/${slot}`, { api: server.api, baseUrl: server.baseUrl, model, apiKey }));
     } catch (e) {
       setError((e as Error).message);
       setBusy("");
@@ -84,6 +105,7 @@ function Server({ server, apiKey, current, onConnected }: { server: FoundServer;
       {server.models.length > 0 && shown.length === 0 && <p>No model has “{filter.trim()}” in its name.</p>}
       <ul>
         {shown.map((m) => {
+          const current = models[slot];
           const inUse = current?.baseUrl === server.baseUrl && current.model === m.id;
           return (
             <li key={m.id}>
@@ -102,6 +124,46 @@ function Server({ server, apiKey, current, onConnected }: { server: FoundServer;
   );
 }
 
+/** The models that are connected for something else, to pick without entering anything again. */
+function Known({ slot, models, onConnected }: Shared) {
+  const primary = slot === "thinkingBackup" ? models.thinking : slot === "codingBackup" ? models.coding : null;
+  const not = [models[slot], primary];
+  const known: Connection[] = [];
+  for (const m of Object.values(models)) if (m && ![...not, ...known].some((k) => k && sameModel(k, m))) known.push(m);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (known.length === 0) return null;
+
+  async function use({ api: protocol, baseUrl, model }: Connection) {
+    setBusy(true);
+    setError("");
+    try {
+      onConnected(await api<Connection>("PUT", `/api/models/${slot}`, { api: protocol, baseUrl, model }));
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section>
+      <h2>Already connected</h2>
+      <div className="server">
+        <ul>
+          {known.map((m) => (
+            <li key={`${m.baseUrl} ${m.model}`}>
+              <span className="model">{m.model}</span>
+              <span className="muted">{providerAt(m.baseUrl)?.name ?? m.baseUrl}</span>
+              <button className="primary" disabled={busy} onClick={() => void use(m)} aria-label={`Use ${m.model}`}>Use</button>
+            </li>
+          ))}
+        </ul>
+        {error && <p className="notice bad" role="alert">{error}</p>}
+      </div>
+    </section>
+  );
+}
+
 function NoServer() {
   return (
     <div className="empty">
@@ -116,7 +178,7 @@ function NoServer() {
 }
 
 /** Asks a server for its models and keeps what came back. */
-function useLook() {
+function useLook(slot: Slot) {
   const [server, setServer] = useState<FoundServer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -128,7 +190,7 @@ function useLook() {
     setBusy(true);
     clear();
     try {
-      setServer(await api<FoundServer>("POST", "/api/look", request));
+      setServer(await api<FoundServer>("POST", "/api/look", { ...request, slot }));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -138,13 +200,12 @@ function useLook() {
   return { server, busy, error, clear, look };
 }
 
-type Shared = Omit<Props, "onCancel">;
-
-function Hosted({ current, onConnected }: Shared) {
-  const [provider, setProvider] = useState(providerAt(current?.baseUrl) ?? PROVIDERS[0]!);
+function Hosted(shared: Shared) {
+  const { slot, models } = shared;
+  const [provider, setProvider] = useState(providerAt(models[slot]?.baseUrl) ?? PROVIDERS[0]!);
   const [apiKey, setApiKey] = useState("");
-  const { server, busy, error, clear, look } = useLook();
-  const saved = current?.hasKey && current.baseUrl === provider.baseUrl;
+  const { server, busy, error, clear, look } = useLook(slot);
+  const saved = Object.values(models).some((c) => c?.hasKey && c.baseUrl === provider.baseUrl);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -171,16 +232,16 @@ function Hosted({ current, onConnected }: Shared) {
         <a href={provider.keyUrl} target="_blank" rel="noreferrer">Get a key from {provider.name}</a>. Your messages go to {provider.name}, which may charge for them.
       </p>
       {error && <p className="notice bad" role="alert">{error}</p>}
-      {server && <Server server={server} apiKey={apiKey} current={current} onConnected={onConnected} />}
+      {server && <Server server={server} apiKey={apiKey} {...shared} />}
     </section>
   );
 }
 
-function OtherAddress({ current, onConnected }: Shared) {
+function OtherAddress(shared: Shared) {
   const [address, setAddress] = useState("");
   const [protocol, setProtocol] = useState<Api>("openai");
   const [apiKey, setApiKey] = useState("");
-  const { server, busy, error, clear, look } = useLook();
+  const { server, busy, error, clear, look } = useLook(shared.slot);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -209,7 +270,7 @@ function OtherAddress({ current, onConnected }: Shared) {
         <button disabled={busy}>{busy ? "Looking…" : "List its models"}</button>
       </form>
       {error && <p className="notice bad" role="alert">{error}</p>}
-      {server && <Server server={server} apiKey={apiKey} current={current} onConnected={onConnected} />}
+      {server && <Server server={server} apiKey={apiKey} {...shared} />}
     </section>
   );
 }

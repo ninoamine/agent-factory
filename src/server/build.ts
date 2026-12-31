@@ -1,5 +1,5 @@
 import type { FileChange } from "../shared/types.ts";
-import { UserError } from "./errors.ts";
+import { ModelError, UserError } from "./errors.ts";
 import { type ProjectFiles, safePath } from "./files.ts";
 import { type BuildContext, buildPrompt, pickPrompt } from "./prompts.ts";
 
@@ -66,7 +66,7 @@ export async function build(project: ProjectFiles, request: BuildRequest, budget
       return await compared(project, new Map([...pending, ...result]), (p) => texts.has(p) || pending.has(p));
     } catch (err) {
       if (!(err instanceof ApplyError || err instanceof UserError)) throw err;
-      if (attempt === 2) throw new UserError(502, `The model's answer could not be applied: ${err.message} Try again, say more about the task, or use a more capable model.`);
+      if (attempt === 2) throw new ModelError(`The model's answer could not be applied: ${err.message} Try again, say more about the task, or use a more capable model.`);
       problem = err.message;
       if (err instanceof ApplyError && err.needs && texts.has(err.needs)) shown.add(err.needs);
       h.onRetry(problem);

@@ -26,6 +26,16 @@ The app opens at `http://127.0.0.1:4870`. Options: `--port <number>`, `--no-open
 
 **Anything else.** Type the address of any server that is compatible with the OpenAI or the Anthropic API: a company gateway, vLLM, LiteLLM, another provider.
 
+### One model for thinking, one for coding
+
+One model does everything until you choose **Choose a coding model** on the Model page. From then on, the coding model builds and corrects the tasks, and the first one, the thinking model, writes specs, splits them into tasks and runs Verify. They can come from different providers. The code is then checked by another model than the one that wrote it.
+
+### A backup when a model fails
+
+Under each model, **Choose a backup** picks another one that takes over when the first gives an error, does not answer, or gives an answer the app cannot use. The page then says so, and why. The next request tries the first model again. A server that is silent, instead of refusing, counts as failed after 15 minutes (5 with the Anthropic protocol), because slow models need the time.
+
+The backup gets the same specs and project files as the model it replaces, so choose one you may send them to.
+
 ### Test with open-source models at no cost
 
 [colibri](https://github.com/JustVugg/colibri) runs open-source models on a small computer:
@@ -82,14 +92,14 @@ Commits that your checks made with the message in your commands are temporary. T
 
 Tests that pass do not say that the spec is met. On the spec, choose **Verify**: the model reads the code of the project, not of one task, against each requirement, one at a time, and answers met, not met or cannot tell. It quotes the lines that prove it, and the app shows only quotes that really are in your files. **Correct it** takes what is missing to the task that built the requirement, or to the list of tasks when none did.
 
-The list of specs shows how far each one is: **Draft**, **Approved**, **Implemented** once all its tasks are done, and **Done** once every requirement is met too. When the model cannot tell, or is wrong, **Mark as met** lets you decide. Verdicts are kept in your browser, so another browser shows Implemented until you verify there.
+The list of specs shows how far each one is: **Draft**, **Approved**, **Implemented** once all its tasks are done, and **Done** once every requirement is met too. When the model cannot tell, or is wrong, **Mark as met** lets you decide. The same status is in the header of `specs/<name>/spec.md`, so git has it too: commit the file when it changes. The verdicts themselves stay in your browser.
 
 A model can still be wrong, small ones more often, so read the quotes. Each requirement is one request that holds the project's files, up to half of the model's context, which counts if you pay per token.
 
 ## Your data
 
-- The connection is saved in `~/.agent-factory/settings.json`, readable only by you. Set `AGENT_FACTORY_HOME` to use another folder. An API key, if you enter one, is stored there as plain text. The commands that check each project are kept there too, never in the project. So are the earlier versions of the files each task changed, to undo it.
-- The app answers only on your own computer and sends your messages only to the model you connect. With a hosted model, that means they leave your computer. To write a spec, the model gets your description, the project's README and the titles of its other specs. To split, build and verify it, the model gets the spec, the tasks and the project's files, except the ones git ignores and the ones that usually hold secrets, such as `.env`. After a failed check it also gets part of the output, which you can read and edit first.
+- The connections are saved in `~/.agent-factory/settings.json`, readable only by you. Set `AGENT_FACTORY_HOME` to use another folder. An API key, if you enter one, is stored there as plain text. The commands that check each project are kept there too, never in the project. So are the earlier versions of the files each task changed, to undo it.
+- The app answers only on your own computer and sends your messages only to the models you connect. With a hosted model, that means they leave your computer. To write a spec, the model gets your description, the project's README and the titles of its other specs. To split, build and verify it, the model gets the spec, the tasks and the project's files, except the ones git ignores and the ones that usually hold secrets, such as `.env`. With a separate coding model, each one gets only what its own steps need, and both get the project's files. After a failed check the model that builds also gets part of the output, which you can read and edit first.
 
 ## Work on it
 

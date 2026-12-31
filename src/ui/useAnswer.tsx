@@ -11,6 +11,8 @@ export interface Answer {
   files?: string[];
   /** Why the model was asked a second time. */
   retry?: string;
+  /** The backup took over. */
+  backup?: { from: string; to: string; reason: string };
 }
 
 interface Results {
@@ -47,6 +49,10 @@ export function useAnswer() {
         else if (event.type === "error") update((a) => ({ ...a, phase: "failed", error: event.message }));
         else if (event.type === "read") update((a) => ({ ...a, phase: "waiting", text: "", files: event.files }));
         else if (event.type === "retry") update((a) => ({ ...a, retry: event.reason }));
+        else if (event.type === "backup") {
+          const { from, to, reason } = event;
+          update(() => ({ phase: "waiting", text: "", thinking: "", backup: { from, to, reason } }));
+        }
         else if (mine.signal.aborted) return;
         else if (event.type === "document") on.document?.(event.body);
         else if (event.type === "advice") on.advice?.(event.text);
@@ -74,11 +80,19 @@ export function Writing({ answer, running, open }: { answer: Answer; running: bo
   return (
     <div className="answer" aria-busy={running}>
       {answer.error && <p className="notice bad" role="alert">{answer.error}</p>}
+      <TookOver answer={answer} />
       {answer.phase === "stopped" && <p className="muted">Stopped. Nothing was changed.</p>}
       <Reasoning text={answer.thinking} />
       {text && (open ? <p className="text">{text}</p> : <details open={answer.phase === "failed"}><summary>What the model wrote</summary><p>{text}</p></details>)}
     </div>
   );
+}
+
+/** Says that the backup did the work. Pages show it at the top once the answer is there. When it failed too, the error says so. */
+export function TookOver({ answer }: { answer: Answer }) {
+  if (!answer.backup || answer.phase === "failed") return null;
+  const { from, to, reason } = answer.backup;
+  return <p className="muted took-over" role="status"><span className="model">{from}</span> failed, so its backup <span className="model">{to}</span> took over. {reason}</p>;
 }
 
 export function Progress({ phase }: { phase: Answer["phase"] }) {

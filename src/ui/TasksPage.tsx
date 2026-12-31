@@ -4,8 +4,8 @@ import { parseTasks, taskProblems, uncovered } from "../shared/tasks.ts";
 import type { TasksFile } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
-import { Progress, useAnswer, Writing } from "./useAnswer.tsx";
-import { loadDraft, storeDraft } from "./work.ts";
+import { Progress, TookOver, useAnswer, Writing } from "./useAnswer.tsx";
+import { loadDraft, storeDraft, settleSaved } from "./work.ts";
 
 interface Draft {
   body: string;
@@ -40,7 +40,7 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
   if (!file) return error ? <p className="notice bad" role="alert">{error}</p> : null;
 
   const spec = parseSpec(file.spec.body);
-  const approved = file.spec.status === "approved";
+  const approved = file.spec.status !== "draft";
   const body = draft?.body ?? file.body;
   const version = draft ? draft.version : file.version;
   const tasks = parseTasks(body ?? "");
@@ -65,7 +65,8 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
     setSaving(true);
     setError("");
     try {
-      setFile(await api<TasksFile>("PUT", `/api/specs/${id}/tasks`, { body, version }));
+      const now = await api<TasksFile>("PUT", `/api/specs/${id}/tasks`, { body, version });
+      setFile({ ...now, spec: await settleSaved(project, now.spec) });
       setDraft(null);
       setEditing(false);
     } catch (e) {
@@ -97,6 +98,7 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
           <button disabled={busy} onClick={() => split()}>Update the tasks</button>
         </div>
       )}
+      {answer?.phase === "done" && <TookOver answer={answer} />}
       {error && <p className="notice bad" role="alert">{error}</p>}
 
       {body === null ? (
@@ -139,7 +141,7 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
                     <p className="text"><Inline text={t.text} /></p>
                     <p className="muted">{t.covers.length > 0 ? `Covers ${names("R", t.covers)}` : "Covers no requirement"}</p>
                   </div>
-                  {t.done && <span className="tag approved">Done</span>}
+                  {t.done && <span className="tag done">Done</span>}
                 </li>
               ))}
             </ol>

@@ -1,5 +1,7 @@
-import type { Verdicts } from "../shared/progress.ts";
-import type { SpecFile } from "../shared/types.ts";
+import { allMet, type Verdicts } from "../shared/progress.ts";
+import { parseSpec, type Requirement } from "../shared/spec.ts";
+import type { SpecFile, SpecSummary } from "../shared/types.ts";
+import { api } from "./api.ts";
 
 /** A spec as it is being worked on. It is kept in the browser until it is saved (R8). */
 export interface Work {
@@ -42,6 +44,27 @@ export function outdate(project: string, id: string, requirements: number[]): vo
   const verdicts = loadVerdicts(project, id);
   for (const n of requirements) if (verdicts[n]) verdicts[n] = { ...verdicts[n], outdated: true };
   storeVerdicts(project, id, verdicts);
+}
+
+export const numberedIn = (body: string): Required<Requirement>[] => parseSpec(body).requirements.filter((r): r is Required<Requirement> => r.number !== undefined);
+
+export const settle = (id: string, met: boolean): Promise<SpecFile> => api<SpecFile>("POST", `/api/specs/${id}/settle`, { met });
+
+/** After something was saved: the spec is done again when the verdicts that still count say so. Otherwise the server has already set its status. */
+export async function settleSaved(project: string, file: SpecFile): Promise<SpecFile> {
+  return file.status === "implemented" && allMet(numberedIn(file.body), loadVerdicts(project, file.id)) ? settle(file.id, true) : file;
+}
+
+/** The specs, after bringing the files up to date whose status is behind. */
+export async function loadSpecs(project: string): Promise<SpecSummary[]> {
+  const { specs } = await api<{ specs: SpecSummary[] }>("GET", "/api/specs");
+  return Promise.all(
+    specs.map(async (s) => {
+      if (!s.behind) return s;
+      const met = allMet(s.numbered, loadVerdicts(project, s.id));
+      return settle(s.id, met).then(({ status }) => ({ ...s, status }), () => s); // a file that cannot be written still shows how far it is
+    }),
+  );
 }
 
 const key = (project: string, id: string | null): string => `agent-factory ${project} ${id ?? "/new"}`;

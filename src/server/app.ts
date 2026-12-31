@@ -5,7 +5,7 @@ import { type Api, providerAt } from "../shared/providers.ts";
 import { excerpt } from "../shared/output.ts";
 import { parseSpec, readAnswer, type SpecStatus } from "../shared/spec.ts";
 import { parseTasks, readTasks } from "../shared/tasks.ts";
-import type { AnswerStats, AppState, CheckEvent, ConnectionStatus, FileChange, FoundServer, SpecFile, TryEvent, VerifyState } from "../shared/types.ts";
+import { type AnswerStats, type AppState, backupOf, type CheckEvent, type ConnectionStatus, type FileChange, type FoundServer, type Models, type Role, roleOf, sameModel, type Slot, SLOTS, type SpecFile, type TryEvent, type VerifyState } from "../shared/types.ts";
 import { build } from "./build.ts";
 import { Checks } from "./checks.ts";
 import { ModelError, UserError } from "./errors.ts";
@@ -118,6 +118,12 @@ function protocol(data: Record<string, unknown>): Api {
   return v;
 }
 
+function slotNamed(name: string): Slot {
+  const slot = SLOTS.find((s) => s === name);
+  if (!slot) throw new HttpError(400, `There is no model "${name}". Use one of ${SLOTS.join(", ")}.`);
+  return slot;
+}
+
 function send(res: http.ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(data));
@@ -136,26 +142,76 @@ export function createApp(options: AppOptions): App {
   const git = new Git(options.project);
   const undo = new Undo(dirname(settings.path), files);
 
-  async function connected(): Promise<StoredConnection> {
-    const c = await settings.connection();
+  /** The model for this work, and then its backup. Without a coding model, the thinking model does it all (R16, R19). */
+  async function connected(role: Role): Promise<[StoredConnection, StoredConnection?]> {
+    const used = role === "coding" && (await settings.connection("coding")) ? "coding" : "thinking";
+    const c = await settings.connection(used);
+    if (!c) throw new HttpError(409, "No model is connected yet.");
+    const backup = await settings.connection(backupOf(used));
+    return backup && !sameModel(c, backup) ? [c, backup] : [c];
+  }
+
+  async function modelIn(slot: Slot): Promise<StoredConnection> {
+    const c = await settings.connection(slot);
     if (!c) throw new HttpError(409, "No model is connected yet.");
     return c;
   }
 
-  /** The saved key goes only to the server it was entered for (R6). */
-  async function keyFor(baseUrl: string, typed: string): Promise<string | undefined> {
+  /** A saved key goes only to the server it was entered for (R6). Every model there can use it, and the one being changed keeps its own. */
+  async function keyFor(baseUrl: string, typed: string, slot: Slot): Promise<string | undefined> {
     if (typed) return typed;
-    const saved = await settings.connection();
-    return saved?.baseUrl === baseUrl ? saved.apiKey : undefined;
+    const saved = await Promise.all([slot, ...SLOTS].map((s) => settings.connection(s)));
+    return saved.find((c) => c?.baseUrl === baseUrl && c.apiKey)?.apiKey;
+  }
+
+  async function connect(req: http.IncomingMessage, res: http.ServerResponse, slot: Slot): Promise<void> {
+    const data = await readJson(req);
+    const api = protocol(data);
+    const baseUrl = normalizeBaseUrl(text(data, "baseUrl"), api);
+    const model = text(data, "model");
+    if (!model) throw new HttpError(400, "Pick a model.");
+    if (slot !== "thinking") {
+      const first = await modelIn(slot === "codingBackup" ? "coding" : "thinking");
+      if (slot !== "coding" && sameModel(first, { baseUrl, model })) throw new HttpError(400, `"${model}" is the model this one has to replace when it fails. Pick another model.`);
+    }
+    const apiKey = await keyFor(baseUrl, text(data, "apiKey"), slot);
+    const offered = (await listModels({ api, baseUrl, ...(apiKey && { apiKey }) })).models.find((m) => m.id === model);
+    if (!offered) throw new ModelError(`${new URL(baseUrl).host} no longer offers "${model}". Pick another model.`);
+    const connection: StoredConnection = {
+      api,
+      baseUrl,
+      model,
+      ...(offered.contextLength !== undefined && { contextLength: offered.contextLength }),
+      ...(apiKey && { apiKey }),
+    };
+    await settings.saveConnection(connection, slot);
+    send(res, 200, publicConnection(connection));
+  }
+
+  async function reachable(res: http.ServerResponse, slot: Slot): Promise<void> {
+    const c = await modelIn(slot);
+    let status: ConnectionStatus;
+    try {
+      const { models } = await listModels(c);
+      status = models.some((m) => m.id === c.model)
+        ? { ok: true }
+        : { ok: false, message: `The server no longer offers "${c.model}". Pick another model.` };
+    } catch (err) {
+      status = { ok: false, message: (err as Error).message };
+    }
+    send(res, 200, status);
   }
 
   type Emit = (e: TryEvent) => void;
   /** Sends one message to the model, passes the answer on as it arrives, and returns it: all of it, or about the first `limit` characters. */
   type Ask = (prompt: string, limit?: number) => Promise<string>;
 
+  /** Does one piece of work with the model, and once more from its start with the backup when the model fails (R19). */
+  type Attempt = <T>(work: (ask: Ask, c: StoredConnection, last: boolean) => Promise<T>) => Promise<T>;
+
   /** Answers with events. The model stops when the browser leaves or Stop is pressed. */
-  async function stream(res: http.ServerResponse, work: (ask: Ask, emit: Emit, c: StoredConnection) => Promise<void>): Promise<void> {
-    const c = await connected();
+  async function stream(res: http.ServerResponse, [first, backup]: [StoredConnection, StoredConnection?], work: (attempt: Attempt, emit: Emit) => Promise<void>): Promise<void> {
+    let c = first;
     const stop = new AbortController();
     res.on("close", () => stop.abort());
     res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
@@ -181,8 +237,21 @@ export function createApp(options: AppOptions): App {
       }
       return said();
     };
+    let failure = "";
+    const attempt: Attempt = async (part) => {
+      try {
+        return await part(ask, c, !backup || c === backup);
+      } catch (err) {
+        if (stop.signal.aborted || !(err instanceof ModelError) || !backup) throw err;
+        if (c === backup) throw new ModelError(`${first.model} failed: ${failure} Its backup ${backup.model} failed too: ${err.message}`);
+        failure = err.message;
+        c = backup; // for the rest of this request
+        emit({ type: "backup", from: first.model, to: backup.model, reason: failure });
+        return attempt(part);
+      }
+    };
     try {
-      await work(ask, emit, c);
+      await work(attempt, emit);
       emit({ type: "done", stats });
     } catch (err) {
       if (!stop.signal.aborted) emit({ type: "error", message: (err as Error).message });
@@ -195,16 +264,16 @@ export function createApp(options: AppOptions): App {
 
   /** Only an approved spec is split and built (R1 of build-tasks). */
   function approved(spec: SpecFile): void {
-    if (spec.status !== "approved") throw new HttpError(409, "Approve the spec first.");
+    if (spec.status === "draft") throw new HttpError(409, "Approve the spec first.");
   }
 
   const routes: Record<string, (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>> = {
     "GET /api/state": async (_req, res) => {
-      const c = await settings.connection();
+      const saved = await Promise.all(SLOTS.map(async (s) => [s, await settings.connection(s)] as const));
       const state: AppState = {
         version: options.version,
         project: { name: basename(options.project) || options.project, path: options.project },
-        connection: c && publicConnection(c),
+        models: Object.fromEntries(saved.map(([s, c]) => [s, c && publicConnection(c)])) as Models,
       };
       send(res, 200, state);
     },
@@ -217,50 +286,18 @@ export function createApp(options: AppOptions): App {
       const data = await readJson(req);
       const api = protocol(data);
       const baseUrl = normalizeBaseUrl(text(data, "address"), api);
-      const apiKey = await keyFor(baseUrl, text(data, "apiKey"));
+      const apiKey = await keyFor(baseUrl, text(data, "apiKey"), slotNamed(text(data, "slot") || "thinking"));
       const { models, software } = await listModels({ api, baseUrl, ...(apiKey && { apiKey }) });
       const server: FoundServer = { name: providerAt(baseUrl)?.name ?? software ?? new URL(baseUrl).host, api, baseUrl, models };
       send(res, 200, server);
     },
 
-    "PUT /api/connection": async (req, res) => {
-      const data = await readJson(req);
-      const api = protocol(data);
-      const baseUrl = normalizeBaseUrl(text(data, "baseUrl"), api);
-      const model = text(data, "model");
-      if (!model) throw new HttpError(400, "Pick a model.");
-      const apiKey = await keyFor(baseUrl, text(data, "apiKey"));
-      const offered = (await listModels({ api, baseUrl, ...(apiKey && { apiKey }) })).models.find((m) => m.id === model);
-      if (!offered) throw new ModelError(`${new URL(baseUrl).host} no longer offers "${model}". Pick another model.`);
-      const connection: StoredConnection = {
-        api,
-        baseUrl,
-        model,
-        ...(offered.contextLength !== undefined && { contextLength: offered.contextLength }),
-        ...(apiKey && { apiKey }),
-      };
-      await settings.saveConnection(connection);
-      send(res, 200, publicConnection(connection));
-    },
-
-    "GET /api/connection/status": async (_req, res) => {
-      const c = await connected();
-      let status: ConnectionStatus;
-      try {
-        const { models } = await listModels(c);
-        status = models.some((m) => m.id === c.model)
-          ? { ok: true }
-          : { ok: false, message: `The server no longer offers "${c.model}". Pick another model.` };
-      } catch (err) {
-        status = { ok: false, message: (err as Error).message };
-      }
-      send(res, 200, status);
-    },
-
     "POST /api/try": async (req, res) => {
-      const prompt = text(await readJson(req), "prompt");
+      const data = await readJson(req);
+      const prompt = text(data, "prompt");
       if (!prompt) throw new HttpError(400, "Type a message first.");
-      await stream(res, async (ask) => void (await ask(prompt)));
+      // The model being tried answers for itself, without its backup.
+      await stream(res, [await modelIn(slotNamed(text(data, "slot") || "thinking"))], (attempt) => attempt(async (ask) => void (await ask(prompt))));
     },
 
     "GET /api/checks": async (_req, res) => send(res, 200, { commands: await settings.checks(options.project) }),
@@ -319,21 +356,39 @@ export function createApp(options: AppOptions): App {
         if (!description) throw new HttpError(400, "Describe the feature first.");
         prompt = draftPrompt(description, context);
       }
-      await stream(res, async (ask, emit) => {
+      await stream(res, await connected("thinking"), (attempt, emit) => attempt(async (ask) => {
         const spec = readAnswer(await ask(prompt), body ? parseSpec(body) : undefined);
         if (spec === null) throw new ModelError("The model did not answer with a spec. Try again, or use a more capable model.");
         emit({ type: "document", body: spec });
-      });
+      }));
     },
   };
 
-  /** The routes of one spec: the first group is its id, the second a task number. */
-  const specRoutes: [method: string, path: RegExp, run: (req: http.IncomingMessage, res: http.ServerResponse, id: string, task: number) => Promise<void>][] = [
+  /** The routes with a name in them. In those of a spec, the first group is its id and the second a task number. */
+  const namedRoutes: [method: string, path: RegExp, run: (req: http.IncomingMessage, res: http.ServerResponse, id: string, task: number) => Promise<void>][] = [
+    ["PUT", /^\/api\/models\/([^/]+)$/, (req, res, name) => connect(req, res, slotNamed(name))],
+
+    ["GET", /^\/api\/models\/([^/]+)\/status$/, (_req, res, name) => reachable(res, slotNamed(name))],
+
+    ["DELETE", /^\/api\/models\/([^/]+)$/, async (_req, res, name) => {
+      const slot = slotNamed(name);
+      if (slot === "thinking") throw new HttpError(400, "The thinking model can be changed, not removed.");
+      await settings.forget(slot);
+      send(res, 200, {});
+    }],
+
     ["GET", /^\/api\/specs\/([^/]+)$/, async (_req, res, id) => send(res, 200, await specs.read(id))],
 
     ["PUT", /^\/api\/specs\/([^/]+)$/, async (req, res, id) => {
       const data = await readJson(req);
       send(res, 200, await specs.update(id, text(data, "body"), status(data), text(data, "version")));
+    }],
+
+    // The verdicts are in the browser, so it says whether every requirement is met.
+    ["POST", /^\/api\/specs\/([^/]+)\/settle$/, async (req, res, id) => {
+      const { met } = await readJson(req);
+      if (typeof met !== "boolean") throw new HttpError(400, `"met" must be true or false.`);
+      send(res, 200, await specs.settle(id, met));
     }],
 
     ["GET", /^\/api\/specs\/([^/]+)\/tasks$/, async (_req, res, id) => send(res, 200, await specs.tasks(id))],
@@ -349,11 +404,11 @@ export function createApp(options: AppOptions): App {
       const spec = await specs.read(id);
       approved(spec);
       const prompt = tasksPrompt(spec.body, (await files.list()).slice(0, 500), body ? { body, change: text(data, "change") } : undefined);
-      await stream(res, async (ask, emit) => {
+      await stream(res, await connected("thinking"), (attempt, emit) => attempt(async (ask) => {
         const tasks = readTasks(await ask(prompt), parseSpec(spec.body), parseTasks(body));
         if (tasks === null) throw new ModelError("The model did not answer with a list of tasks. Try again, or use a more capable model.");
         emit({ type: "document", body: tasks });
-      });
+      }));
     }],
 
     ["POST", /^\/api\/specs\/([^/]+)\/tasks\/(\d+)\/build$/, async (req, res, id, number) => {
@@ -366,7 +421,7 @@ export function createApp(options: AppOptions): App {
       const task = parseTasks(body ?? "").find((t) => t.number === number);
       if (!task) throw new HttpError(404, `There is no saved task T${number}.`);
       if ((task.done || previous.length > 0) && !note && !failure) throw new HttpError(400, "Say what is wrong or missing first.");
-      await stream(res, async (ask, emit, c) => {
+      await stream(res, await connected("coding"), (attempt, emit) => attempt(async (ask, c) => {
         const request = { spec: spec.body, tasks: body!, task: `T${number} ${task.title}`, done: task.done, note, failure, checks: await settings.checks(options.project), started: previous.length > 0, previous };
         const result = await build(files, request, budgetFor(c), {
           ask,
@@ -374,7 +429,7 @@ export function createApp(options: AppOptions): App {
           onRetry: (reason) => emit({ type: "retry", reason }),
         });
         emit("advice" in result ? { type: "advice", text: result.advice } : { type: "changes", changes: result });
-      });
+      }));
     }],
 
     ["POST", /^\/api\/specs\/([^/]+)\/tasks\/(\d+)\/accept$/, async (req, res, id, number) => {
@@ -417,11 +472,12 @@ export function createApp(options: AppOptions): App {
       approved(spec);
       const wanted = parseSpec(spec.body).requirements.filter((r) => r.number !== undefined && Array.isArray(numbers) && numbers.includes(r.number));
       if (wanted.length === 0) throw new HttpError(400, "Choose a requirement of this spec first.");
-      await stream(res, async (ask, emit, c) => {
+      await stream(res, await connected("thinking"), async (attempt, emit) => {
         const texts = await files.texts();
         for (const r of wanted) {
           emit({ type: "verifying", number: r.number! });
-          emit({ type: "verdict", verdict: await verify(texts, spec.body, r, budgetFor(c), { ask, onRead: (names) => emit({ type: "read", files: names }) }) });
+          const verdict = await attempt((ask, c, last) => verify(texts, spec.body, r, budgetFor(c), { ask, strict: !last, onRead: (names) => emit({ type: "read", files: names }) }));
+          emit({ type: "verdict", verdict });
         }
       });
     }],
@@ -451,7 +507,7 @@ export function createApp(options: AppOptions): App {
       checkCaller(req);
       const path = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
       const route = routes[`${req.method} ${path}`];
-      const found = specRoutes.find(([method, pattern]) => method === req.method && pattern.test(path));
+      const found = namedRoutes.find(([method, pattern]) => method === req.method && pattern.test(path));
       if (route) await route(req, res);
       else if (found) {
         const [, id, task] = found[1].exec(path)!;

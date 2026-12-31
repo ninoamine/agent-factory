@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
-import { progress, STATES, type Verdicts } from "../shared/progress.ts";
+import { useEffect, useRef, useState } from "react";
+import { allMet, metOf, STATES, type Verdicts } from "../shared/progress.ts";
 import { parseSpec, type Requirement } from "../shared/spec.ts";
 import { parseTasks, type Task } from "../shared/tasks.ts";
 import type { Verdict, VerifyState } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
-import { Elapsed, useAnswer, Writing } from "./useAnswer.tsx";
-import { loadVerdicts, storeDraft, storeVerdicts } from "./work.ts";
+import { Elapsed, TookOver, useAnswer, Writing } from "./useAnswer.tsx";
+import { loadVerdicts, numberedIn, settle, storeDraft, storeVerdicts } from "./work.ts";
 
 const WORDS: Record<Verdict["result"], string> = { met: "Met", "not met": "Not met", unclear: "Cannot tell" };
 
@@ -16,26 +16,49 @@ const reason = (v: Verdict): string => [`R${v.number} is not met. ${v.why}`.trim
 export function VerifyPage({ id, project }: { id: string; project: string }) {
   const [state, setState] = useState<VerifyState | null>(null);
   const [verdicts, setVerdicts] = useState<Verdicts>(() => loadVerdicts(project, id));
+  const latest = useRef(verdicts);
+  /** The status was written while this page was open, so there is something to commit. */
+  const [wrote, setWrote] = useState(false);
   const [current, setCurrent] = useState<number | null>(null);
   const [left, setLeft] = useState(0);
   const [error, setError] = useState("");
   const { answer, running, start, stop } = useAnswer();
 
-  const load = () => api<VerifyState>("GET", `/api/specs/${id}/verify`).then(setState, (e: Error) => setError(e.message));
-  useEffect(() => void load(), []);
+  /** Writes the status of the spec when the verdicts say that it is another one. */
+  async function follow(now: Pick<VerifyState, "spec" | "stale">, met: boolean) {
+    if (now.spec.status === "draft") return;
+    try {
+      const { status } = await settle(id, met);
+      setState((s) => s && { ...s, spec: { ...s.spec, status } });
+      if (status !== now.spec.status) setWrote(true);
+    } catch (e) {
+      setError(`The status in specs/${id}/spec.md could not be written: ${(e as Error).message}`);
+    }
+  }
+
+  const load = async () => {
+    const now = await api<VerifyState>("GET", `/api/specs/${id}/verify`);
+    setState(now);
+    const numbered = numberedIn(now.spec.body);
+    // Verdicts for the code as it is now are proof enough. Older ones count only for a file that never got a status.
+    const met = allMet(numbered, verdicts);
+    if (now.spec.status === "approved" || (now.spec.status === "implemented" && met && numbered.every((r) => verdicts[r.number]!.code === now.code))) await follow(now, met);
+  };
+  useEffect(() => void load().catch((e: Error) => setError(e.message)), []);
 
   if (!state) return error ? <p className="notice bad" role="alert">{error}</p> : null;
 
   const spec = parseSpec(state.spec.body);
   const tasks = parseTasks(state.body ?? "");
-  const approved = state.spec.status === "approved";
-  const requirements = spec.requirements.filter((r): r is Required<Requirement> => r.number !== undefined);
+  const approved = state.spec.status !== "draft";
+  const requirements = numberedIn(state.spec.body);
   const waiting = (n: number): Task | undefined => tasks.find((t) => !t.done && t.covers.includes(n));
   const verdictOf = (r: Required<Requirement>): Verdict | undefined => (verdicts[r.number]?.requirement === r.text ? verdicts[r.number] : undefined);
   const built = requirements.filter((r) => !waiting(r.number)).map((r) => r.number);
   const given = requirements.flatMap((r) => verdictOf(r) ?? []);
   const old = given.some((v) => v.outdated || v.code !== state.code);
-  const { state: reached, met } = progress({ status: state.spec.status, stale: state.stale, tasks: tasks.length, done: tasks.filter((t) => t.done).length, numbered: requirements }, verdicts);
+  const reached = state.spec.status;
+  const met = metOf(requirements, verdicts);
 
   function verify(numbers: number[]) {
     setError("");
@@ -45,19 +68,17 @@ export function VerifyPage({ id, project }: { id: string; project: string }) {
       verdict: (v) => {
         setLeft((n) => n - 1);
         setState((s) => s && { ...s, code: v.code }); // the files as they were just read
-        setVerdicts((all) => {
-          const next = { ...all, [v.number]: v };
-          storeVerdicts(project, id, next);
-          return next;
-        });
+        keep(v);
       },
     });
   }
 
   const keep = (v: Verdict) => {
-    const next = { ...verdicts, [v.number]: v };
+    const next = { ...latest.current, [v.number]: v };
+    latest.current = next;
     storeVerdicts(project, id, next);
     setVerdicts(next);
+    if (v.result !== "met" || allMet(requirements, next)) void follow(state!, v.result === "met");
   };
 
   /** The person decides, when the model cannot tell or is wrong (R13). */
@@ -82,7 +103,7 @@ export function VerifyPage({ id, project }: { id: string; project: string }) {
       <p className="lead">The model reads the code of the project, not of one task, against each requirement of this spec, and quotes the lines that prove its answer. It does not run the code, so run your checks first. It can be wrong: read the quotes.</p>
       {!approved && <p className="notice bad" role="alert">The spec is a draft again. Approve it to verify the code.</p>}
       {error && <p className="notice bad" role="alert">{error}</p>}
-      {reached === "done" && !running && <p className="notice older" role="status">This spec is <strong>{STATES.done}</strong>: its tasks are built and every requirement is met.</p>}
+      {reached === "done" && !running && <p className="notice reached" role="status">This spec is <strong>{STATES.done}</strong>: its tasks are built and every requirement is met.{wrote && <> Its file says so too, so there is a change to <a href="#/changes">commit</a>.</>}</p>}
       {reached === "implemented" && given.length === requirements.length && !running && <p className="notice older" role="status">This spec is <strong>{STATES.implemented}</strong>. It is {STATES.done} once every requirement is met.</p>}
       {old && !running && <p className="notice older" role="status">The code changed after some of these verdicts. They are marked as older.</p>}
 
@@ -97,6 +118,7 @@ export function VerifyPage({ id, project }: { id: string; project: string }) {
         {running && <Elapsed key={current} word={current === null ? "Reading the code" : `Checking R${current}, ${left} left`} />}
       </div>
       {built.length < requirements.length && <p className="muted note">Requirements that still wait for a task are left out.</p>}
+      {answer && (running || answer.phase === "done") && <TookOver answer={answer} />}
       {answer && !running && answer.phase !== "done" && <Writing answer={{ ...answer, text: "", thinking: "" }} running={false} />}
 
       <ol className="verdicts">
@@ -131,7 +153,7 @@ export function VerifyPage({ id, project }: { id: string; project: string }) {
                 </div>
               </div>
               <span className="result">
-                {now ? <span className="tag">Checking</span> : v && <span className={`tag ${v.result === "met" ? "approved" : v.result === "not met" ? "unmet" : ""}`}>{WORDS[v.result]}</span>}
+                {now ? <span className="tag">Checking</span> : v && <span className={`tag ${v.result === "met" ? "done" : v.result === "not met" ? "unmet" : ""}`}>{WORDS[v.result]}</span>}
                 {v && !now && (v.outdated || v.code !== state.code) && <span className="muted">Older</span>}
               </span>
             </li>

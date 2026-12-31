@@ -1,17 +1,25 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import type { AnswerStats } from "../shared/types.ts";
+import { type AnswerStats, type Models, type Slot, SLOTS } from "../shared/types.ts";
 import { ask } from "./api.ts";
+import { NAMES } from "./names.ts";
 import { Progress, Reasoning, useAnswer } from "./useAnswer.tsx";
 
 const EXAMPLE = "Write three testable requirements for a to-do list app. One line each.";
 
-export function TryModel() {
+interface Props {
+  models: Models;
+  first: Slot;
+}
+
+export function TryModel({ models, first }: Props) {
+  const [slot, setSlot] = useState(first);
+  const connected = SLOTS.filter((s) => models[s]);
   const [prompt, setPrompt] = useState(EXAMPLE);
   const { answer, running, start, stop } = useAnswer();
 
   function send(e?: FormEvent) {
     e?.preventDefault();
-    if (prompt.trim()) void start((signal, onEvent) => ask("/api/try", { prompt }, signal, onEvent));
+    if (prompt.trim()) void start((signal, onEvent) => ask("/api/try", { prompt, slot }, signal, onEvent));
   }
 
   function keys(e: KeyboardEvent) {
@@ -19,10 +27,18 @@ export function TryModel() {
   }
 
   return (
-    <section className="try">
-      <h1>Try the model</h1>
+    <section className="try card">
+      <h2>Try it</h2>
       <p className="lead">Send a message to see how well it answers, and how fast. Nothing in your project is read or changed.</p>
       <form onSubmit={send}>
+        {connected.length > 1 && (
+          <label className="which">
+            Model
+            <select value={slot} disabled={running} onChange={(e) => setSlot(e.target.value as Slot)}>
+              {connected.map((s) => <option key={s} value={s}>{NAMES[s]}: {models[s]!.model}</option>)}
+            </select>
+          </label>
+        )}
         <label htmlFor="prompt">Message</label>
         <textarea id="prompt" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} onKeyDown={keys} />
         <div className="actions">

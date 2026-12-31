@@ -23,10 +23,24 @@ export interface Connection {
   hasKey: boolean;
 }
 
+/** What a model is used for: thinking is the specs, their split into tasks and Verify; coding is building the tasks. */
+export type Role = "thinking" | "coding";
+
+/** A place for a model. A backup takes over when the model of that role fails. */
+export const SLOTS = ["thinking", "coding", "thinkingBackup", "codingBackup"] as const;
+export type Slot = (typeof SLOTS)[number];
+
+export const roleOf = (slot: Slot): Role => (slot === "coding" || slot === "codingBackup" ? "coding" : "thinking");
+export const backupOf = (role: Role): Slot => (role === "coding" ? "codingBackup" : "thinkingBackup");
+export const sameModel = (a: { baseUrl: string; model: string }, b: { baseUrl: string; model: string }): boolean => a.baseUrl === b.baseUrl && a.model === b.model;
+
+/** The thinking model is always there once one is connected. It does everything when there is no coding model. */
+export type Models = Record<Slot, Connection | null>;
+
 export interface AppState {
   version: string;
   project: { name: string; path: string };
-  connection: Connection | null;
+  models: Models;
 }
 
 export interface ConnectionStatus {
@@ -55,6 +69,8 @@ export interface SpecSummary {
   done: number;
   /** The spec changed after its tasks were saved. */
   stale: boolean;
+  /** The file has another status than this one, because it changed outside the app or was made by an earlier version. */
+  behind: boolean;
   /** The requirements that have a number, to match with their verdicts. */
   numbered: { number: number; text: string }[];
   /** Why the file cannot be read as a spec. */
@@ -175,6 +191,8 @@ export type TryEvent =
   /** The answer could not be used, and the model is asked again. */
   | { type: "retry"; reason: string }
   | { type: "changes"; changes: FileChange[] }
+  /** The first model failed, and its backup starts again. */
+  | { type: "backup"; from: string; to: string; reason: string }
   /** What the person has to do, because no change of the files can fix the failure. */
   | { type: "advice"; text: string }
   /** The model starts on this requirement. */

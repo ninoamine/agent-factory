@@ -26,10 +26,15 @@ You open agent-factory on a project folder, connect the model you want, hosted o
 - R13 Hosted providers MUST be offered by name: Anthropic, DeepSeek, Google Gemini, Groq, Mistral, OpenAI and OpenRouter. Picking one takes only an API key, and the app says that messages go to that provider, which may charge for them.
 - R14 The Anthropic API MUST be spoken directly, not through an OpenAI-compatible layer, with the same streaming, reasoning, Stop, figures and errors as the others.
 - R15 A long list of models MUST be searchable, and models that the provider marks as unable to chat MUST be left out.
+- R16 A second model MAY be chosen for coding, from any server. It builds and corrects the tasks. The first one, the thinking model, writes and revises specs, splits them into tasks and verifies the code. Without a coding model, the thinking model MUST do everything, and a connection saved before there were two MUST keep working.
+- R17 Each model MUST be changeable without touching the other, and all but the thinking model removable. A saved key MAY serve every model, but only at the address it was entered for.
+- R18 Each page MUST show the model it uses and whether it can be reached. The Model page shows them all, and can send a test message to each.
+- R19 The thinking and the coding model MAY each have a backup. When a model gives an error, does not answer, or gives an answer the app cannot use, its backup MUST start that piece of work again and finish the request. The next request tries the first model again.
+- R20 The app MUST say when a backup took over and why, and when both failed. Stop, a "not met" or "cannot tell" verdict and a test message never bring in the backup. Nothing is sent to a backup that was not chosen.
 
 ## Out of scope
 
 - Installing or starting a model server.
 - Azure, Amazon Bedrock and Google Vertex sign-in. A gateway in front of them can be typed as an address.
-- Several connections, or a model per step.
+- More than these models, or a different one for each spec or task.
 - Anything that writes to the project folder.

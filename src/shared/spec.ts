@@ -1,6 +1,7 @@
 /** The spec format: a small header, then Markdown with known section titles. Used on both sides. */
 
-export type SpecStatus = "draft" | "approved";
+/** How far a spec is, as its file says. The last two are approved too (R12 of verify). */
+export type SpecStatus = "draft" | "approved" | "implemented" | "done";
 
 export interface Requirement {
   /** Missing when the line has no R number. */
