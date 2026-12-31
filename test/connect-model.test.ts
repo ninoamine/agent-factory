@@ -433,7 +433,7 @@ test("R11 failures say what happened and what to do", async (t) => {
     [streamed(delta({ content: "a" }, "content_filter"), sse("[DONE]")), /safety filter/],
     [status(500, "boom"), /HTTP 500\): boom/],
     [streamed(delta({ content: "a" }, "length"), sse("[DONE]")), /cut off/],
-    [streamed(delta({ reasoning_content: "hmm" }), delta({ content: "a" })), /before it was finished, without saying why. It ran for 0 seconds and sent 3 characters of thinking and 1 characters of answer/],
+    [streamed(delta({ reasoning_content: "hmm" }), delta({ content: "a" })), /before it was finished, without saying why. It ran for \d+ seconds and sent 3 characters of thinking and 1 characters of answer/],
     [streamed(""), /sent nothing/],
     [streamed('{"error":{"message":"the queue is full"}}'), /stopped: the queue is full/],
     [streamed(delta({ content: "a" }), '{"detail":"took too long"}\n'), /stopped: took too long/],
