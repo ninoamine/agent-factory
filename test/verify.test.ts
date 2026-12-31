@@ -54,6 +54,24 @@ test("R4 met is not believed without a real quote, or with something missing", (
   assert.equal(read("Verdict: cannot tell\nWhy: It shows in use.").result, "unclear");
 });
 
+test("R4 R6 saying that nothing is missing is not something missing", async (t) => {
+  const read = (no: string, answer = MET) => readVerdict(`- no: ${no}\n${answer}`, TEXTS);
+  for (const no of ["none found.", "none found", "* none found.", "no part of R5 is missing.", "None.", "**none**", "`none`", "N/A", "Nothing is missing.", "nothing else is missing from this requirement", "(none)", "No missing parts found", "no gaps", "no differences were found", "No part of the requirement is missing"]) {
+    assert.deepEqual([read(no).result, read(no).missing], ["met", []], no);
+  }
+  for (const no of ["nothing refuses a book that is out", "none of the buttons has an outline", "no part of R5 is there", "no part of R5 was found", "no message is shown", "no items found is not shown", "nothing is missing, but the label is wrong", "none found in the page", "no missing name is refused", "no error"]) {
+    assert.deepEqual([read(no).result, read(no).missing], ["not met", [no]], no);
+  }
+  // "Not met" stays, unless the model itself says that nothing is missing: then it is asked once more, and never becomes met by itself.
+  const unmet = MET.replace("Verdict: met", "Verdict: not met");
+  assert.equal(readVerdict(unmet, TEXTS).result, "not met");
+  assert.equal(read("none found", unmet).result, "unclear");
+  assert.equal(read("none found", `- no: no test\n${unmet}`).result, "not met");
+  const { verify, model } = await ready(t, `- no: none\n${unmet}`, `- no: none\n${unmet}`, `- no: none\n${unmet}`, UNMET);
+  assert.deepEqual(verdicts(await verify([1, 2])).map((v) => v.result), ["unclear", "not met"]);
+  assert.equal(model.prompts.length, 4);
+});
+
 test("R3 quotes are found the way models write them", () => {
   const quote = (line: string) => readVerdict(`Verdict: not met\nWhy: x\nQuotes:\n${line}`, TEXTS).quotes.map((q) => `${q.path}:${q.line}`);
   assert.deepEqual(quote("- loans.py:5: `return DAYS`"), ["loans.py:5"]);

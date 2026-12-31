@@ -17,9 +17,9 @@ Tests that pass say that the code does what the tests expect. You also want to k
 - R1 For each requirement, the model MUST answer whether it is met, not met, or cannot be told from the code, with a short reason and what is missing.
 - R2 Each requirement MUST be judged on its own, in its own request, and shown as soon as it is judged. Stop keeps the verdicts already given.
 - R3 The model MUST quote the lines that prove a verdict. The app looks each quote up in the files and shows it with its file and line number. A quote that is not there is not shown.
-- R4 "Met" without a single quote found in the files MUST become "cannot tell". "Met" while the model lists something missing MUST become "not met".
+- R4 "Met" without a single quote found in the files MUST become "cannot tell". "Met" while the model lists something missing MUST become "not met". A line that only says that nothing is missing, such as "no: none found", is not something missing.
 - R5 The app MUST say when no test was quoted for a requirement that is met.
-- R6 An answer that cannot be read is asked for once more. If that fails too, it counts as "cannot tell" and MUST NOT stop the others. The same goes for an answer that does not end, which is cut off, and for one that gives two different verdicts. A model that cannot be reached does stop them.
+- R6 An answer that cannot be read is asked for once more. If that fails too, it counts as "cannot tell" and MUST NOT stop the others. The same goes for an answer that does not end, which is cut off, for one that gives two different verdicts, and for "not met" from a model that also says that nothing is missing. A model that cannot be reached does stop them.
 
 ### Which requirements
 

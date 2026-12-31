@@ -36,6 +36,9 @@ export function storeDraft(project: string, name: string, value: unknown): void 
   }
 }
 
+/** Whether a field still holds what was sent. Verify can put something else in it while the model works. */
+export const wasSent = (project: string, name: string, sent: string): boolean => (loadDraft<string>(project, name) ?? "") === sent;
+
 export const loadVerdicts = (project: string, id: string): Verdicts => loadDraft<Verdicts>(project, `${id}/verify`) ?? {};
 export const storeVerdicts = (project: string, id: string, verdicts: Verdicts): void => storeDraft(project, `${id}/verify`, verdicts);
 

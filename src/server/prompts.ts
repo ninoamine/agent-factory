@@ -248,6 +248,7 @@ Quotes:
 
 Rules:
 - "met" only when everything the requirement asks for is there. One "no" makes it "not met".
+- Write a "no" line only for something that is missing or different. When nothing is, write no "no" line at all, not "no: none".
 - "cannot tell" only when reading the code cannot show it, such as what people think of it, how it looks or how fast it is, or when the file that would show it is not among the files above.
 - Judge this requirement only, by its words. Do not ask for more than it says. When it leaves open how something is done, any way counts: an error that is raised, for example, does refuse.
 - Quote one to five lines, each exactly as it is in the file, after the real path of that file.

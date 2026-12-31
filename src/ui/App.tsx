@@ -6,6 +6,7 @@ import { ChangesPage } from "./ChangesPage.tsx";
 import { Connect } from "./Connect.tsx";
 import logo from "./logo.svg";
 import { NAMES } from "./names.ts";
+import { Pages, useKept } from "./pages.tsx";
 import { SpecPage } from "./SpecPage.tsx";
 import { SpecList } from "./SpecList.tsx";
 import { TaskPage } from "./TaskPage.tsx";
@@ -25,6 +26,22 @@ function usePath(): string {
     return () => removeEventListener("hashchange", update);
   }, []);
   return path;
+}
+
+/** The page at an address. */
+function pageAt(path: string) {
+  const [, specId, tasks, task, verify] = /^\/spec\/([^/]+)(?:(\/tasks(?:\/(\d+))?)|(\/verify))?$/.exec(path) ?? [];
+  const [changes, changesOf, changesTask] = /^\/changes(?:\/([^/]+)\/(\d+))?$/.exec(path) ?? [];
+  const page = path === "/model" ? "model" : changes ? "changes" : verify ? "verify" : task ? "task" : tasks ? "tasks" : path === "/new" || specId ? "spec" : "specs";
+  return { page, specId, task: Number(task), ...(changesOf && { changesOf: { id: changesOf, number: Number(changesTask) } }) } as const;
+}
+
+/** The name of a page that has work going on. */
+function nameOf(path: string): string {
+  const { page, specId, task } = pageAt(path);
+  if (page === "model") return "Test message";
+  if (!specId) return "New spec";
+  return `${page === "task" ? `T${task}` : page === "tasks" ? "Tasks" : page === "verify" ? "Verify" : "Spec"} of ${specId}`;
 }
 
 /** Whether a model can be reached. null while it is being checked. */
@@ -50,6 +67,8 @@ export function App() {
   const [changing, setChanging] = useState<Slot | null>(null);
   /** The model connected last, to try first. */
   const [latest, setLatest] = useState<Slot>("thinking");
+  const at = state && (!state.models.thinking || changing) ? "connect" : path;
+  const { doing, onRunning } = useKept(at);
 
   useEffect(() => {
     api<AppState>("GET", "/api/state").then(
@@ -79,9 +98,8 @@ export function App() {
     setChanging(null);
     location.hash = "/model"; // to see it answer before relying on it
   };
-  const [, specId, tasks, task, verify] = /^\/spec\/([^/]+)(?:(\/tasks(?:\/(\d+))?)|(\/verify))?$/.exec(path) ?? [];
-  const [changes, changesOf, changesTask] = /^\/changes(?:\/([^/]+)\/(\d+))?$/.exec(path) ?? [];
-  const page = !models.thinking || changing ? "connect" : path === "/model" ? "model" : changes ? "changes" : verify ? "verify" : task ? "task" : tasks ? "tasks" : path === "/new" || specId ? "spec" : "specs";
+  const page = at === "connect" ? "connect" : pageAt(path).page;
+  const elsewhere = Object.keys(doing).filter((p) => p !== at);
 
   /** The models this page is about: only the coding model builds tasks. */
   const role: Role = models.coding && page === "task" ? "coding" : "thinking";
@@ -100,6 +118,42 @@ export function App() {
       setLatest("thinking");
     }, (e: Error) => setError(e.message));
 
+  const project = state.project.path;
+  const render = (path: string) => {
+    if (path === "connect") return <Connect key={changing} slot={changing ?? "thinking"} models={models} onConnected={connected} onCancel={models.thinking ? () => setChanging(null) : undefined} />;
+    const { page, specId, task, changesOf } = pageAt(path);
+    if (page === "specs") return <SpecList project={project} />;
+    if (page === "spec") return <SpecPage id={specId ?? null} project={project} />;
+    if (page === "tasks") return <TasksPage id={specId!} project={project} />;
+    if (page === "task") return <TaskPage id={specId!} number={task} project={project} />;
+    if (page === "verify") return <VerifyPage id={specId!} project={project} />;
+    if (page === "changes") return <ChangesPage {...(changesOf && { task: changesOf })} />;
+    if (!models.thinking) return null;
+    return (
+      <>
+        <h1>Model</h1>
+        <TryModel key={Object.values(models).map((m) => `${m?.baseUrl} ${m?.model}`).join()} models={models} first={latest} />
+        <section className="card">
+          <h2>Thinking model</h2>
+          <p className="muted">Writes specs, splits them into tasks and verifies the code.</p>
+          <Details connection={models.thinking} />
+          <button onClick={() => setChanging("thinking")} aria-label="Change the thinking model">Change model</button>
+          <Backup of="thinking" state={state} onChoose={setChanging} onRemove={remove} />
+        </section>
+        <section className="card">
+          <h2>Coding model</h2>
+          <p className="muted">Builds and corrects the tasks.{!models.coding && " The thinking model does this too, unless you choose another one."}</p>
+          {models.coding && <Details connection={models.coding} />}
+          <div className="actions">
+            <button onClick={() => setChanging("coding")} aria-label={models.coding ? "Change the coding model" : undefined}>{models.coding ? "Change model" : "Choose a coding model"}</button>
+            {models.coding && <button className="quiet" onClick={() => void remove("coding")}>Use the thinking model for coding too</button>}
+          </div>
+          {models.coding && <Backup of="coding" state={state} onChoose={setChanging} onRemove={remove} />}
+        </section>
+      </>
+    );
+  };
+
   return (
     <>
       <header className="side">
@@ -115,6 +169,12 @@ export function App() {
             <a href="#/model" aria-current={page === "model" || page === "connect" ? "page" : undefined} onClick={() => setChanging(null)}>Model</a>
           </nav>
         )}
+        {elsewhere.length > 0 && (
+          <div className="doing" role="status">
+            <span className="side-label">In progress</span>
+            {elsewhere.map((p) => <a key={p} href={`#${p}`} className={doing[p]} onClick={() => setChanging(null)}>{nameOf(p)} <span>{doing[p] === "running" ? "running" : "finished"}</span></a>)}
+          </div>
+        )}
         {used.length > 0 && (
           <div className="chips">
             <span className="side-label">{used.length > 1 ? "Models" : "Model"}</span>
@@ -129,36 +189,7 @@ export function App() {
             <button onClick={m.check}>Check again</button>
           </div>
         ))}
-        {page === "connect" && <Connect key={changing} slot={changing ?? "thinking"} models={models} onConnected={connected} onCancel={models.thinking ? () => setChanging(null) : undefined} />}
-        {page === "specs" && <SpecList project={state.project.path} />}
-        {page === "spec" && <SpecPage key={path} id={specId ?? null} project={state.project.path} />}
-        {page === "tasks" && <TasksPage key={path} id={specId!} project={state.project.path} />}
-        {page === "task" && <TaskPage key={path} id={specId!} number={Number(task)} project={state.project.path} />}
-        {page === "verify" && <VerifyPage key={path} id={specId!} project={state.project.path} />}
-        {page === "changes" && <ChangesPage key={path} {...(changesOf && { task: { id: changesOf, number: Number(changesTask) } })} />}
-        {page === "model" && models.thinking && (
-          <>
-            <h1>Model</h1>
-            <TryModel key={Object.values(models).map((m) => `${m?.baseUrl} ${m?.model}`).join()} models={models} first={latest} />
-            <section className="card">
-              <h2>Thinking model</h2>
-              <p className="muted">Writes specs, splits them into tasks and verifies the code.</p>
-              <Details connection={models.thinking} />
-              <button onClick={() => setChanging("thinking")} aria-label="Change the thinking model">Change model</button>
-              <Backup of="thinking" state={state} onChoose={setChanging} onRemove={remove} />
-            </section>
-            <section className="card">
-              <h2>Coding model</h2>
-              <p className="muted">Builds and corrects the tasks.{!models.coding && " The thinking model does this too, unless you choose another one."}</p>
-              {models.coding && <Details connection={models.coding} />}
-              <div className="actions">
-                <button onClick={() => setChanging("coding")} aria-label={models.coding ? "Change the coding model" : undefined}>{models.coding ? "Change model" : "Choose a coding model"}</button>
-                {models.coding && <button className="quiet" onClick={() => void remove("coding")}>Use the thinking model for coding too</button>}
-              </div>
-              {models.coding && <Backup of="coding" state={state} onChoose={setChanging} onRemove={remove} />}
-            </section>
-          </>
-        )}
+        <Pages current={at} doing={doing} onRunning={onRunning} render={render} />
       </main>
     </>
   );

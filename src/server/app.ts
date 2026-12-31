@@ -473,8 +473,8 @@ export function createApp(options: AppOptions): App {
       const wanted = parseSpec(spec.body).requirements.filter((r) => r.number !== undefined && Array.isArray(numbers) && numbers.includes(r.number));
       if (wanted.length === 0) throw new HttpError(400, "Choose a requirement of this spec first.");
       await stream(res, await connected("thinking"), async (attempt, emit) => {
-        const texts = await files.texts();
         for (const r of wanted) {
+          const texts = await files.texts(); // they can change while the others are read
           emit({ type: "verifying", number: r.number! });
           const verdict = await attempt((ask, c, last) => verify(texts, spec.body, r, budgetFor(c), { ask, strict: !last, onRead: (names) => emit({ type: "read", files: names }) }));
           emit({ type: "verdict", verdict });

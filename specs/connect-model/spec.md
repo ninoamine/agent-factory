@@ -21,7 +21,7 @@ You open agent-factory on a project folder, connect the model you want, hosted o
 - R8 Stop MUST end the request at the model server as well as on screen.
 - R9 After an answer, the app MUST show how long it took, and the tokens and speed when the server reports token counts.
 - R10 A slow model MUST NOT be cut off while the server keeps the connection alive. A request with no data at all for 15 minutes (5 with the Anthropic protocol) ends with an error.
-- R11 A failure MUST say what happened and what to do: server not running, key rejected, no credit left, unknown model, message too long, answer cut off or declined.
+- R11 A failure MUST say what happened and what to do: server not running, key rejected, no credit left, unknown model, message too long, answer cut off or declined. A reason that the server gives in the middle of an answer MUST be shown. Without one, the app says how long the answer ran and how much of it came.
 - R12 The connected model's state (reachable or not) MUST be visible, and MUST be checked without running the model.
 - R13 Hosted providers MUST be offered by name: Anthropic, DeepSeek, Google Gemini, Groq, Mistral, OpenAI and OpenRouter. Picking one takes only an API key, and the app says that messages go to that provider, which may charge for them.
 - R14 The Anthropic API MUST be spoken directly, not through an OpenAI-compatible layer, with the same streaming, reasoning, Stop, figures and errors as the others.
@@ -31,6 +31,7 @@ You open agent-factory on a project folder, connect the model you want, hosted o
 - R18 Each page MUST show the model it uses and whether it can be reached. The Model page shows them all, and can send a test message to each.
 - R19 The thinking and the coding model MAY each have a backup. When a model gives an error, does not answer, or gives an answer the app cannot use, its backup MUST start that piece of work again and finish the request. The next request tries the first model again.
 - R20 The app MUST say when a backup took over and why, and when both failed. Stop, a "not met" or "cannot tell" verdict and a test message never bring in the backup. Nothing is sent to a backup that was not chosen.
+- R21 Opening another page of the app MUST NOT stop an answer or a run of the checks. The sidebar MUST show what is still going on and what has finished since, with a link to its page, where the result waits. Closing or reloading the browser page still ends them.
 
 ## Out of scope
 

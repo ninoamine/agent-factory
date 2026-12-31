@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { allMet, metOf, STATES, type Verdicts } from "../shared/progress.ts";
 import { parseSpec, type Requirement } from "../shared/spec.ts";
 import { parseTasks, type Task } from "../shared/tasks.ts";
 import type { Verdict, VerifyState } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
+import { useReturn } from "./pages.tsx";
 import { Elapsed, TookOver, useAnswer, Writing } from "./useAnswer.tsx";
 import { loadVerdicts, numberedIn, settle, storeDraft, storeVerdicts } from "./work.ts";
 
@@ -16,7 +17,6 @@ const reason = (v: Verdict): string => [`R${v.number} is not met. ${v.why}`.trim
 export function VerifyPage({ id, project }: { id: string; project: string }) {
   const [state, setState] = useState<VerifyState | null>(null);
   const [verdicts, setVerdicts] = useState<Verdicts>(() => loadVerdicts(project, id));
-  const latest = useRef(verdicts);
   /** The status was written while this page was open, so there is something to commit. */
   const [wrote, setWrote] = useState(false);
   const [current, setCurrent] = useState<number | null>(null);
@@ -40,11 +40,15 @@ export function VerifyPage({ id, project }: { id: string; project: string }) {
     const now = await api<VerifyState>("GET", `/api/specs/${id}/verify`);
     setState(now);
     const numbered = numberedIn(now.spec.body);
+    const verdicts = loadVerdicts(project, id); // correcting a task on another page changes them
+    setVerdicts(verdicts);
     // Verdicts for the code as it is now are proof enough. Older ones count only for a file that never got a status.
     const met = allMet(numbered, verdicts);
     if (now.spec.status === "approved" || (now.spec.status === "implemented" && met && numbered.every((r) => verdicts[r.number]!.code === now.code))) await follow(now, met);
   };
-  useEffect(() => void load().catch((e: Error) => setError(e.message)), []);
+  const open = () => void load().catch((e: Error) => setError(e.message));
+  useEffect(open, []);
+  useReturn(open);
 
   if (!state) return error ? <p className="notice bad" role="alert">{error}</p> : null;
 
@@ -67,15 +71,20 @@ export function VerifyPage({ id, project }: { id: string; project: string }) {
       verifying: setCurrent,
       verdict: (v) => {
         setLeft((n) => n - 1);
-        setState((s) => s && { ...s, code: v.code }); // the files as they were just read
-        keep(v);
+        void judged(v);
       },
     });
   }
 
+  /** A task can be corrected on another page while the model reads. Then this verdict is about code that is gone. */
+  async function judged(v: Verdict) {
+    const now = await api<VerifyState>("GET", `/api/specs/${id}/verify`).then((s) => s.code, () => v.code);
+    setState((s) => s && { ...s, code: now });
+    keep(now === v.code ? v : { ...v, outdated: true });
+  }
+
   const keep = (v: Verdict) => {
-    const next = { ...latest.current, [v.number]: v };
-    latest.current = next;
+    const next = { ...loadVerdicts(project, id), [v.number]: v };
     storeVerdicts(project, id, next);
     setVerdicts(next);
     if (v.result !== "met" || allMet(requirements, next)) void follow(state!, v.result === "met");

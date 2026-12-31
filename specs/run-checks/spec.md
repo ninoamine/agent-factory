@@ -18,7 +18,7 @@ After you accept a task, you run your project's own install, build and test comm
 - R2 The app MUST remember the commands for each project outside the project, so that neither a downloaded project nor the model can set them. The model MUST NOT start or change a command: only you do.
 - R3 The commands MUST see the files as they are on disk, including accepted changes that are not committed.
 - R4 The output MUST appear while a command runs, without terminal codes. A very long output keeps its start and its end, and says that lines were left out.
-- R5 Stop, leaving the page, or closing the app MUST end the commands and everything they started. Only one run at a time.
+- R5 Stop, or closing or reloading the browser page or the app, MUST end the commands and everything they started. They go on while you open another page of the app. Only one run at a time.
 - R6 The result MUST survive a reload. It is dropped when new changes are accepted, because it no longer describes the files.
 
 ### Correcting
