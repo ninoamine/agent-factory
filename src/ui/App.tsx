@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { providerAt } from "../shared/providers.ts";
-import type { AppState, Connection, ConnectionStatus, Role } from "../shared/types.ts";
+import { type AppState, backupOf, type Connection, type ConnectionStatus, type Role, sameModel, type Slot } from "../shared/types.ts";
 import { api } from "./api.ts";
 import { ChangesPage } from "./ChangesPage.tsx";
 import { Connect } from "./Connect.tsx";
+import { NAMES } from "./names.ts";
 import { SpecPage } from "./SpecPage.tsx";
 import { SpecList } from "./SpecList.tsx";
 import { TaskPage } from "./TaskPage.tsx";
@@ -26,7 +27,8 @@ function usePath(): string {
 }
 
 /** Whether a model can be reached. null while it is being checked. */
-function useStatus(connection: Connection | null, path: string) {
+function useStatus(state: AppState | null, slot: Slot) {
+  const connection = state?.models[slot] ?? null;
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
   const [asked, setAsked] = useState(0);
   useEffect(() => {
@@ -34,19 +36,19 @@ function useStatus(connection: Connection | null, path: string) {
     if (!connection) return;
     let current = true;
     const show = (s: ConnectionStatus) => void (current && setStatus(s));
-    api<ConnectionStatus>("GET", path).then(show, (e: Error) => show({ ok: false, message: e.message }));
+    api<ConnectionStatus>("GET", `/api/models/${slot}/status`).then(show, (e: Error) => show({ ok: false, message: e.message }));
     return () => void (current = false);
-  }, [connection, path, asked]);
-  return { status, check: () => setAsked((n) => n + 1) };
+  }, [connection, slot, asked]);
+  return { slot, connection, status, check: () => setAsked((n) => n + 1) };
 }
 
 export function App() {
   const path = usePath();
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState("");
-  const [changing, setChanging] = useState<Role | null>(null);
+  const [changing, setChanging] = useState<Slot | null>(null);
   /** The model connected last, to try first. */
-  const [latest, setLatest] = useState<Role>("thinking");
+  const [latest, setLatest] = useState<Slot>("thinking");
 
   useEffect(() => {
     api<AppState>("GET", "/api/state").then(
@@ -58,32 +60,44 @@ export function App() {
     );
   }, []);
 
-  const connection = state?.connection ?? null;
-  const coding = state?.coding ?? null;
-  const thinkingState = useStatus(connection, "/api/connection/status");
-  const codingState = useStatus(coding, "/api/coding/status");
+  const all = {
+    thinking: useStatus(state, "thinking"),
+    coding: useStatus(state, "coding"),
+    thinkingBackup: useStatus(state, "thinkingBackup"),
+    codingBackup: useStatus(state, "codingBackup"),
+  };
 
   if (error) return <p className="page notice bad" role="alert">{error}</p>;
   if (!state) return null;
 
+  const { models } = state;
   const connected = (c: Connection) => {
-    const role = changing ?? "thinking";
-    setState({ ...state, [role === "coding" ? "coding" : "connection"]: c });
-    setLatest(role);
+    const slot = changing ?? "thinking";
+    setState({ ...state, models: { ...state.models, [slot]: c } });
+    setLatest(slot);
     setChanging(null);
     location.hash = "/model"; // to see it answer before relying on it
   };
   const [, specId, tasks, task, verify] = /^\/spec\/([^/]+)(?:(\/tasks(?:\/(\d+))?)|(\/verify))?$/.exec(path) ?? [];
   const [changes, changesOf, changesTask] = /^\/changes(?:\/([^/]+)\/(\d+))?$/.exec(path) ?? [];
-  const page = !connection || changing ? "connect" : path === "/model" ? "model" : changes ? "changes" : verify ? "verify" : task ? "task" : tasks ? "tasks" : path === "/new" || specId ? "spec" : "specs";
+  const page = !models.thinking || changing ? "connect" : path === "/model" ? "model" : changes ? "changes" : verify ? "verify" : task ? "task" : tasks ? "tasks" : path === "/new" || specId ? "spec" : "specs";
 
   /** The models this page is about: only the coding model builds tasks. */
-  const models = [
-    { role: "thinking" as const, connection, ...thinkingState },
-    { role: "coding" as const, connection: coding, ...codingState },
-  ].filter((m) => m.connection && (page === "model" || !coding || (m.role === "coding") === (page === "task")));
+  const role: Role = models.coding && page === "task" ? "coding" : "thinking";
+  const used = (page === "model" ? Object.values(all) : [all[role]]).filter((m) => m.connection);
+  /** What happens when the model of a page cannot be reached. */
+  const instead = (slot: Slot): string => {
+    if (slot !== "thinking" && slot !== "coding") return "";
+    const backup = all[backupOf(slot)];
+    if (!backup.connection || sameModel(backup.connection, models[slot]!)) return "";
+    return backup.status?.ok === false ? ` Its backup ${backup.connection.model} cannot be reached either.` : ` Until then, its backup ${backup.connection.model} takes over.`;
+  };
 
-  const forget = () => api("DELETE", "/api/coding").then(() => { setState({ ...state, coding: null }); setLatest("thinking"); }, (e: Error) => setError(e.message));
+  const remove = (slot: Slot) =>
+    api("DELETE", `/api/models/${slot}`).then(() => {
+      setState({ ...state, models: { ...models, [slot]: null, ...(slot === "coding" && { codingBackup: null }) } });
+      setLatest("thinking");
+    }, (e: Error) => setError(e.message));
 
   return (
     <>
@@ -92,46 +106,52 @@ export function App() {
           <strong>{state.project.name}</strong>
           <span title={state.project.path}>{state.project.path}</span>
         </div>
-        {connection && (
+        {models.thinking && (
           <nav aria-label="Pages">
             <a href="#/" aria-current={page !== "model" && page !== "connect" && page !== "changes" ? "page" : undefined} onClick={() => setChanging(null)}>Specs</a>
             <a href="#/changes" aria-current={page === "changes" ? "page" : undefined} onClick={() => setChanging(null)}>Changes</a>
             <a href="#/model" aria-current={page === "model" || page === "connect" ? "page" : undefined} onClick={() => setChanging(null)}>Model</a>
           </nav>
         )}
-        {models.length > 0 && <div className="chips">{models.map((m) => <ModelChip key={m.role} label={coding ? NAMES[m.role] : ""} connection={m.connection!} status={m.status} />)}</div>}
+        {used.length > 0 && (
+          <div className="chips">
+            {used.filter((m) => m.slot === "thinking" || m.slot === "coding").map((m) => <ModelChip key={m.slot} label={models.coding ? NAMES[m.slot] : ""} connection={m.connection!} status={m.status} />)}
+          </div>
+        )}
       </header>
       <main className="page">
-        {page !== "connect" && models.map((m) => m.status && !m.status.ok && (
-          <div key={m.role} className="notice bad" role="alert">
-            <p>{coding && `${NAMES[m.role]} model: `}{m.status.message}</p>
+        {page !== "connect" && used.map((m) => m.status && !m.status.ok && (
+          <div key={m.slot} className="notice bad" role="alert">
+            <p>{used.length > 1 && `${NAMES[m.slot]}: `}{m.status.message}{instead(m.slot)}</p>
             <button onClick={m.check}>Check again</button>
           </div>
         ))}
-        {page === "connect" && <Connect key={changing} role={changing ?? "thinking"} current={changing === "coding" ? coding : connection} other={changing === "coding" ? connection : coding} onConnected={connected} onCancel={connection ? () => setChanging(null) : undefined} />}
+        {page === "connect" && <Connect key={changing} slot={changing ?? "thinking"} models={models} onConnected={connected} onCancel={models.thinking ? () => setChanging(null) : undefined} />}
         {page === "specs" && <SpecList project={state.project.path} />}
         {page === "spec" && <SpecPage key={path} id={specId ?? null} project={state.project.path} />}
         {page === "tasks" && <TasksPage key={path} id={specId!} project={state.project.path} />}
         {page === "task" && <TaskPage key={path} id={specId!} number={Number(task)} project={state.project.path} />}
         {page === "verify" && <VerifyPage key={path} id={specId!} project={state.project.path} />}
         {page === "changes" && <ChangesPage key={path} {...(changesOf && { task: { id: changesOf, number: Number(changesTask) } })} />}
-        {page === "model" && connection && (
+        {page === "model" && models.thinking && (
           <>
-            <TryModel key={`${connection.baseUrl} ${connection.model} ${coding?.baseUrl} ${coding?.model}`} models={coding && { thinking: connection.model, coding: coding.model }} first={latest} />
+            <TryModel key={Object.values(models).map((m) => `${m?.baseUrl} ${m?.model}`).join()} models={models} first={latest} />
             <section className="details">
               <h2>Thinking model</h2>
               <p className="muted">Writes specs, splits them into tasks and verifies the code.</p>
-              <Details connection={connection} />
+              <Details connection={models.thinking} />
               <button onClick={() => setChanging("thinking")} aria-label="Change the thinking model">Change model</button>
+              <Backup of="thinking" state={state} onChoose={setChanging} onRemove={remove} />
             </section>
             <section className="details">
               <h2>Coding model</h2>
-              <p className="muted">Builds and corrects the tasks.{!coding && " The thinking model does this too, unless you choose another one."}</p>
-              {coding && <Details connection={coding} />}
+              <p className="muted">Builds and corrects the tasks.{!models.coding && " The thinking model does this too, unless you choose another one."}</p>
+              {models.coding && <Details connection={models.coding} />}
               <div className="actions">
-                <button onClick={() => setChanging("coding")} aria-label={coding ? "Change the coding model" : undefined}>{coding ? "Change model" : "Choose a coding model"}</button>
-                {coding && <button className="quiet" onClick={() => void forget()}>Use the thinking model for coding too</button>}
+                <button onClick={() => setChanging("coding")} aria-label={models.coding ? "Change the coding model" : undefined}>{models.coding ? "Change model" : "Choose a coding model"}</button>
+                {models.coding && <button className="quiet" onClick={() => void remove("coding")}>Use the thinking model for coding too</button>}
               </div>
+              {models.coding && <Backup of="coding" state={state} onChoose={setChanging} onRemove={remove} />}
             </section>
           </>
         )}
@@ -140,7 +160,28 @@ export function App() {
   );
 }
 
-const NAMES: Record<Role, string> = { thinking: "Thinking", coding: "Coding" };
+/** The model that takes over when the one of this role fails. */
+function Backup({ of, state, onChoose, onRemove }: { of: Role; state: AppState; onChoose(slot: Slot): void; onRemove(slot: Slot): Promise<void> }) {
+  const slot = backupOf(of);
+  const backup = state.models[slot];
+  return (
+    <div className="backup">
+      <h3>Backup</h3>
+      {backup ? (
+        <p>
+          <span className="model">{backup.model}</span> <span className="muted">{providerAt(backup.baseUrl)?.name ?? backup.baseUrl}</span>
+        </p>
+      ) : (
+        <p className="muted">None. If this model gives an error, does not answer, or gives an answer that cannot be used, a backup can take over.</p>
+      )}
+      {backup && sameModel(backup, state.models[of]!) && <p className="muted">This is the same model, so it cannot take over. Choose another one.</p>}
+      <div className="actions">
+        <button onClick={() => onChoose(slot)} aria-label={`${backup ? "Change the" : "Choose a"} backup for ${of}`}>{backup ? "Change backup" : "Choose a backup"}</button>
+        {backup && <button className="quiet" onClick={() => void onRemove(slot)} aria-label={`Remove the backup for ${of}`}>Remove</button>}
+      </div>
+    </div>
+  );
+}
 
 function Details({ connection }: { connection: Connection }) {
   return (

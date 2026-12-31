@@ -6,7 +6,7 @@ import { api, ask } from "./api.ts";
 import { Checks, type CheckResult } from "./Checks.tsx";
 import { FileDiff } from "./FileDiff.tsx";
 import { Inline } from "./Inline.tsx";
-import { Progress, useAnswer, Writing } from "./useAnswer.tsx";
+import { Progress, TookOver, useAnswer, Writing } from "./useAnswer.tsx";
 import { loadDraft, outdate, storeDraft } from "./work.ts";
 
 interface Proposal {
@@ -159,6 +159,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
         </details>
       )}
 
+      {answer?.phase === "done" && <TookOver answer={answer} />}
       {proposal && !running && (
         <section className="proposal">
           <h2>Proposed changes in {files(proposal.changes.length)}</h2>

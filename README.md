@@ -30,6 +30,12 @@ The app opens at `http://127.0.0.1:4870`. Options: `--port <number>`, `--no-open
 
 One model does everything until you choose **Choose a coding model** on the Model page. From then on, the coding model builds and corrects the tasks, and the first one, the thinking model, writes specs, splits them into tasks and runs Verify. They can come from different providers. The code is then checked by another model than the one that wrote it.
 
+### A backup when a model fails
+
+Under each model, **Choose a backup** picks another one that takes over when the first gives an error, does not answer, or gives an answer the app cannot use. The page then says so, and why. The next request tries the first model again. A server that is silent, instead of refusing, counts as failed after 15 minutes (5 with the Anthropic protocol), because slow models need the time.
+
+The backup gets the same specs and project files as the model it replaces, so choose one you may send them to.
+
 ### Test with open-source models at no cost
 
 [colibri](https://github.com/JustVugg/colibri) runs open-source models on a small computer:

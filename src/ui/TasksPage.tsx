@@ -4,7 +4,7 @@ import { parseTasks, taskProblems, uncovered } from "../shared/tasks.ts";
 import type { TasksFile } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
-import { Progress, useAnswer, Writing } from "./useAnswer.tsx";
+import { Progress, TookOver, useAnswer, Writing } from "./useAnswer.tsx";
 import { loadDraft, storeDraft } from "./work.ts";
 
 interface Draft {
@@ -97,6 +97,7 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
           <button disabled={busy} onClick={() => split()}>Update the tasks</button>
         </div>
       )}
+      {answer?.phase === "done" && <TookOver answer={answer} />}
       {error && <p className="notice bad" role="alert">{error}</p>}
 
       {body === null ? (

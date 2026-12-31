@@ -1,20 +1,31 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { type Api, PROVIDERS, providerAt } from "../shared/providers.ts";
-import type { Connection, FoundServer, Role } from "../shared/types.ts";
+import { type Connection, type FoundServer, type Models, sameModel, type Slot } from "../shared/types.ts";
 import { api } from "./api.ts";
 
 interface Props {
-  role: Role;
-  /** The model this one replaces. */
-  current: Connection | null;
-  /** The other model. A key saved for its server works here too. */
-  other: Connection | null;
+  /** What the model is for. */
+  slot: Slot;
+  models: Models;
   onConnected(c: Connection): void;
   onCancel: (() => void) | undefined;
 }
 
 export function Connect({ onCancel, ...shared }: Props) {
-  const { role, current } = shared;
+  const { slot, models } = shared;
+  const change = models[slot] !== null;
+  const titles: Record<Slot, string> = {
+    thinking: change ? "Change the thinking model" : "Connect a model",
+    coding: change ? "Change the coding model" : "Choose a coding model",
+    thinkingBackup: `${change ? "Change the" : "Choose a"} backup for ${models.thinking?.model}`,
+    codingBackup: `${change ? "Change the" : "Choose a"} backup for ${models.coding?.model}`,
+  };
+  const about: Record<Slot, string> = {
+    thinking: "",
+    coding: "It builds and corrects the tasks, so it gets the spec, the tasks and your project's files.",
+    thinkingBackup: "It takes over when that model fails, so it gets the same specs and project files.",
+    codingBackup: "It takes over when that model fails, so it gets the same specs and project files.",
+  };
   const [servers, setServers] = useState<FoundServer[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
@@ -35,14 +46,14 @@ export function Connect({ onCancel, ...shared }: Props) {
   return (
     <>
       <div className="title">
-        <h1>{role === "coding" ? (current ? "Change the coding model" : "Choose a coding model") : current ? "Change the thinking model" : "Connect a model"}</h1>
+        <h1>{titles[slot]}</h1>
         {onCancel && <button onClick={onCancel}>Cancel</button>}
       </div>
       <p className="lead">
-        {role === "coding" ? "It builds and corrects the tasks, so it gets the spec, the tasks and your project's files. " : ""}
-        Use any model: a hosted one with your API key, or one running on this computer.
+        {about[slot]} Use any model: a hosted one with your API key, or one running on this computer.
       </p>
 
+      <Known {...shared} />
       <Hosted {...shared} />
 
       <section>
@@ -62,7 +73,7 @@ export function Connect({ onCancel, ...shared }: Props) {
 
 type Shared = Omit<Props, "onCancel">;
 
-function Server({ server, apiKey, role, current, onConnected }: Shared & { server: FoundServer; apiKey?: string }) {
+function Server({ server, apiKey, slot, models, onConnected }: Shared & { server: FoundServer; apiKey?: string }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
@@ -72,7 +83,7 @@ function Server({ server, apiKey, role, current, onConnected }: Shared & { serve
     setBusy(model);
     setError("");
     try {
-      onConnected(await api<Connection>("PUT", role === "coding" ? "/api/coding" : "/api/connection", { api: server.api, baseUrl: server.baseUrl, model, apiKey }));
+      onConnected(await api<Connection>("PUT", `/api/models/${slot}`, { api: server.api, baseUrl: server.baseUrl, model, apiKey }));
     } catch (e) {
       setError((e as Error).message);
       setBusy("");
@@ -94,6 +105,7 @@ function Server({ server, apiKey, role, current, onConnected }: Shared & { serve
       {server.models.length > 0 && shown.length === 0 && <p>No model has “{filter.trim()}” in its name.</p>}
       <ul>
         {shown.map((m) => {
+          const current = models[slot];
           const inUse = current?.baseUrl === server.baseUrl && current.model === m.id;
           return (
             <li key={m.id}>
@@ -112,6 +124,46 @@ function Server({ server, apiKey, role, current, onConnected }: Shared & { serve
   );
 }
 
+/** The models that are connected for something else, to pick without entering anything again. */
+function Known({ slot, models, onConnected }: Shared) {
+  const primary = slot === "thinkingBackup" ? models.thinking : slot === "codingBackup" ? models.coding : null;
+  const not = [models[slot], primary];
+  const known: Connection[] = [];
+  for (const m of Object.values(models)) if (m && ![...not, ...known].some((k) => k && sameModel(k, m))) known.push(m);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (known.length === 0) return null;
+
+  async function use({ api: protocol, baseUrl, model }: Connection) {
+    setBusy(true);
+    setError("");
+    try {
+      onConnected(await api<Connection>("PUT", `/api/models/${slot}`, { api: protocol, baseUrl, model }));
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section>
+      <h2>Already connected</h2>
+      <div className="server">
+        <ul>
+          {known.map((m) => (
+            <li key={`${m.baseUrl} ${m.model}`}>
+              <span className="model">{m.model}</span>
+              <span className="muted">{providerAt(m.baseUrl)?.name ?? m.baseUrl}</span>
+              <button className="primary" disabled={busy} onClick={() => void use(m)} aria-label={`Use ${m.model}`}>Use</button>
+            </li>
+          ))}
+        </ul>
+        {error && <p className="notice bad" role="alert">{error}</p>}
+      </div>
+    </section>
+  );
+}
+
 function NoServer() {
   return (
     <div className="empty">
@@ -126,7 +178,7 @@ function NoServer() {
 }
 
 /** Asks a server for its models and keeps what came back. */
-function useLook(role: Role) {
+function useLook(slot: Slot) {
   const [server, setServer] = useState<FoundServer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -138,7 +190,7 @@ function useLook(role: Role) {
     setBusy(true);
     clear();
     try {
-      setServer(await api<FoundServer>("POST", "/api/look", { ...request, role }));
+      setServer(await api<FoundServer>("POST", "/api/look", { ...request, slot }));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -149,11 +201,11 @@ function useLook(role: Role) {
 }
 
 function Hosted(shared: Shared) {
-  const { role, current, other } = shared;
-  const [provider, setProvider] = useState(providerAt(current?.baseUrl) ?? PROVIDERS[0]!);
+  const { slot, models } = shared;
+  const [provider, setProvider] = useState(providerAt(models[slot]?.baseUrl) ?? PROVIDERS[0]!);
   const [apiKey, setApiKey] = useState("");
-  const { server, busy, error, clear, look } = useLook(role);
-  const saved = [current, other].some((c) => c?.hasKey && c.baseUrl === provider.baseUrl);
+  const { server, busy, error, clear, look } = useLook(slot);
+  const saved = Object.values(models).some((c) => c?.hasKey && c.baseUrl === provider.baseUrl);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -189,7 +241,7 @@ function OtherAddress(shared: Shared) {
   const [address, setAddress] = useState("");
   const [protocol, setProtocol] = useState<Api>("openai");
   const [apiKey, setApiKey] = useState("");
-  const { server, busy, error, clear, look } = useLook(shared.role);
+  const { server, busy, error, clear, look } = useLook(shared.slot);
 
   function submit(e: FormEvent) {
     e.preventDefault();

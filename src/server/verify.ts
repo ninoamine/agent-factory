@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Requirement } from "../shared/spec.ts";
 import type { Quote, Verdict } from "../shared/types.ts";
 import { choose } from "./build.ts";
+import { ModelError } from "./errors.ts";
 import { pickForRequirement, verifyPrompt } from "./prompts.ts";
 
 /** Changes when any file does that the model may see (R8). */
@@ -15,6 +16,8 @@ export interface VerifyHandlers {
   /** Returns the answer, cut off after `limit` characters. */
   ask(prompt: string, limit?: number): Promise<string>;
   onRead(files: string[]): void;
+  /** Fail when the answer cannot be read, for a backup to try. */
+  strict?: boolean;
 }
 
 /** Far more than a verdict takes. Small models can go on correcting themselves without end. */
@@ -31,6 +34,7 @@ export async function verify(texts: ReadonlyMap<string, string>, spec: string, r
   const prompt = verifyPrompt(spec, line, files, names);
   let answer = await h.ask(prompt, MAX_ANSWER);
   if (verdictsIn(answer).size === 0) answer = await h.ask(prompt, MAX_ANSWER); // small models lose the format now and then
+  if (h.strict && verdictsIn(answer).size === 0) throw new ModelError("Its answer could not be read.");
   return { number: requirement.number!, requirement: requirement.text, code: fingerprintOf(texts), ...readVerdict(answer, texts) };
 }
 

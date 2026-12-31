@@ -1,24 +1,25 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import type { AnswerStats, Role } from "../shared/types.ts";
+import { type AnswerStats, type Models, type Slot, SLOTS } from "../shared/types.ts";
 import { ask } from "./api.ts";
+import { NAMES } from "./names.ts";
 import { Progress, Reasoning, useAnswer } from "./useAnswer.tsx";
 
 const EXAMPLE = "Write three testable requirements for a to-do list app. One line each.";
 
 interface Props {
-  /** The names of both models, when there are two to choose from. */
-  models: Record<Role, string> | null;
-  first: Role;
+  models: Models;
+  first: Slot;
 }
 
 export function TryModel({ models, first }: Props) {
-  const [role, setRole] = useState(first);
+  const [slot, setSlot] = useState(first);
+  const connected = SLOTS.filter((s) => models[s]);
   const [prompt, setPrompt] = useState(EXAMPLE);
   const { answer, running, start, stop } = useAnswer();
 
   function send(e?: FormEvent) {
     e?.preventDefault();
-    if (prompt.trim()) void start((signal, onEvent) => ask("/api/try", { prompt, role }, signal, onEvent));
+    if (prompt.trim()) void start((signal, onEvent) => ask("/api/try", { prompt, slot }, signal, onEvent));
   }
 
   function keys(e: KeyboardEvent) {
@@ -30,12 +31,11 @@ export function TryModel({ models, first }: Props) {
       <h1>Try the model</h1>
       <p className="lead">Send a message to see how well it answers, and how fast. Nothing in your project is read or changed.</p>
       <form onSubmit={send}>
-        {models && (
+        {connected.length > 1 && (
           <label className="which">
             Model
-            <select value={role} disabled={running} onChange={(e) => setRole(e.target.value as Role)}>
-              <option value="thinking">Thinking: {models.thinking}</option>
-              <option value="coding">Coding: {models.coding}</option>
+            <select value={slot} disabled={running} onChange={(e) => setSlot(e.target.value as Slot)}>
+              {connected.map((s) => <option key={s} value={s}>{NAMES[s]}: {models[s]!.model}</option>)}
             </select>
           </label>
         )}

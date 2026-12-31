@@ -4,7 +4,7 @@ import { progress, STATES } from "../shared/progress.ts";
 import type { DraftRequest, SpecFile, SpecSummary } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
-import { Progress, useAnswer, Writing, type Answer } from "./useAnswer.tsx";
+import { Progress, TookOver, useAnswer, Writing, type Answer } from "./useAnswer.tsx";
 import { emptyWork, loadVerdicts, loadWork, storeWork, type Work } from "./work.ts";
 
 /** The work with nothing left to undo. */
@@ -140,6 +140,7 @@ export function SpecPage({ id, project }: Props) {
         </ul>
       )}
       {state === "implemented" && <p className="muted note">All tasks are done. Verify reads the code of the project against every requirement of this spec.</p>}
+      {answer?.phase === "done" && <TookOver answer={answer} />}
       {error && <p className="notice bad" role="alert">{error}</p>}
 
       {changes && !editing && <ChangeSummary changes={changes} busy={busy} onUndo={() => setWork((w) => w && { ...without(w), body: w.previous ?? w.body })} />}

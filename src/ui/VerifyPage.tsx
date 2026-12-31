@@ -5,7 +5,7 @@ import { parseTasks, type Task } from "../shared/tasks.ts";
 import type { Verdict, VerifyState } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
-import { Elapsed, useAnswer, Writing } from "./useAnswer.tsx";
+import { Elapsed, TookOver, useAnswer, Writing } from "./useAnswer.tsx";
 import { loadVerdicts, storeDraft, storeVerdicts } from "./work.ts";
 
 const WORDS: Record<Verdict["result"], string> = { met: "Met", "not met": "Not met", unclear: "Cannot tell" };
@@ -97,6 +97,7 @@ export function VerifyPage({ id, project }: { id: string; project: string }) {
         {running && <Elapsed key={current} word={current === null ? "Reading the code" : `Checking R${current}, ${left} left`} />}
       </div>
       {built.length < requirements.length && <p className="muted note">Requirements that still wait for a task are left out.</p>}
+      {answer && (running || answer.phase === "done") && <TookOver answer={answer} />}
       {answer && !running && answer.phase !== "done" && <Writing answer={{ ...answer, text: "", thinking: "" }} running={false} />}
 
       <ol className="verdicts">

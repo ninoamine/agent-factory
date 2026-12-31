@@ -2,7 +2,7 @@ import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Api } from "../shared/providers.ts";
-import type { Connection, Role } from "../shared/types.ts";
+import type { Connection, Slot } from "../shared/types.ts";
 
 export interface StoredConnection {
   api: Api;
@@ -22,8 +22,9 @@ export function publicConnection(c: StoredConnection): Connection {
   return { ...rest, hasKey: Boolean(apiKey) };
 }
 
-/** Where each model is kept. The first name is older than the second. */
-const NAMES = { thinking: "connection", coding: "coding" } as const;
+/** Where each model is kept. The first name is from when there was one model. */
+const NAMES = { thinking: "connection", coding: "coding", thinkingBackup: "thinkingBackup", codingBackup: "codingBackup" } as const;
+type Kept = Partial<Record<(typeof NAMES)[Slot], Partial<StoredConnection>>>;
 
 /** Reads and writes settings.json, the only file this app owns. */
 export class Settings {
@@ -33,7 +34,7 @@ export class Settings {
     this.path = join(dir, "settings.json");
   }
 
-  private async read(): Promise<{ connection?: Partial<StoredConnection>; coding?: Partial<StoredConnection>; checks?: Record<string, unknown>; temporary?: Record<string, unknown> }> {
+  private async read(): Promise<Kept & { checks?: Record<string, unknown>; temporary?: Record<string, unknown> }> {
     let text: string;
     try {
       text = await readFile(this.path, "utf8");
@@ -50,8 +51,8 @@ export class Settings {
     return typeof data === "object" && data !== null ? data : {};
   }
 
-  async connection(role: Role = "thinking"): Promise<StoredConnection | null> {
-    const c = (await this.read())[NAMES[role]];
+  async connection(slot: Slot = "thinking"): Promise<StoredConnection | null> {
+    const c = (await this.read())[NAMES[slot]];
     if (!c || typeof c.baseUrl !== "string" || typeof c.model !== "string") return null;
     return {
       api: c.api === "anthropic" ? "anthropic" : "openai",
@@ -62,14 +63,16 @@ export class Settings {
     };
   }
 
-  async saveConnection(connection: StoredConnection, role: Role = "thinking"): Promise<void> {
-    await this.save({ ...(await this.read()), [NAMES[role]]: connection });
+  async saveConnection(connection: StoredConnection, slot: Slot = "thinking"): Promise<void> {
+    await this.save({ ...(await this.read()), [NAMES[slot]]: connection });
   }
 
-  /** The thinking model builds the tasks again. */
-  async forgetCoding(): Promise<void> {
-    const { coding, ...rest } = await this.read();
-    if (coding) await this.save(rest);
+  /** Without a coding model, the thinking model builds the tasks, with its own backup. */
+  async forget(slot: Exclude<Slot, "thinking">): Promise<void> {
+    const data = await this.read();
+    delete data[slot];
+    if (slot === "coding") delete data.codingBackup;
+    await this.save(data);
   }
 
   /** The commands that check a project, one per line (R2 of run-checks). */

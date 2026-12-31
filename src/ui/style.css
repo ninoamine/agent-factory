@@ -119,6 +119,9 @@ summary { cursor: pointer; }
 .stats { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 1.25rem; list-style: none; color: var(--muted); font-size: 0.875rem; }
 
 .details { padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.backup { margin-top: 1.5rem; padding-left: 1rem; border-left: 2px solid var(--line); }
+h3 { margin: 0 0 0.25rem; font-size: 0.9375rem; font-weight: 650; }
+.took-over { margin: 0.75rem 0; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1.5rem; margin: 0.75rem 0 1rem; font-size: 0.9375rem; }
 dt { color: var(--muted); }
 dd { overflow-wrap: anywhere; }
