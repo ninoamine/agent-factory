@@ -433,7 +433,12 @@ test("R11 failures say what happened and what to do", async (t) => {
     [streamed(delta({ content: "a" }, "content_filter"), sse("[DONE]")), /safety filter/],
     [status(500, "boom"), /HTTP 500\): boom/],
     [streamed(delta({ content: "a" }, "length"), sse("[DONE]")), /cut off/],
-    [streamed(delta({ content: "a" })), /stopped before it was finished/],
+    [streamed(delta({ reasoning_content: "hmm" }), delta({ content: "a" })), /before it was finished, without saying why. It ran for 0 seconds and sent 3 characters of thinking and 1 characters of answer/],
+    [streamed(""), /sent nothing/],
+    [streamed('{"error":{"message":"the queue is full"}}'), /stopped: the queue is full/],
+    [streamed(delta({ content: "a" }), '{"detail":"took too long"}\n'), /stopped: took too long/],
+    [streamed('event: error\ndata: {"object":"error","message":"the engine died"}\n\n', sse("[DONE]")), /stopped: the engine died/],
+    [streamed("upstream timed out"), /instead of an answer: upstream timed out/],
     [streamed(sse({ error: { message: "out of memory" } })), /out of memory/],
     [streamed("data: {oops\n\n"), /could not be read/],
   ];
@@ -492,6 +497,10 @@ test("R7 R9 the ways providers differ are all read", async (t) => {
   const usage = { prompt_tokens: 5, completion_tokens: 40, completion_tokens_details: { reasoning_tokens: 30 } };
   const openai = await fakeModel(t, streamed(delta({ content: "yes" }, "stop"), sse({ choices: [], usage }), sse("[DONE]")));
   assert.equal((await run(openai.baseUrl)).stats.hiddenTokens, 30);
+  // The whole answer at once, though a stream was asked for
+  const whole = await fakeModel(t, streamed(JSON.stringify({ choices: [{ message: { content: "yes", reasoning_content: "hmm" }, finish_reason: "stop" }] }, null, 2)));
+  const all = await run(whole.baseUrl);
+  assert.deepEqual([all.text, all.thinking], ["yes", "hmm"]);
 });
 
 test("R13 hosted providers keep the address they are listed with", () => {

@@ -46,8 +46,9 @@ export function serverMessage(body: string): { message: string; code: string } {
       const o = e as { message?: unknown; code?: unknown; type?: unknown };
       return { message: String(o.message ?? ""), code: `${o.code ?? ""} ${o.type ?? ""}` };
     }
-    const { message } = data as { message?: unknown }; // Mistral
+    const { message, detail } = data as { message?: unknown; detail?: unknown }; // Mistral, FastAPI
     if (typeof message === "string") return { message, code: "" };
+    if (typeof detail === "string") return { message: detail, code: "" };
   } catch {
     // not JSON: fall through to the raw text
   }
