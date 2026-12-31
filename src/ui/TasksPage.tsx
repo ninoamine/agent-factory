@@ -5,7 +5,7 @@ import type { TasksFile } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
 import { Progress, TookOver, useAnswer, Writing } from "./useAnswer.tsx";
-import { loadDraft, storeDraft } from "./work.ts";
+import { loadDraft, storeDraft, settleSaved } from "./work.ts";
 
 interface Draft {
   body: string;
@@ -40,7 +40,7 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
   if (!file) return error ? <p className="notice bad" role="alert">{error}</p> : null;
 
   const spec = parseSpec(file.spec.body);
-  const approved = file.spec.status === "approved";
+  const approved = file.spec.status !== "draft";
   const body = draft?.body ?? file.body;
   const version = draft ? draft.version : file.version;
   const tasks = parseTasks(body ?? "");
@@ -65,7 +65,8 @@ export function TasksPage({ id, project }: { id: string; project: string }) {
     setSaving(true);
     setError("");
     try {
-      setFile(await api<TasksFile>("PUT", `/api/specs/${id}/tasks`, { body, version }));
+      const now = await api<TasksFile>("PUT", `/api/specs/${id}/tasks`, { body, version });
+      setFile({ ...now, spec: await settleSaved(project, now.spec) });
       setDraft(null);
       setEditing(false);
     } catch (e) {

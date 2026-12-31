@@ -36,7 +36,7 @@ test("R1 the project's specs are listed, unreadable ones with the reason", async
   await put("notes", "just text");
   await mkdir(join((await setup(t, SPEC)).project, "specs", "empty"), { recursive: true });
   const { specs } = (await call("GET", "/api/specs")).data;
-  assert.deepEqual(specs[0], { id: "lend", title: "Lend a book", status: "approved", requirements: 2, questions: 1, tasks: 0, done: 0, stale: false, numbered: [{ number: 1, text: "A book that is out cannot be lent." }, { number: 2, text: "The due date is 21 days later." }] });
+  assert.deepEqual(specs[0], { id: "lend", title: "Lend a book", status: "approved", requirements: 2, questions: 1, tasks: 0, done: 0, stale: false, behind: false, numbered: [{ number: 1, text: "A book that is out cannot be lent." }, { number: 2, text: "The due date is 21 days later." }] });
   assert.match(specs[1].problem, /no title and no requirements/);
 });
 

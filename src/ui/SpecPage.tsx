@@ -1,11 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { compare, isGoal, isQuestions, isRequirements, parseSpec, problems, type Changes, type Spec, type SpecStatus } from "../shared/spec.ts";
-import { progress, STATES } from "../shared/progress.ts";
+import { STATES } from "../shared/progress.ts";
 import type { DraftRequest, SpecFile, SpecSummary } from "../shared/types.ts";
 import { api, ask } from "./api.ts";
 import { Inline } from "./Inline.tsx";
 import { Progress, TookOver, useAnswer, Writing, type Answer } from "./useAnswer.tsx";
-import { emptyWork, loadVerdicts, loadWork, storeWork, type Work } from "./work.ts";
+import { emptyWork, loadSpecs, loadWork, settleSaved, storeWork, type Work } from "./work.ts";
 
 /** The work with nothing left to undo. */
 const without = ({ previous: _, ...work }: Work): Work => work;
@@ -39,8 +39,8 @@ export function SpecPage({ id, project }: Props) {
   // How far its tasks are. Without it, the page still says whether the spec is approved.
   const saved = work?.file?.version;
   useEffect(() => {
-    if (saved) api<{ specs: SpecSummary[] }>("GET", "/api/specs").then((r) => setSummary(r.specs.find((s) => s.id === id) ?? null), () => {});
-  }, [saved, id]);
+    if (saved) loadSpecs(project).then((specs) => setSummary(specs.find((s) => s.id === id) ?? null), () => {});
+  }, [saved, id, project]);
 
   if (!work) return error ? <p className="notice bad" role="alert">{error}</p> : null;
   const set = (change: Partial<Work>) => setWork((w) => w && { ...w, ...change });
@@ -74,9 +74,9 @@ export function SpecPage({ id, project }: Props) {
     setSaving(true);
     setError("");
     try {
-      const file = await (id === null
+      const file = await settleSaved(project, await (id === null
         ? api<SpecFile>("POST", "/api/specs", { body: work!.body, status })
-        : api<SpecFile>("PUT", `/api/specs/${id}`, { body: work!.body, status, version: work!.file?.version }));
+        : api<SpecFile>("PUT", `/api/specs/${id}`, { body: work!.body, status, version: work!.file?.version })));
       if (id === null) {
         const kept = { ...emptyWork, body: file.body, file, answers: work!.answers, change: work!.change };
         storeWork(project, null, null);
@@ -111,8 +111,8 @@ export function SpecPage({ id, project }: Props) {
     });
   }
 
-  const approved = work.file?.status === "approved" && !unsaved;
-  const state = !approved ? "draft" : summary?.status === "approved" && id !== null ? progress(summary, loadVerdicts(project, id)).state : "approved";
+  const approved = work.file !== undefined && work.file.status !== "draft" && !unsaved;
+  const state: SpecStatus = !approved ? "draft" : summary && summary.status !== "draft" ? summary.status : "approved";
   const started = (summary?.done ?? 0) > 0;
   const busy = running || saving;
 

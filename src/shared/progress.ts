@@ -1,20 +1,25 @@
 import type { SpecStatus } from "./spec.ts";
-import type { SpecSummary, Verdict } from "./types.ts";
+import type { Verdict } from "./types.ts";
 
 /** Verdicts by the number of their requirement. */
 export type Verdicts = Record<number, Verdict>;
 
-export const STATES = { draft: "Draft", approved: "Approved", implemented: "Implemented", done: "Done" } as const;
-export type State = keyof typeof STATES;
+export const STATES: Record<SpecStatus, string> = { draft: "Draft", approved: "Approved", implemented: "Implemented", done: "Done" };
 
 /** The verdict that counts for a requirement: one given for this text, before its task changed again. */
 function counts(verdict: Verdict | undefined, text: string): verdict is Verdict {
   return verdict !== undefined && verdict.requirement === text && !verdict.outdated;
 }
 
-/** How far a spec is: implemented once all its tasks are done, done once every requirement is met too (R12 of verify). */
-export function progress(spec: { status: SpecStatus } & Pick<SpecSummary, "numbered" | "tasks" | "done" | "stale">, verdicts: Verdicts): { state: State; met: number } {
-  const met = spec.numbered.filter((r) => counts(verdicts[r.number], r.text) && verdicts[r.number]!.result === "met").length;
-  const built = spec.status === "approved" && spec.tasks > 0 && spec.done === spec.tasks && !spec.stale;
-  return { met, state: !built ? spec.status : spec.numbered.length > 0 && met === spec.numbered.length ? "done" : "implemented" };
+/** How many requirements are met. */
+export const metOf = (numbered: { number: number; text: string }[], verdicts: Verdicts): number =>
+  numbered.filter((r) => counts(verdicts[r.number], r.text) && verdicts[r.number]!.result === "met").length;
+
+export const allMet = (numbered: { number: number; text: string }[], verdicts: Verdicts): boolean => numbered.length > 0 && metOf(numbered, verdicts) === numbered.length;
+
+/** The status a spec should have (R12 of verify). `met` says whether every requirement is, when that was just found out. */
+export function statusFor(now: SpecStatus, tasks: { done: boolean }[], stale: boolean, met: boolean = now === "done"): SpecStatus {
+  if (now === "draft") return "draft";
+  if (tasks.length === 0 || stale || tasks.some((t) => !t.done)) return "approved";
+  return met ? "done" : "implemented";
 }

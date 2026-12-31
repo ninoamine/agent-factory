@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { readVerdict } from "../src/server/verify.ts";
 import { notInstalled } from "../src/shared/output.ts";
-import { progress } from "../src/shared/progress.ts";
+import { allMet, metOf } from "../src/shared/progress.ts";
 import type { SpecSummary, TryEvent, Verdict } from "../src/shared/types.ts";
 import { setup } from "./setup.ts";
 
@@ -100,29 +100,108 @@ test("run-checks R13 a program that is not on this computer is told apart from a
   assert.equal(notInstalled("tool up", "error: page not found"), null);
 });
 
-test("R12 R14 a spec is implemented when its tasks are done, and done when every requirement is met", async (t) => {
-  const { call, put } = await ready(t, "");
-  const tasks = (first: string, second: string) => `# Tasks: Lend\n\n## T1 Days\n\n- Covers: R1\n- State: ${first}\n\nx\n\n## T2 Refuse\n\n- Covers: R2\n- State: ${second}\n\ny\n`;
-  const verdict = (number: number, requirement: string, more: Partial<Verdict> = {}): Verdict => ({ number, requirement, code: "", result: "met", why: "", missing: [], quotes: [], ...more });
-  const met = { 1: verdict(1, "A loan lasts 21 days."), 2: verdict(2, "A book that is out cannot be lent.") };
-  const list = async () => (await call("GET", "/api/specs")).data.specs[0] as SpecSummary;
-  const save = async (body: string) => {
-    const { version } = (await call("GET", "/api/specs/lend/tasks")).data;
-    assert.equal((await call("PUT", "/api/specs/lend/tasks", { body, version })).status, 200);
+const TASKS = (first: string, second: string) => `# Tasks: Lend\n\n## T1 Days\n\n- Covers: R1\n- State: ${first}\n\nx\n\n## T2 Refuse\n\n- Covers: R2\n- State: ${second}\n\ny\n`;
+
+/** The status in the file, which has to be the one in the list. */
+async function followed(t: TestContext) {
+  const s = await ready(t);
+  const file = join(s.project, "specs", "lend", "spec.md");
+  const text = () => readFile(file, "utf8");
+  return {
+    ...s,
+    text,
+    status: async () => {
+      const shown = (await s.call("GET", "/api/specs")).data.specs[0] as SpecSummary;
+      assert.equal(/^status: (.*)$/m.exec(await text())![1], shown.status);
+      assert.equal(shown.behind, false);
+      return shown.status;
+    },
+    settle: async (met: boolean) => (await s.call("POST", "/api/specs/lend/settle", { met })).data.status as string,
+    split: async (body: string) => {
+      const { version } = (await s.call("GET", "/api/specs/lend/tasks")).data;
+      const { status, data } = await s.call("PUT", "/api/specs/lend/tasks", { body, version });
+      assert.equal(status, 200, JSON.stringify(data));
+    },
+    accept: async (n: number, before: string | null, after: string) =>
+      assert.equal((await s.call("POST", `/api/specs/lend/tasks/${n}/accept`, { changes: [{ path: `${n}.txt`, before, after }] })).status, 200),
   };
-  assert.equal(progress(await list(), met).state, "approved"); // no tasks yet
-  await save(tasks("done", "to do"));
-  assert.equal(progress(await list(), met).state, "approved");
-  await save(tasks("done", "done"));
-  const built = await list();
-  assert.deepEqual(progress(built, {}), { state: "implemented", met: 0 });
-  assert.deepEqual(progress(built, met), { state: "done", met: 2 });
-  assert.deepEqual(progress(built, { ...met, 2: verdict(2, met[2].requirement, { result: "unclear" }) }), { state: "implemented", met: 1 });
-  assert.equal(progress(built, { ...met, 2: verdict(2, met[2].requirement, { byPerson: true }) }).state, "done");
-  assert.equal(progress(built, { ...met, 2: verdict(2, met[2].requirement, { outdated: true }) }).state, "implemented");
-  assert.equal(progress(built, { ...met, 2: verdict(2, "Another text.") }).state, "implemented");
-  await put("lend", SPEC.replace("21 days", "14 days")); // the tasks were made for another text
-  assert.deepEqual([(await list()).stale, progress(await list(), met).state], [true, "approved"]);
-  await put("lend", SPEC.replace("approved", "draft"));
-  assert.equal(progress(await list(), met).state, "draft");
+}
+
+test("R12 R16 the status in spec.md follows the tasks and the verdicts, both ways", async (t) => {
+  const { call, status, settle, split, accept, text } = await followed(t);
+  assert.equal(await settle(true), "approved"); // no tasks yet
+  await split(TASKS("to do", "to do"));
+  await accept(1, null, "a\n");
+  assert.equal(await settle(true), "approved"); // T2 is still to do
+  assert.equal(await status(), "approved");
+  await accept(2, null, "b\n");
+  assert.equal(await status(), "implemented");
+  assert.equal(await settle(true), "done");
+  assert.equal(await status(), "done");
+  assert.equal(await text(), SPEC.replace("approved", "done")); // nothing else changed
+  assert.equal(await settle(false), "implemented"); // a verdict that is not met
+  await settle(true);
+  await accept(2, "b\n", "c\n"); // a correction
+  assert.equal(await status(), "implemented");
+  await settle(true);
+  const { changes } = (await call("GET", "/api/specs/lend/tasks/2/undo")).data;
+  assert.equal((await call("POST", "/api/specs/lend/tasks/2/undo", { changes })).status, 200);
+  assert.notEqual(await status(), "done");
+});
+
+test("R12 R16 a new task or a changed spec takes done back, and a draft stays a draft", async (t) => {
+  const { call, status, settle, split } = await followed(t);
+  await split(TASKS("done", "done"));
+  assert.equal(await settle(true), "done");
+  await split(`${TASKS("done", "done")}\n## T3 More\n\n- Covers: R2\n- State: to do\n\nz\n`);
+  assert.equal(await status(), "approved");
+  await split(TASKS("done", "done"));
+  await settle(true);
+  const save = async (body: string, to: string) => {
+    const { version } = (await call("GET", "/api/specs/lend")).data;
+    assert.equal((await call("PUT", "/api/specs/lend", { body, status: to, version })).status, 200);
+  };
+  const { body } = (await call("GET", "/api/specs/lend")).data;
+  await save(body, "draft");
+  assert.equal(await settle(true), "draft");
+  assert.equal(await status(), "draft");
+  await save(body, "approved"); // the same text, so its tasks still stand
+  assert.equal(await status(), "implemented");
+  await save(body.replace("21 days", "14 days"), "approved");
+  assert.equal(await status(), "approved");
+});
+
+test("R16 a file that is behind is found and brought up to date, with its other lines as they were", async (t) => {
+  const { call, put, settle, split, status, text } = await followed(t);
+  await split(TASKS("done", "done"));
+  const old = SPEC.replace("status: approved", 'status: "approved"\nowner: desk   # status: open').replaceAll("\n", "\r\n");
+  await put("lend", old);
+  const listed = (await call("GET", "/api/specs")).data.specs[0] as SpecSummary;
+  assert.deepEqual([listed.status, listed.behind], ["implemented", true]);
+  assert.equal(await settle(true), "done");
+  assert.equal(await text(), old.replace('"approved"', "done"));
+  await put("lend", SPEC.replace("approved", "done").replace("21 days", "14 days")); // changed by hand
+  assert.equal(((await call("GET", "/api/specs")).data.specs[0] as SpecSummary).status, "approved");
+  await settle(false);
+  assert.equal(await status(), "approved");
+});
+
+test("R16 a status the app wrote is not a change made outside the page", async (t) => {
+  const { call, put, settle, split } = await followed(t);
+  await split(TASKS("done", "done"));
+  await put("lend", SPEC);
+  const { body, version } = (await call("GET", "/api/specs/lend")).data;
+  await settle(true);
+  assert.equal((await call("PUT", "/api/specs/lend", { body: `${body}\nMore.\n`, status: "draft", version })).status, 200);
+  assert.equal((await call("PUT", "/api/specs/lend", { body, status: "draft", version })).status, 409);
+});
+
+test("R12 only verdicts for the requirement as it is now count", () => {
+  const numbered = [{ number: 1, text: "A loan lasts 21 days." }, { number: 2, text: "A book that is out cannot be lent." }];
+  const verdict = (number: number, more: Partial<Verdict> = {}): Verdict => ({ number, requirement: numbered[number - 1]!.text, code: "", result: "met", why: "", missing: [], quotes: [], ...more });
+  const met = { 1: verdict(1), 2: verdict(2) };
+  assert.deepEqual([metOf(numbered, {}), allMet(numbered, {}), allMet([], {})], [0, false, false]);
+  assert.deepEqual([metOf(numbered, met), allMet(numbered, met)], [2, true]);
+  assert.equal(allMet(numbered, { ...met, 2: verdict(2, { byPerson: true }) }), true);
+  for (const more of [{ result: "unclear" }, { outdated: true }, { requirement: "Another text." }] as Partial<Verdict>[]) assert.equal(metOf(numbered, { ...met, 2: verdict(2, more) }), 1);
 });

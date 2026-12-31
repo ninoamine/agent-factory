@@ -264,7 +264,7 @@ export function createApp(options: AppOptions): App {
 
   /** Only an approved spec is split and built (R1 of build-tasks). */
   function approved(spec: SpecFile): void {
-    if (spec.status !== "approved") throw new HttpError(409, "Approve the spec first.");
+    if (spec.status === "draft") throw new HttpError(409, "Approve the spec first.");
   }
 
   const routes: Record<string, (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>> = {
@@ -382,6 +382,13 @@ export function createApp(options: AppOptions): App {
     ["PUT", /^\/api\/specs\/([^/]+)$/, async (req, res, id) => {
       const data = await readJson(req);
       send(res, 200, await specs.update(id, text(data, "body"), status(data), text(data, "version")));
+    }],
+
+    // The verdicts are in the browser, so it says whether every requirement is met.
+    ["POST", /^\/api\/specs\/([^/]+)\/settle$/, async (req, res, id) => {
+      const { met } = await readJson(req);
+      if (typeof met !== "boolean") throw new HttpError(400, `"met" must be true or false.`);
+      send(res, 200, await specs.settle(id, met));
     }],
 
     ["GET", /^\/api\/specs\/([^/]+)\/tasks$/, async (_req, res, id) => send(res, 200, await specs.tasks(id))],

@@ -69,6 +69,8 @@ export interface SpecSummary {
   done: number;
   /** The spec changed after its tasks were saved. */
   stale: boolean;
+  /** The file has another status than this one, because it changed outside the app or was made by an earlier version. */
+  behind: boolean;
   /** The requirements that have a number, to match with their verdicts. */
   numbered: { number: number; text: string }[];
   /** Why the file cannot be read as a spec. */

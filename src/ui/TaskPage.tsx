@@ -7,7 +7,7 @@ import { Checks, type CheckResult } from "./Checks.tsx";
 import { FileDiff } from "./FileDiff.tsx";
 import { Inline } from "./Inline.tsx";
 import { Progress, TookOver, useAnswer, Writing } from "./useAnswer.tsx";
-import { loadDraft, outdate, storeDraft } from "./work.ts";
+import { loadDraft, outdate, settleSaved, storeDraft } from "./work.ts";
 
 interface Proposal {
   changes: FileChange[];
@@ -61,7 +61,7 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
   if (!task) return <>{back}<p className="notice bad" role="alert">There is no saved task T{number}.</p></>;
 
   const requirements = parseSpec(file.spec.body).requirements.filter((r) => r.number !== undefined && task.covers.includes(r.number));
-  const approved = file.spec.status === "approved";
+  const approved = file.spec.status !== "draft";
   const next = tasks.find((t) => !t.done);
   const later = tasks.filter((t) => t.done && t.number > number);
   const onward = next ? <a className="button plain" href={`#/spec/${id}/tasks/${next.number}`}>Next: T{next.number}</a> : <a className="button plain" href={`#/spec/${id}`}>All tasks done: back to the spec</a>;
@@ -96,12 +96,14 @@ export function TaskPage({ id, number, project }: { id: string; number: number; 
 
   const accept = () =>
     save(async () => {
-      setFile(await api<TasksFile>("POST", `/api/specs/${id}/tasks/${number}/accept`, { changes: proposal!.changes }));
+      const now = await api<TasksFile>("POST", `/api/specs/${id}/tasks/${number}/accept`, { changes: proposal!.changes });
       outdate(project, id, task!.covers);
+      setFile(now);
       setWritten(proposal!.changes);
       setProposal(null);
       setResult(null);
       window.scrollTo(0, 0);
+      await settleSaved(project, now.spec);
     });
 
   async function save(work: () => Promise<void>) {
