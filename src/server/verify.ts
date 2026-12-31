@@ -33,7 +33,7 @@ export async function verify(texts: ReadonlyMap<string, string>, spec: string, r
   const names = [...texts.keys()].filter((p) => !shown.has(p)).sort();
   const prompt = verifyPrompt(spec, line, files, names);
   let answer = await h.ask(prompt, MAX_ANSWER);
-  if (verdictsIn(answer).size === 0) answer = await h.ask(prompt, MAX_ANSWER); // small models lose the format now and then
+  if (verdictsIn(answer).size === 0 || contradicts(answer, texts)) answer = await h.ask(prompt, MAX_ANSWER); // small models lose the format now and then
   if (h.strict && verdictsIn(answer).size === 0) throw new ModelError("Its answer could not be read.");
   return { number: requirement.number!, requirement: requirement.text, code: fingerprintOf(texts), ...readVerdict(answer, texts) };
 }
@@ -47,8 +47,26 @@ function verdictsIn(answer: string): Set<Verdict["result"]> {
   return new Set([...answer.matchAll(VERDICT)].map((m) => (/^met$/i.test(m[1]!) ? "met" : /^(not|unmet|part)/i.test(m[1]!) ? "not met" : "unclear")));
 }
 
-/** What models write after "no:" when nothing is missing. */
-const NOTHING = /^\W*(none|nothing|n\/a|no)\W*$/i;
+/**
+ * What models write after "no:" when nothing is missing, such as "none found." or "no part of R5 is missing".
+ * It has to be the whole line: "nothing refuses it" and "no part of R5 is there" are real gaps.
+ */
+const LACKING = "(?:missing|absent|lacking|left out|unmet|not met|violated)";
+const OF_IT = "(?: (?:of|in|from|for) (?:r\\d+|it|(?:the|this) requirement))?";
+const NOTHING = new RegExp(
+  `^(?:${[
+    "no|n/a|not applicable|aucune?|rien",
+    `(?:none|nothing)(?: (?:else|more|at all))?(?: (?:(?:was |were )?(?:found|identified|noted|detected)|applicable|to report|(?:is |are |was |were )?${LACKING}${OF_IT}))?`,
+    `no (?:other )?(?:parts?|things?|items?|elements?|conditions?|aspects?|requirements?)${OF_IT} (?:is |are |was |were )?${LACKING}`,
+    `no (?:other )?(?:(?:missing|unmet) (?:parts?|things?|items?|elements?|conditions?|aspects?|requirements?)|gaps?|differences?|discrepanc(?:y|ies)|deviations?)${OF_IT}(?: (?:was |were )?(?:found|identified|noted|detected))?`,
+  ].join("|")})$`,
+  "i",
+);
+const nothing = (part: string): boolean => NOTHING.test(part.replace(/[*_`"']/g, "").replace(/^[\s([-]+|[\s.!;,)\]]+$/g, "").replace(/\s+/g, " "));
+
+/** "Not met", though the model wrote itself that nothing is missing. There would be nothing to correct. */
+const contradicts = (answer: string, texts: ReadonlyMap<string, string>): boolean => readVerdict(answer, texts).why === UNFOUNDED;
+const UNFOUNDED = "The model says it is not met, but also that nothing is missing. Read the code yourself, or verify this requirement again.";
 
 /** Reads an answer, and trusts only the quotes that are in the files (R3, R4). */
 export function readVerdict(answer: string, texts: ReadonlyMap<string, string>): Pick<Verdict, "result" | "why" | "missing" | "quotes"> {
@@ -59,12 +77,15 @@ export function readVerdict(answer: string, texts: ReadonlyMap<string, string>):
   const why: string[] = [];
   const quotes: Quote[] = [];
   let field = "";
+  let complete = false;
   for (const line of lines) {
     const found = FIELD.exec(line);
     if (found) field = found[1]!.toLowerCase();
     if (field === "") {
       const part = PART.exec(line);
-      if (part && part[1]!.toLowerCase() === "no" && !NOTHING.test(part[2]!)) missing.push(part[2]!.trim());
+      if (part?.[1]!.toLowerCase() !== "no") continue;
+      if (nothing(part[2]!)) complete = true;
+      else missing.push(part[2]!.trim());
     } else if (/^(why|reason)$/.test(field)) {
       why.push((found ? line.slice(found[0].length) : line).replace(/^[\s*_]+/, "").trim());
     } else if (/^(quote|evidence)/.test(field)) {
@@ -79,6 +100,7 @@ export function readVerdict(answer: string, texts: ReadonlyMap<string, string>):
     if (quotes.length === 0) return { result: "unclear", why: `The model says it is met, but quotes no line that is in the files. ${text}`.trim(), missing, quotes };
     return { result: "met", why: text, missing, quotes };
   }
+  if (result === "not met" && complete && missing.length === 0) return { result: "unclear", why: UNFOUNDED, missing, quotes };
   return { result, why: text, missing, quotes };
 }
 
