@@ -1,4 +1,5 @@
 /** What the browser and the server exchange. */
+import type { GuideQuestion } from "./guide.ts";
 import type { Api } from "./providers.ts";
 import type { SpecStatus } from "./spec.ts";
 
@@ -186,6 +187,8 @@ export type TryEvent =
   | { type: "thinking"; text: string }
   /** The finished spec or list of tasks, cleaned up. It comes just before "done". */
   | { type: "document"; body: string }
+  /** The questions that help to describe a feature. */
+  | { type: "questions"; questions: GuideQuestion[] }
   /** The project files the model was given. */
   | { type: "read"; files: string[] }
   /** The answer could not be used, and the model is asked again. */

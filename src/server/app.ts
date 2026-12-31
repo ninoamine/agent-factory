@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import http from "node:http";
 import { basename, dirname, extname, join, normalize, sep } from "node:path";
 import { type Api, providerAt } from "../shared/providers.ts";
+import { readQuestions } from "../shared/guide.ts";
 import { excerpt } from "../shared/output.ts";
 import { parseSpec, readAnswer, type SpecStatus } from "../shared/spec.ts";
 import { parseTasks, readTasks } from "../shared/tasks.ts";
@@ -12,7 +13,7 @@ import { ModelError, UserError } from "./errors.ts";
 import { ProjectFiles, safePath } from "./files.ts";
 import { Git, messagesIn } from "./git.ts";
 import { chat, findServers, KNOWN_SERVERS, listModels, normalizeBaseUrl } from "./model.ts";
-import { draftPrompt, revisePrompt, tasksPrompt } from "./prompts.ts";
+import { draftPrompt, questionsPrompt, revisePrompt, tasksPrompt } from "./prompts.ts";
 import { publicConnection, type Settings, type StoredConnection } from "./settings.ts";
 import { Specs } from "./specs.ts";
 import { Undo } from "./undo.ts";
@@ -262,6 +263,12 @@ export function createApp(options: AppOptions): App {
   /** Characters of the project's files in one message: half of the context. The rest is for the spec, the reasoning and the answer. */
   const budgetFor = (c: StoredConnection): number => Math.floor(Math.min(MAX_FILES_TEXT, ((c.contextLength ?? USUAL_CONTEXT) * CHARS) / 2));
 
+  /** What the model is told about the project to write a spec (R4 of write-spec). */
+  const contextFor = async (own: string) => ({
+    readme: await specs.readme(MAX_README),
+    specs: (await specs.list()).filter((s) => s.id !== own && !s.problem).map((s) => s.title),
+  });
+
   /** Only an approved spec is split and built (R1 of build-tasks). */
   function approved(spec: SpecFile): void {
     if (spec.status === "draft") throw new HttpError(409, "Approve the spec first.");
@@ -338,14 +345,21 @@ export function createApp(options: AppOptions): App {
       send(res, 201, await specs.create(text(data, "body"), status(data)));
     },
 
+    "POST /api/specs/questions": async (req, res) => {
+      const idea = text(await readJson(req), "idea");
+      if (!idea) throw new HttpError(400, "Type your idea first.");
+      const prompt = questionsPrompt(idea, await contextFor(""));
+      await stream(res, await connected("thinking"), (attempt, emit) => attempt(async (ask) => {
+        const questions = readQuestions(await ask(prompt));
+        if (questions.length === 0) throw new ModelError("The model did not answer with questions. Try again, or use the standard questions.");
+        emit({ type: "questions", questions });
+      }));
+    },
+
     "POST /api/specs/draft": async (req, res) => {
       const data = await readJson(req);
       const body = text(data, "body");
-      const own = text(data, "id");
-      const context = {
-        readme: await specs.readme(MAX_README),
-        specs: (await specs.list()).filter((s) => s.id !== own && !s.problem).map((s) => s.title),
-      };
+      const context = await contextFor(text(data, "id"));
       let prompt: string;
       if (body) {
         const revision = { body, answers: answers(data), change: text(data, "change") };

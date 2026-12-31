@@ -12,6 +12,7 @@ Features are built one at a time, in this order. Each has a folder in `specs/` w
 | 4 | [run-checks](run-checks/spec.md) | Run the project's own install, build and test commands, send a failure back to the model | built |
 | 5 | [verify](verify/spec.md) | Check the code against each requirement and see what is not met | built |
 | 6 | [git-changes](git-changes/spec.md) | Review what changed, undo a task, keep each task as one commit | built |
+| 7 | [guide-description](guide-description/spec.md) | Answer a few questions about your idea instead of writing the first description alone | built |
 
 ## Principles
 

@@ -57,6 +57,37 @@ export function draftPrompt(description: string, context: Context): string {
   ].join("\n\n");
 }
 
+/** Asks for the questions that help a person to describe a feature (R2 of guide-description). */
+export function questionsPrompt(idea: string, context: Context): string {
+  return [
+    "A person has an idea for one feature of a software project, and finds it hard to describe. Write the questions that help them. Their answers become the description that a spec is written from.",
+    ...about(context),
+    block("idea", idea),
+    `Ask one question about each of these, in this order:
+1. who needs it, and what it solves for them
+2. what they do, step by step
+3. what they see: the result, while they wait, and when there is nothing to show yet
+4. the rules and limits that apply
+5. what can go wrong, and what happens then
+6. what this first version leaves out`,
+    `Use this format:
+
+Q: <a question>
+- <a possible answer>
+- <another one>
+
+Q: <the next question>
+- <...>`,
+    `Rules:
+- Make each question about this idea, with its own words, not a general one. Leave out a question that the idea already answers.
+- A question is one short sentence that someone who is not a developer understands. No technical terms, unless the idea uses them.
+- Under each question, give 2 to 4 possible answers that differ from each other. Each is one short, concrete sentence that makes sense on its own, with real limits or messages where they matter. The person can choose several, or write their own.
+- Do not suggest "other", "none" or "I do not know".
+- Write in the language of the idea. Keep "Q:" exactly as shown.
+- Answer with the questions only. No introduction, no comment.`,
+  ].join("\n\n");
+}
+
 export interface Revision {
   body: string;
   answers: { question: string; answer: string }[];
