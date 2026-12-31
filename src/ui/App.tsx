@@ -102,9 +102,12 @@ export function App() {
 
   return (
     <>
-      <header className="bar">
+      <header className="side">
         <a className="brand" href="#/" onClick={() => setChanging(null)}><img src={logo} alt="" />agent-factory</a>
-        <span className="project" title={state.project.path}>{state.project.name}</span>
+        <div className="project" title={state.project.path}>
+          <span className="side-label">Project</span>
+          <strong>{state.project.name}</strong>
+        </div>
         {models.thinking && (
           <nav aria-label="Pages">
             <a href="#/" aria-current={page !== "model" && page !== "connect" && page !== "changes" ? "page" : undefined} onClick={() => setChanging(null)}>Specs</a>
@@ -114,6 +117,7 @@ export function App() {
         )}
         {used.length > 0 && (
           <div className="chips">
+            <span className="side-label">{used.length > 1 ? "Models" : "Model"}</span>
             {used.filter((m) => m.slot === "thinking" || m.slot === "coding").map((m) => <ModelChip key={m.slot} label={models.coding ? NAMES[m.slot] : ""} connection={m.connection!} status={m.status} />)}
           </div>
         )}
@@ -201,9 +205,8 @@ function ModelChip({ label, connection, status }: { label: string; connection: C
   return (
     <div className={`chip ${status === null ? "" : status.ok ? "good" : "bad"}`} role="status">
       <span className="dot" aria-hidden="true" />
-      {label && <span className="muted">{label}</span>}
       <span className="model">{connection.model}</span>
-      <span>{word}</span>
+      <span className="state">{label && `${label}, `}{label ? word.toLowerCase() : word}</span>
     </div>
   );
 }
